@@ -1,0 +1,333 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCareerMap(c) {
+      return c is map
+        && c.keys().hasAll([
+          'coins',
+          'houseLevel',
+          'hotbar',
+          'chestItems',
+          'placedMounts',
+          'activeHotbarSlot',
+          'unlockedCalls',
+          'ownedLandVehicles',
+          'discoveredOutposts'
+        ])
+        && c.keys().hasOnly([
+          'coins',
+          'houseLevel',
+          'hotbar',
+          'chestItems',
+          'placedMounts',
+          'activeHotbarSlot',
+          'unlockedCalls',
+          'ownedLandVehicles',
+          'discoveredOutposts'
+        ])
+        && c.coins is number && c.coins >= 0 && c.coins <= 100000000
+        && c.houseLevel is int && c.houseLevel >= 1 && c.houseLevel <= 4
+        && c.hotbar is list && c.hotbar.size() == 6
+        && c.chestItems is list && c.chestItems.size() <= 12
+        && c.placedMounts is list && c.placedMounts.size() <= 40
+        && c.activeHotbarSlot is int && c.activeHotbarSlot >= 0 && c.activeHotbarSlot <= 5
+        && c.unlockedCalls is list && c.unlockedCalls.size() <= 30
+        && (c.unlockedCalls.size() == 0 || c.unlockedCalls[0] is string)
+        && c.ownedLandVehicles is list && c.ownedLandVehicles.size() <= 10
+        && (c.ownedLandVehicles.size() == 0 || c.ownedLandVehicles[0] is string)
+        && c.discoveredOutposts is list && c.discoveredOutposts.size() >= 1 && c.discoveredOutposts.size() <= 10
+        && c.discoveredOutposts[0] is string;
+    }
+
+    function isValidReserveBucket(b) {
+      return b is map
+        && b.keys().hasAll([
+          'coins',
+          'houseLevel',
+          'chestItems',
+          'placedMounts',
+          'taxidermyOrders',
+          'unlockedCalls',
+          'ownedLandVehicles',
+          'discoveredOutposts',
+          'deskState',
+          'housePerks',
+          'trophies',
+          'harvestedCount'
+        ])
+        && b.keys().hasOnly([
+          'coins',
+          'houseLevel',
+          'chestItems',
+          'placedMounts',
+          'taxidermyOrders',
+          'unlockedCalls',
+          'ownedLandVehicles',
+          'discoveredOutposts',
+          'deskState',
+          'housePerks',
+          'trophies',
+          'harvestedCount'
+        ])
+        && b.coins is number && b.coins >= 0 && b.coins <= 100000000
+        && b.houseLevel is int && b.houseLevel >= 1 && b.houseLevel <= 4
+        && b.chestItems is list && b.chestItems.size() <= 12
+        && b.placedMounts is list && b.placedMounts.size() <= 40
+        && b.taxidermyOrders is list && b.taxidermyOrders.size() <= 20
+        && b.unlockedCalls is list && b.unlockedCalls.size() <= 30
+        && (b.unlockedCalls.size() == 0 || b.unlockedCalls[0] is string)
+        && b.ownedLandVehicles is list && b.ownedLandVehicles.size() <= 10
+        && (b.ownedLandVehicles.size() == 0 || b.ownedLandVehicles[0] is string)
+        && b.discoveredOutposts is list && b.discoveredOutposts.size() >= 1 && b.discoveredOutposts.size() <= 10
+        && b.discoveredOutposts[0] is string
+        && b.deskState is map
+        && b.deskState.keys().hasOnly(['contracts', 'notes', 'contractsCompletedTotal', 'contractsRefreshSec'])
+        && b.housePerks is map
+        && b.housePerks.keys().hasOnly([
+          'restedRemainingSec',
+          'restedTier',
+          'unclaimedEstateCoins',
+          'bankedEstateDays',
+          'lastEstatePayoutCount',
+          'lastEstateDailyRate'
+        ])
+        && b.trophies is list && b.trophies.size() <= 60
+        && b.harvestedCount is int && b.harvestedCount >= 0 && b.harvestedCount <= 1000000;
+    }
+
+    function isValidReserveBucketsMap(rb) {
+      return rb is map
+        && rb.keys().hasOnly(['timberline', 'glacier_basin'])
+        && (!('timberline' in rb) || isValidReserveBucket(rb.timberline))
+        && (!('glacier_basin' in rb) || isValidReserveBucket(rb.glacier_basin));
+    }
+
+    function isValidSaveFile(data, userId, saveId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'savedAt',
+          'createdAt',
+          'updatedAt',
+          'locationName',
+          'biome',
+          'insideHome',
+          'coins',
+          'houseLevel',
+          'houseName',
+          'weaponName',
+          'harvestedCount',
+          'unlockedCallsCount',
+          'ownedVehiclesCount',
+          'screenshotDataUrl',
+          'career',
+          'playerX',
+          'playerZ',
+          'outdoorSavedX',
+          'outdoorSavedZ',
+          'yaw',
+          'pitch',
+          'stance',
+          'health',
+          'timeOfDay',
+          'cycleTimeSec',
+          'carriedCarcasses',
+          'taxidermyOrders',
+          'trophies'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'savedAt',
+          'createdAt',
+          'updatedAt',
+          'reserveId',
+          'locationName',
+          'biome',
+          'insideHome',
+          'coins',
+          'houseLevel',
+          'houseName',
+          'weaponName',
+          'harvestedCount',
+          'unlockedCallsCount',
+          'ownedVehiclesCount',
+          'screenshotDataUrl',
+          'career',
+          'playerX',
+          'playerZ',
+          'outdoorSavedX',
+          'outdoorSavedZ',
+          'yaw',
+          'pitch',
+          'stance',
+          'health',
+          'timeOfDay',
+          'cycleTimeSec',
+          'carriedCarcasses',
+          'taxidermyOrders',
+          'trophies',
+          'reserveBuckets'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == saveId
+        && data.savedAt is number && data.savedAt > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('reserveId' in data) || data.reserveId in ['timberline', 'glacier_basin'])
+        && data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 80
+        && data.biome in ['plains', 'forest', 'mountains']
+        && data.insideHome is bool
+        && data.coins is number && data.coins >= 0 && data.coins <= 100000000
+        && data.houseLevel is int && data.houseLevel >= 1 && data.houseLevel <= 4
+        && data.houseName is string && data.houseName.size() >= 1 && data.houseName.size() <= 80
+        && data.weaponName is string && data.weaponName.size() >= 1 && data.weaponName.size() <= 80
+        && data.harvestedCount is int && data.harvestedCount >= 0 && data.harvestedCount <= 1000000
+        && data.unlockedCallsCount is int && data.unlockedCallsCount >= 0 && data.unlockedCallsCount <= 50
+        && data.ownedVehiclesCount is int && data.ownedVehiclesCount >= 0 && data.ownedVehiclesCount <= 20
+        && (data.screenshotDataUrl == null || (data.screenshotDataUrl is string && data.screenshotDataUrl.size() <= 120000))
+        && isValidCareerMap(data.career)
+        && data.playerX is number && data.playerZ is number
+        && data.outdoorSavedX is number && data.outdoorSavedZ is number
+        && data.yaw is number && data.pitch is number
+        && data.stance in ['standing', 'crouch', 'prone']
+        && data.health is number && data.health >= 0 && data.health <= 200
+        && data.timeOfDay in ['dawn', 'golden', 'dusk', 'night']
+        && data.cycleTimeSec is number && data.cycleTimeSec >= 0 && data.cycleTimeSec <= 1000
+        && data.carriedCarcasses is list && data.carriedCarcasses.size() <= 15
+        && data.taxidermyOrders is list && data.taxidermyOrders.size() <= 20
+        && data.trophies is list && data.trophies.size() <= 60
+        && (!('reserveBuckets' in data) || isValidReserveBucketsMap(data.reserveBuckets));
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+      allow delete: if false;
+
+      match /saves/{saveId} {
+        allow get: if isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId);
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && isValidSaveFile(incoming(), userId, saveId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && isValidSaveFile(incoming(), userId, saveId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'savedAt',
+            'updatedAt',
+            'reserveId',
+            'locationName',
+            'biome',
+            'insideHome',
+            'coins',
+            'houseLevel',
+            'houseName',
+            'weaponName',
+            'harvestedCount',
+            'unlockedCallsCount',
+            'ownedVehiclesCount',
+            'screenshotDataUrl',
+            'career',
+            'playerX',
+            'playerZ',
+            'outdoorSavedX',
+            'outdoorSavedZ',
+            'yaw',
+            'pitch',
+            'stance',
+            'health',
+            'timeOfDay',
+            'cycleTimeSec',
+            'carriedCarcasses',
+            'taxidermyOrders',
+            'trophies',
+            'reserveBuckets'
+          ]);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId);
+      }
+    }
+  }
+}

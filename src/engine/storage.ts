@@ -1,0 +1,659 @@
+import {
+  ControlSettings,
+  DeskState,
+  HousePerksState,
+  InventoryItem,
+  PlacedMount,
+  ReserveBucketState,
+  ReserveId,
+  SavedGameFile,
+  SpeciesId,
+  TimeOfDay,
+  TrophyEntry,
+  VehicleSpecId,
+} from '../types/game';
+import { generateInitialContracts } from './shopNpcData';
+
+const SETTINGS_KEY = 'timberline_control_settings_v1';
+const TROPHIES_KEY = 'timberline_trophies_v1';
+const ENV_KEY = 'timberline_env_pref_v1';
+const SAVE_KEY = 'timberline_hunter_career_v2';
+const SAVE_FILES_KEY = 'timberline_save_files_v1';
+const DESK_KEY = 'timberline_desk_state_v1';
+const PERKS_KEY = 'timberline_house_perks_v1';
+const MANUAL_RESET_AT_KEY = 'timberline_manual_reset_at_v1';
+
+function reserveScopedKey(baseKey: string, reserveId: ReserveId = 'timberline'): string {
+  return reserveId === 'timberline' ? baseKey : `${baseKey}_${reserveId}`;
+}
+
+const IDB_NAME = 'timberline_reserve_storage_v1';
+const IDB_STORE = 'kv';
+const IDB_SAVES_KEY = 'save_files';
+
+export interface HunterCareerSave {
+  activeReserveId?: ReserveId;
+  coins: number;
+  houseLevel: number;
+  hotbar: (InventoryItem | null)[];
+  chestItems: InventoryItem[];
+  placedMounts: PlacedMount[];
+  activeHotbarSlot: number;
+  unlockedCalls: SpeciesId[];
+  ownedLandVehicles: VehicleSpecId[];
+  discoveredOutposts: string[];
+  reserveBuckets?: Partial<Record<ReserveId, ReserveBucketState>>;
+}
+
+function openStorageDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbGet<T>(key: string): Promise<T | null> {
+  const db = await openStorageDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbSet<T>(key: string, val: T): Promise<void> {
+  const db = await openStorageDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(val, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export function createDefaultReserveBucket(reserveId: ReserveId = 'timberline'): ReserveBucketState {
+  return {
+    coins: 0,
+    houseLevel: 1,
+    chestItems: [],
+    placedMounts: [],
+    taxidermyOrders: [],
+    unlockedCalls: [],
+    ownedLandVehicles: [],
+    discoveredOutposts: ['base_camp'],
+    deskState: defaultDeskState(reserveId),
+    housePerks: defaultHousePerksState(),
+    trophies: [],
+    harvestedCount: 0,
+  };
+}
+
+export function cloneReserveBucket(b: ReserveBucketState): ReserveBucketState {
+  return {
+    coins: b.coins,
+    houseLevel: b.houseLevel,
+    chestItems: (b.chestItems ?? []).map((c) => ({ ...c })),
+    placedMounts: (b.placedMounts ?? []).map((m) => ({ ...m })),
+    taxidermyOrders: (b.taxidermyOrders ?? []).map((o) => ({
+      ...o,
+      carcass: { ...o.carcass },
+    })),
+    unlockedCalls: [...(b.unlockedCalls ?? [])],
+    ownedLandVehicles: [...(b.ownedLandVehicles ?? [])],
+    discoveredOutposts: [...(b.discoveredOutposts ?? ['base_camp'])],
+    deskState: {
+      contracts: (b.deskState?.contracts ?? []).map((c) => ({ ...c })),
+      notes: (b.deskState?.notes ?? []).map((n) => ({ ...n })),
+      contractsCompletedTotal: b.deskState?.contractsCompletedTotal ?? 0,
+      contractsRefreshSec: b.deskState?.contractsRefreshSec,
+    },
+    housePerks: { ...(b.housePerks ?? defaultHousePerksState()) },
+    trophies: (b.trophies ?? []).map((t) => ({ ...t })),
+    harvestedCount: b.harvestedCount ?? 0,
+  };
+}
+
+export function isReserveBucketEmpty(b?: Partial<ReserveBucketState> | null): boolean {
+  if (!b) return true;
+  return (
+    (b.coins ?? 0) <= 0 &&
+    (b.houseLevel ?? 1) <= 1 &&
+    (b.chestItems?.length ?? 0) === 0 &&
+    (b.placedMounts?.length ?? 0) === 0 &&
+    (b.taxidermyOrders?.length ?? 0) === 0 &&
+    (b.unlockedCalls?.length ?? 0) === 0 &&
+    (b.ownedLandVehicles?.length ?? 0) === 0 &&
+    (b.harvestedCount ?? 0) === 0 &&
+    (b.trophies?.length ?? 0) === 0 &&
+    (b.discoveredOutposts?.filter((id) => id !== 'base_camp').length ?? 0) === 0
+  );
+}
+
+export function getLastManualResetAt(): number {
+  try {
+    const raw = localStorage.getItem(MANUAL_RESET_AT_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function defaultCareerSave(): HunterCareerSave {
+  const timberlineBucket = createDefaultReserveBucket('timberline');
+  const yukonBucket = createDefaultReserveBucket('glacier_basin');
+  return {
+    activeReserveId: 'timberline',
+    coins: timberlineBucket.coins,
+    houseLevel: timberlineBucket.houseLevel,
+    hotbar: [
+      {
+        uid: 'starter_rifle_1',
+        kind: 'weapon',
+        specId: 'rifle_starter',
+        name: 'Frontier .243 Carbine',
+        category: 'rifle',
+        attachedScopeId: null,
+        reserveOrigin: 'timberline',
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+    ],
+    chestItems: [],
+    placedMounts: [],
+    activeHotbarSlot: 0,
+    unlockedCalls: [],
+    ownedLandVehicles: [],
+    discoveredOutposts: ['base_camp'],
+    reserveBuckets: {
+      timberline: timberlineBucket,
+      glacier_basin: yukonBucket,
+    },
+  };
+}
+
+export function loadCareerSave(): HunterCareerSave {
+  try {
+    const raw =
+      localStorage.getItem(SAVE_KEY) || localStorage.getItem('timberline_hunter_career_v1');
+    if (!raw) return defaultCareerSave();
+    const parsed = JSON.parse(raw) as Partial<HunterCareerSave>;
+    const def = defaultCareerSave();
+    const activeReserveId: ReserveId =
+      parsed.activeReserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+    const discovered = Array.isArray(parsed.discoveredOutposts)
+      ? Array.from(new Set(['base_camp', ...parsed.discoveredOutposts]))
+      : ['base_camp'];
+
+    const existingTimberline = parsed.reserveBuckets?.timberline;
+    const timberlineBucket: ReserveBucketState = existingTimberline
+      ? {
+          ...createDefaultReserveBucket('timberline'),
+          ...existingTimberline,
+          discoveredOutposts: Array.from(
+            new Set(['base_camp', ...(existingTimberline.discoveredOutposts ?? [])])
+          ),
+        }
+      : {
+          ...createDefaultReserveBucket('timberline'),
+          coins: typeof parsed.coins === 'number' ? parsed.coins : def.coins,
+          houseLevel:
+            typeof parsed.houseLevel === 'number'
+              ? Math.max(1, Math.min(4, parsed.houseLevel))
+              : 1,
+          chestItems: Array.isArray(parsed.chestItems) ? parsed.chestItems.slice(0, 12) : [],
+          placedMounts: Array.isArray(parsed.placedMounts) ? parsed.placedMounts : [],
+          unlockedCalls: Array.isArray(parsed.unlockedCalls) ? parsed.unlockedCalls : [],
+          ownedLandVehicles: Array.isArray(parsed.ownedLandVehicles)
+            ? parsed.ownedLandVehicles
+            : [],
+          discoveredOutposts: discovered,
+        };
+
+    const existingYukon = parsed.reserveBuckets?.glacier_basin;
+    const yukonBucket: ReserveBucketState = existingYukon
+      ? {
+          ...createDefaultReserveBucket('glacier_basin'),
+          ...existingYukon,
+          discoveredOutposts: Array.from(
+            new Set(['base_camp', ...(existingYukon.discoveredOutposts ?? [])])
+          ),
+        }
+      : createDefaultReserveBucket('glacier_basin');
+
+    const activeBucket = activeReserveId === 'glacier_basin' ? yukonBucket : timberlineBucket;
+
+    return {
+      activeReserveId,
+      coins: activeBucket.coins,
+      houseLevel: activeBucket.houseLevel,
+      hotbar:
+        Array.isArray(parsed.hotbar) && parsed.hotbar.length === 6 ? parsed.hotbar : def.hotbar,
+      chestItems: activeBucket.chestItems,
+      placedMounts: activeBucket.placedMounts,
+      activeHotbarSlot:
+        typeof parsed.activeHotbarSlot === 'number' ? parsed.activeHotbarSlot : 0,
+      unlockedCalls: activeBucket.unlockedCalls,
+      ownedLandVehicles: activeBucket.ownedLandVehicles,
+      discoveredOutposts: activeBucket.discoveredOutposts,
+      reserveBuckets: {
+        timberline: timberlineBucket,
+        glacier_basin: yukonBucket,
+      },
+    };
+  } catch {
+    return defaultCareerSave();
+  }
+}
+
+export function saveCareerState(state: HunterCareerSave): void {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function resetActiveCareerStorage(targetReserveId: ReserveId = 'timberline'): HunterCareerSave {
+  const def = defaultCareerSave();
+  def.activeReserveId = targetReserveId;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(def));
+    localStorage.removeItem(TROPHIES_KEY);
+    localStorage.removeItem(reserveScopedKey(TROPHIES_KEY, 'glacier_basin'));
+    localStorage.removeItem(DESK_KEY);
+    localStorage.removeItem(reserveScopedKey(DESK_KEY, 'glacier_basin'));
+    localStorage.removeItem(PERKS_KEY);
+    localStorage.removeItem(reserveScopedKey(PERKS_KEY, 'glacier_basin'));
+    localStorage.setItem(ENV_KEY, 'golden');
+    localStorage.setItem(MANUAL_RESET_AT_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return def;
+}
+
+export function mergeSaveFileLists(
+  primary: SavedGameFile[],
+  secondary: SavedGameFile[]
+): SavedGameFile[] {
+  const map = new Map<string, SavedGameFile>();
+  for (const f of [...secondary, ...primary]) {
+    if (!f || !f.id) continue;
+    const prev = map.get(f.id);
+    if (!prev || f.savedAt >= prev.savedAt) {
+      map.set(f.id, {
+        ...f,
+        screenshotDataUrl: f.screenshotDataUrl ?? prev?.screenshotDataUrl ?? null,
+      });
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => b.savedAt - a.savedAt)
+    .slice(0, 20);
+}
+
+function mirrorSaveFilesToLocalStorage(files: SavedGameFile[]): void {
+  try {
+    localStorage.setItem(SAVE_FILES_KEY, JSON.stringify(files));
+  } catch {
+    // Strip oldest thumbnails if localStorage quota is tight; IndexedDB retains full photos
+    const slim = files.map((entry, idx) =>
+      idx > 2 ? { ...entry, screenshotDataUrl: null } : entry
+    );
+    try {
+      localStorage.setItem(SAVE_FILES_KEY, JSON.stringify(slim));
+    } catch {
+      // Last-resort metadata-only mirror in localStorage
+      const noShots = files.map((entry) => ({ ...entry, screenshotDataUrl: null }));
+      try {
+        localStorage.setItem(SAVE_FILES_KEY, JSON.stringify(noShots));
+      } catch {
+        // Ignore if private mode disables localStorage
+      }
+    }
+  }
+}
+
+export function loadSaveFiles(): SavedGameFile[] {
+  try {
+    const raw = localStorage.getItem(SAVE_FILES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as SavedGameFile[]).sort((a, b) => b.savedAt - a.savedAt);
+  } catch {
+    return [];
+  }
+}
+
+export async function loadSaveFilesDurable(): Promise<SavedGameFile[]> {
+  const lsFiles = loadSaveFiles();
+  const idbFiles = (await idbGet<SavedGameFile[]>(IDB_SAVES_KEY)) ?? [];
+  const merged = mergeSaveFileLists(idbFiles, lsFiles);
+  if (merged.length > 0) {
+    void idbSet(IDB_SAVES_KEY, merged);
+    mirrorSaveFilesToLocalStorage(merged);
+  }
+  return merged;
+}
+
+export function persistSaveFilesDurable(files: SavedGameFile[]): SavedGameFile[] {
+  const sorted = [...files].sort((a, b) => b.savedAt - a.savedAt).slice(0, 20);
+  void idbSet(IDB_SAVES_KEY, sorted);
+  mirrorSaveFilesToLocalStorage(sorted);
+  return sorted;
+}
+
+export function addSaveFile(file: SavedGameFile, currentList?: SavedGameFile[]): SavedGameFile[] {
+  const existing = currentList ?? loadSaveFiles();
+  const next = mergeSaveFileLists([file], existing);
+  return persistSaveFilesDurable(next);
+}
+
+export function deleteSaveFile(id: string, currentList?: SavedGameFile[]): SavedGameFile[] {
+  const existing = currentList ?? loadSaveFiles();
+  const next = existing.filter((f) => f.id !== id);
+  return persistSaveFilesDurable(next);
+}
+
+export function exportSaveFileDownload(file: SavedGameFile): void {
+  const json = JSON.stringify(file, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateStr = new Date(file.savedAt).toISOString().slice(0, 10);
+  const resTag = file.reserveId === 'glacier_basin' ? 'yukon' : 'timberline';
+  const curUnit = file.reserveId === 'glacier_basin' ? 'yn' : 'dc';
+  a.href = url;
+  a.download = `${resTag}-save-${dateStr}-${file.coins}${curUnit}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function parseImportedSaveFile(rawJson: string): SavedGameFile | null {
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<SavedGameFile>;
+    if (
+      !parsed ||
+      typeof parsed.id !== 'string' ||
+      typeof parsed.savedAt !== 'number' ||
+      !parsed.career ||
+      typeof parsed.playerX !== 'number' ||
+      typeof parsed.playerZ !== 'number'
+    ) {
+      return null;
+    }
+    return parsed as SavedGameFile;
+  } catch {
+    return null;
+  }
+}
+
+export function replaceAllTrophies(
+  entries: TrophyEntry[],
+  reserveId: ReserveId = 'timberline'
+): TrophyEntry[] {
+  const clean = entries.slice(0, 60);
+  try {
+    localStorage.setItem(reserveScopedKey(TROPHIES_KEY, reserveId), JSON.stringify(clean));
+  } catch {
+    // Ignore
+  }
+  return clean;
+}
+
+export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
+  scheme: 'touch',
+  aimSensitivity: 1.0,
+  gyroSensitivity: 1.0,
+  invertY: false,
+  swapHands: false,
+  aimAssist: true,
+  soundEnabled: true,
+  graphicsQuality: 'balanced',
+  autoResolutionScale: true,
+};
+
+export function loadControlSettings(): ControlSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_CONTROL_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<ControlSettings>;
+    const validQuality =
+      parsed.graphicsQuality === 'ultra_smooth' ||
+      parsed.graphicsQuality === 'balanced' ||
+      parsed.graphicsQuality === 'high'
+        ? parsed.graphicsQuality
+        : DEFAULT_CONTROL_SETTINGS.graphicsQuality;
+    return {
+      ...DEFAULT_CONTROL_SETTINGS,
+      ...parsed,
+      graphicsQuality: validQuality,
+      autoResolutionScale:
+        typeof parsed.autoResolutionScale === 'boolean'
+          ? parsed.autoResolutionScale
+          : DEFAULT_CONTROL_SETTINGS.autoResolutionScale,
+    };
+  } catch {
+    return { ...DEFAULT_CONTROL_SETTINGS };
+  }
+}
+
+export function saveControlSettings(settings: ControlSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors in private mode
+  }
+}
+
+export function loadTrophies(reserveId: ReserveId = 'timberline'): TrophyEntry[] {
+  try {
+    const raw = localStorage.getItem(reserveScopedKey(TROPHIES_KEY, reserveId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveTrophy(
+  entry: TrophyEntry,
+  reserveId: ReserveId = 'timberline'
+): TrophyEntry[] {
+  const existing = loadTrophies(reserveId);
+  const updated = [entry, ...existing].slice(0, 60);
+  try {
+    localStorage.setItem(reserveScopedKey(TROPHIES_KEY, reserveId), JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
+  }
+  return updated;
+}
+
+export function clearTrophies(reserveId?: ReserveId): void {
+  try {
+    if (reserveId) {
+      localStorage.removeItem(reserveScopedKey(TROPHIES_KEY, reserveId));
+    } else {
+      localStorage.removeItem(TROPHIES_KEY);
+      localStorage.removeItem(reserveScopedKey(TROPHIES_KEY, 'glacier_basin'));
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadTimeOfDay(): TimeOfDay {
+  try {
+    const raw = localStorage.getItem(ENV_KEY);
+    if (raw === 'dawn' || raw === 'golden' || raw === 'dusk' || raw === 'night') return raw;
+    return 'golden';
+  } catch {
+    return 'golden';
+  }
+}
+
+export function saveTimeOfDay(tod: TimeOfDay): void {
+  try {
+    localStorage.setItem(ENV_KEY, tod);
+  } catch {
+    // Ignore
+  }
+}
+
+export function defaultDeskState(reserveId: ReserveId = 'timberline'): DeskState {
+  const isYukon = reserveId === 'glacier_basin';
+  return {
+    contracts: generateInitialContracts(reserveId),
+    notes: [
+      isYukon
+        ? {
+            id: 'note_welcome_yukon',
+            title: 'Yukon Divide Expedition Brief',
+            body: 'Timberline firearms suffer severe subzero bore stiffness here. Earn Yukon Nuggets from moose, muskox, and waterfowl contracts to outfit cryo-grade Yukon steel, snowcats, and a northern cabin.',
+            tag: 'Yukon Log',
+            updatedAt: Date.now(),
+          }
+        : {
+            id: 'note_welcome',
+            title: 'Timberline Valley Field Notes',
+            body: 'Track into wind along the creek bend at dawn for elk and waterfowl. High alpine ridges hold Dall & Bighorn sheep for +25% payout.',
+            tag: 'Reserve Log',
+            updatedAt: Date.now(),
+          },
+    ],
+    contractsCompletedTotal: 0,
+    contractsRefreshSec: 300,
+  };
+}
+
+export function loadDeskState(reserveId: ReserveId = 'timberline'): DeskState {
+  try {
+    const raw = localStorage.getItem(reserveScopedKey(DESK_KEY, reserveId));
+    if (!raw) return defaultDeskState(reserveId);
+    const parsed = JSON.parse(raw) as Partial<DeskState>;
+    const def = defaultDeskState(reserveId);
+    return {
+      contracts:
+        Array.isArray(parsed.contracts) && parsed.contracts.length > 0
+          ? parsed.contracts
+          : def.contracts,
+      notes: Array.isArray(parsed.notes) ? parsed.notes : def.notes,
+      contractsCompletedTotal:
+        typeof parsed.contractsCompletedTotal === 'number' ? parsed.contractsCompletedTotal : 0,
+      contractsRefreshSec:
+        typeof parsed.contractsRefreshSec === 'number' && Number.isFinite(parsed.contractsRefreshSec)
+          ? Math.min(300, Math.max(0, parsed.contractsRefreshSec))
+          : 300,
+    };
+  } catch {
+    return defaultDeskState(reserveId);
+  }
+}
+
+export function saveDeskState(state: DeskState, reserveId: ReserveId = 'timberline'): void {
+  try {
+    localStorage.setItem(reserveScopedKey(DESK_KEY, reserveId), JSON.stringify(state));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function resetDeskState(reserveId: ReserveId = 'timberline'): DeskState {
+  const fresh = defaultDeskState(reserveId);
+  saveDeskState(fresh, reserveId);
+  return fresh;
+}
+
+export function defaultHousePerksState(): HousePerksState {
+  return {
+    restedRemainingSec: 0,
+    restedTier: 0,
+    unclaimedEstateCoins: 0,
+    bankedEstateDays: 0,
+    lastEstatePayoutCount: 0,
+    lastEstateDailyRate: 0,
+  };
+}
+
+export function loadHousePerksState(reserveId: ReserveId = 'timberline'): HousePerksState {
+  try {
+    const raw = localStorage.getItem(reserveScopedKey(PERKS_KEY, reserveId));
+    if (!raw) return defaultHousePerksState();
+    const parsed = JSON.parse(raw) as Partial<HousePerksState>;
+    return {
+      restedRemainingSec:
+        typeof parsed.restedRemainingSec === 'number' && Number.isFinite(parsed.restedRemainingSec)
+          ? Math.max(0, Math.min(600, parsed.restedRemainingSec))
+          : 0,
+      restedTier:
+        typeof parsed.restedTier === 'number' && [0, 2, 3, 4].includes(parsed.restedTier)
+          ? parsed.restedTier
+          : 0,
+      unclaimedEstateCoins:
+        typeof parsed.unclaimedEstateCoins === 'number' && Number.isFinite(parsed.unclaimedEstateCoins)
+          ? Math.max(0, Math.round(parsed.unclaimedEstateCoins))
+          : 0,
+      bankedEstateDays:
+        typeof parsed.bankedEstateDays === 'number' && Number.isFinite(parsed.bankedEstateDays)
+          ? Math.max(0, Math.min(7, Math.round(parsed.bankedEstateDays)))
+          : 0,
+      lastEstatePayoutCount:
+        typeof parsed.lastEstatePayoutCount === 'number' ? Math.max(0, Math.round(parsed.lastEstatePayoutCount)) : 0,
+      lastEstateDailyRate:
+        typeof parsed.lastEstateDailyRate === 'number' ? Math.max(0, Math.round(parsed.lastEstateDailyRate)) : 0,
+    };
+  } catch {
+    return defaultHousePerksState();
+  }
+}
+
+export function saveHousePerksState(
+  state: HousePerksState,
+  reserveId: ReserveId = 'timberline'
+): void {
+  try {
+    localStorage.setItem(reserveScopedKey(PERKS_KEY, reserveId), JSON.stringify(state));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function resetHousePerksState(reserveId: ReserveId = 'timberline'): HousePerksState {
+  const fresh = defaultHousePerksState();
+  saveHousePerksState(fresh, reserveId);
+  return fresh;
+}
+
+

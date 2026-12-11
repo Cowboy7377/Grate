@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated hunter profile owning private cloud save files.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was first created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated"
+        }
+      },
+      "required": ["ownerId", "createdAt", "updatedAt"]
+    },
+    "SaveFile": {
+      "title": "SaveFile",
+      "description": "Complete expedition save snapshot persisted across sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the save file owner",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique save file identifier",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "savedAt": {
+          "type": "number",
+          "description": "Epoch milliseconds timestamp of snapshot creation"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp at creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp at last update"
+        },
+        "reserveId": {
+          "type": "string",
+          "enum": ["timberline", "glacier_basin"],
+          "description": "Reserve identifier where the snapshot was created"
+        },
+        "locationName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "biome": {
+          "type": "string",
+          "enum": ["plains", "forest", "mountains"]
+        },
+        "insideHome": {
+          "type": "boolean"
+        },
+        "coins": {
+          "type": "number"
+        },
+        "houseLevel": {
+          "type": "integer"
+        },
+        "houseName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "weaponName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "harvestedCount": {
+          "type": "integer"
+        },
+        "unlockedCallsCount": {
+          "type": "integer"
+        },
+        "ownedVehiclesCount": {
+          "type": "integer"
+        },
+        "screenshotDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "career": {
+          "type": "object"
+        },
+        "playerX": {
+          "type": "number"
+        },
+        "playerZ": {
+          "type": "number"
+        },
+        "outdoorSavedX": {
+          "type": "number"
+        },
+        "outdoorSavedZ": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "pitch": {
+          "type": "number"
+        },
+        "stance": {
+          "type": "string",
+          "enum": ["standing", "crouch", "prone"]
+        },
+        "health": {
+          "type": "number"
+        },
+        "timeOfDay": {
+          "type": "string",
+          "enum": ["dawn", "golden", "dusk", "night"]
+        },
+        "cycleTimeSec": {
+          "type": "number"
+        },
+        "carriedCarcasses": {
+          "type": "array"
+        },
+        "taxidermyOrders": {
+          "type": "array"
+        },
+        "trophies": {
+          "type": "array"
+        },
+        "reserveBuckets": {
+          "type": "object",
+          "description": "Per-reserve isolated lodge, currency, stash, mounts, contracts, perks, and trophy buckets"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "savedAt",
+        "createdAt",
+        "updatedAt",
+        "locationName",
+        "biome",
+        "insideHome",
+        "coins",
+        "houseLevel",
+        "houseName",
+        "weaponName",
+        "harvestedCount",
+        "unlockedCallsCount",
+        "ownedVehiclesCount",
+        "career",
+        "playerX",
+        "playerZ",
+        "outdoorSavedX",
+        "outdoorSavedZ",
+        "yaw",
+        "pitch",
+        "stance",
+        "health",
+        "timeOfDay",
+        "cycleTimeSec",
+        "carriedCarcasses",
+        "taxidermyOrders",
+        "trophies"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile anchor document validating ownership for private save subcollections."
+    },
+    "/users/{userId}/saves/{saveId}": {
+      "schema": { "$ref": "#/entities/SaveFile" },
+      "description": "Private cloud save snapshots for a specific authenticated hunter."
+    }
+  }
+}
