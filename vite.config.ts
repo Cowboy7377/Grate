@@ -55,11 +55,12 @@ export default defineConfig(() => {
             },
           ],
         },
-        workbox: {
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,glb}'],
-          runtimeCaching: [
-            {
+             workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,glb}'],
+        maximumFileSizeToCacheInBytes: 50 * 1024 * 1024, // Allows large 3D .glb files up to 50MB
+        navigateFallback: '/index.html',
+      },
+
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
