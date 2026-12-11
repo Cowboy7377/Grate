@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Award,
   Car,
+  ChevronDown,
   Coins,
   Heart,
   Map as MapIcon,
   Moon,
+  MoreHorizontal,
   Navigation,
   Package,
   SlidersHorizontal,
@@ -14,6 +16,7 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { getReserveBiomeLabel, getReserveDefinition } from '../engine/reserves';
 import { ControlScheme, GraphicsQuality, HudTelemetry } from '../types/game';
 
@@ -22,6 +25,7 @@ interface TopCompassHudProps {
   scheme: ControlScheme;
   graphicsQuality: GraphicsQuality;
   trophyCount: number;
+  deviceLayout: DeviceLayoutInfo;
   onChangeScheme: (scheme: ControlScheme) => void;
   onToggleGraphicsQuick: () => void;
   onOpenMap: () => void;
@@ -48,12 +52,15 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
   scheme,
   graphicsQuality,
   trophyCount,
+  deviceLayout,
   onChangeScheme,
   onToggleGraphicsQuick,
   onOpenMap,
   onOpenSettings,
   onOpenTrophies,
 }) => {
+  const [toolsOpen, setToolsOpen] = useState(false);
+
   const windRelDeg = (telemetry.windDirectionDeg - telemetry.headingDeg + 360) % 360;
   const healthPct = Math.max(
     0,
@@ -72,6 +79,265 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
     : telemetry.carriedCarcasses.length === 0
       ? 'Pack Empty'
       : `Big ${telemetry.bigCarryCount}/1 · Small ${telemetry.smallCarryCount}/5`;
+
+  if (deviceLayout.isPhone) {
+    const isYukon = telemetry.activeReserveId === 'glacier_basin';
+    return (
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col items-stretch gap-1.5 pt-[max(6px,env(safe-area-inset-top))] pl-[max(8px,env(safe-area-inset-left))] pr-[max(8px,env(safe-area-inset-right))]">
+        {/* Slim Phone Top Strip */}
+        <div className="flex items-center justify-between gap-1.5">
+          {/* Left Compact Vitals + Wind */}
+          <div className="pointer-events-auto flex h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#0D1410]/85 px-2.5 text-[11px] shadow-md">
+            <div className="flex items-center gap-1 whitespace-nowrap" title="Hunter Health">
+              <Heart className={`h-3.5 w-3.5 shrink-0 ${healthTextColor}`} />
+              <div className="h-1.5 w-10 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className={`h-full rounded-full transition-all duration-200 ${healthBarColor}`}
+                  style={{ width: `${healthPct}%` }}
+                />
+              </div>
+              <span className={`font-mono-tabular text-[10px] font-semibold ${healthTextColor}`}>
+                {Math.round(telemetry.health)}
+              </span>
+            </div>
+
+            <span className="text-white/20">·</span>
+
+            <div className="flex items-center gap-1 font-mono-tabular text-[#9BB09F] whitespace-nowrap">
+              <Wind className="h-3 w-3 shrink-0 text-[#D49B35]" />
+              <span className="text-[10px]">{telemetry.windSpeedMs.toFixed(1)}</span>
+              <Navigation
+                className="h-3 w-3 shrink-0 text-[#D49B35] transition-transform"
+                style={{ transform: `rotate(${windRelDeg}deg)` }}
+              />
+            </div>
+
+            {deviceLayout.isPhoneLandscape && (
+              <>
+                <span className="text-white/20">·</span>
+                <span className="font-mono-tabular text-[10px] font-semibold text-[#F2EFE9] whitespace-nowrap">
+                  {headingToCardinal(telemetry.headingDeg)} {Math.round(telemetry.headingDeg)}°
+                </span>
+                <span className="text-white/20">·</span>
+                <span className="font-mono-tabular text-[10px] text-[#9BB09F] whitespace-nowrap">
+                  {telemetry.rangeDistance !== null ? `${telemetry.rangeDistance}m` : '--m'}
+                </span>
+              </>
+            )}
+
+            {telemetry.downwindWarning && (
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#C84B31]"
+                title="Scent Downwind"
+              />
+            )}
+          </div>
+
+          {/* Right Compact Currency + Map + Quick Tools */}
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <div
+              className={`flex h-9 items-center gap-1 rounded-xl border bg-[#0D1410]/88 px-2 text-[11px] font-semibold whitespace-nowrap ${
+                isYukon
+                  ? 'border-[#7FB3D5]/45 text-[#7FB3D5]'
+                  : 'border-[#D49B35]/45 text-[#D49B35]'
+              }`}
+              title={`${telemetry.reserveName} · ${telemetry.currencyLabel}`}
+            >
+              <Coins className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-mono-tabular">{telemetry.coins}</span>
+              <span className="text-[9px] opacity-80">{telemetry.currencyShort}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setToolsOpen(false);
+                onOpenMap();
+              }}
+              aria-label="Open Reserve Map (M)"
+              className="flex h-9 min-w-[38px] items-center justify-center gap-1 rounded-xl border border-white/15 bg-[#0D1410]/88 px-2.5 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform whitespace-nowrap"
+            >
+              <MapIcon className="h-4 w-4 text-[#D49B35]" />
+              {deviceLayout.isPhoneLandscape && <span>Map</span>}
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setToolsOpen((prev) => !prev);
+              }}
+              aria-label="Toggle Quick Tools Menu"
+              className={`flex h-9 min-w-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                toolsOpen
+                  ? 'border-[#D49B35] bg-[#D49B35]/20 text-[#D49B35]'
+                  : 'border-white/15 bg-[#0D1410]/88 text-[#F2EFE9]'
+              }`}
+            >
+              {toolsOpen ? (
+                <ChevronDown className="h-4 w-4 rotate-180 transition-transform" />
+              ) : (
+                <MoreHorizontal className="h-4 w-4 text-[#D49B35]" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Expandable Quick-Tools Drawer (Phone Only) */}
+        {toolsOpen && (
+          <div className="pointer-events-auto ml-auto w-full max-w-sm rounded-xl border border-white/15 bg-[#0D1410]/95 p-2.5 text-xs shadow-2xl backdrop-blur-md">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-2 text-[11px]">
+              <span className="font-display text-sm font-semibold text-[#F2EFE9]">
+                {telemetry.insideHome ? telemetry.houseName : biomeLabel}
+              </span>
+              <div className="flex items-center gap-2 font-mono-tabular text-[#9BB09F]">
+                <span>
+                  {headingToCardinal(telemetry.headingDeg)} {Math.round(telemetry.headingDeg)}°
+                </span>
+                <span>·</span>
+                <span className="flex items-center gap-1 text-[#F2EFE9]">
+                  {telemetry.cycleIsDay ? (
+                    <Sun className="h-3 w-3 text-[#D49B35]" />
+                  ) : (
+                    <Moon className="h-3 w-3 text-sky-300" />
+                  )}
+                  {formatCountdown(telemetry.cycleRemainingSec)}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#9BB09F]">
+              <span className="flex items-center gap-1 text-[#D49B35]">
+                <Package className="h-3 w-3" />
+                {carryLabel}
+              </span>
+              <span>·</span>
+              <span className="font-mono-tabular">Game: {telemetry.activeAnimalCount}</span>
+              {telemetry.nearestDownedDistance !== null && (
+                <>
+                  <span>·</span>
+                  <span className="font-mono-tabular text-[#D49B35]">
+                    Downed {telemetry.nearestDownedDistance}m
+                  </span>
+                </>
+              )}
+              {telemetry.downwindWarning && (
+                <>
+                  <span>·</span>
+                  <span className="font-semibold text-[#C84B31]">Scent Downwind</span>
+                </>
+              )}
+              {telemetry.coldBorePenaltyActive && (
+                <>
+                  <span>·</span>
+                  <span className="text-sky-300">Cold-Bore -38%</span>
+                </>
+              )}
+              {telemetry.activeVehicleName && (
+                <>
+                  <span>·</span>
+                  <span className="flex items-center gap-1 text-sky-300">
+                    <Car className="h-3 w-3" />
+                    {telemetry.activeVehicleName} ({telemetry.activeVehicleCargoUnits}/
+                    {telemetry.activeVehicleCargoMax})
+                  </span>
+                </>
+              )}
+              {telemetry.isInWater && !telemetry.activeVehicleName && (
+                <>
+                  <span>·</span>
+                  <span className="flex items-center gap-1 text-sky-300">
+                    <Waves className="h-3 w-3" />
+                    Swimming
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* Control Mode Quick Switch */}
+            <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-lg border border-white/10 bg-[#142019] p-1">
+              {(
+                [
+                  { id: 'touch', label: 'Touch' },
+                  { id: 'motion_pad', label: 'Keyboard' },
+                  { id: 'both', label: 'Both' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onChangeScheme(item.id);
+                  }}
+                  className={`h-8 rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    scheme === item.id
+                      ? 'bg-[#D49B35] text-[#0D1410] font-semibold'
+                      : 'text-[#9BB09F] hover:text-[#F2EFE9]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Quick Actions Row */}
+            <div className="mt-2 grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleGraphicsQuick();
+                }}
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap ${
+                  graphicsQuality === 'ultra_smooth'
+                    ? 'border-[#6AB8E8]/55 bg-[#6AB8E8]/15 text-[#6AB8E8]'
+                    : 'border-white/15 bg-[#142019] text-[#F2EFE9]'
+                }`}
+              >
+                <Zap className="h-3.5 w-3.5 shrink-0" />
+                <span>{graphicsQuality === 'ultra_smooth' ? 'Smooth' : graphicsQuality === 'high' ? 'High' : 'Balanced'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setToolsOpen(false);
+                  onOpenTrophies();
+                }}
+                className="flex h-9 items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#142019] px-2 text-[11px] font-medium text-[#F2EFE9] whitespace-nowrap"
+              >
+                <Award className="h-3.5 w-3.5 text-[#D49B35]" />
+                <span>Trophies ({trophyCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setToolsOpen(false);
+                  onOpenSettings();
+                }}
+                className="flex h-9 items-center justify-center gap-1 rounded-lg border border-[#D49B35]/40 bg-[#D49B35]/15 px-2 text-[11px] font-semibold text-[#D49B35] whitespace-nowrap"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>Options</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Compact Notice Toast (keeps center crosshair open) */}
+        {telemetry.lastNotice && !toolsOpen && (
+          <div className="mx-auto max-w-[90vw] truncate rounded-lg border border-[#D49B35]/35 bg-[#0D1410]/88 px-2.5 py-0.5 text-[11px] font-medium text-[#F2EFE9] shadow">
+            {telemetry.lastNotice}
+          </div>
+        )}
+      </header>
+    );
+  }
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-4 px-4 pt-3 sm:px-6 sm:pt-4">

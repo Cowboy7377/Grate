@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, WifiOff } from 'lucide-react';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 export const PWAInstallButton: React.FC = () => {
@@ -60,14 +61,24 @@ export const PWAInstallButton: React.FC = () => {
   return null;
 };
 
-export const OfflineIndicator: React.FC = () => {
+export const OfflineIndicator: React.FC<{ deviceLayout?: DeviceLayoutInfo }> = ({
+  deviceLayout,
+}) => {
   const isOnline = useOnlineStatus();
   if (isOnline) return null;
 
+  const isPhone = deviceLayout?.isPhone ?? false;
+
   return (
-    <div className="pointer-events-none fixed left-1/2 top-16 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#D49B35]/40 bg-[#0D1410]/90 px-3 py-1 text-xs font-medium text-[#D49B35]">
-      <WifiOff className="h-3.5 w-3.5" />
-      <span>Offline Mode — Full Simulation Active</span>
+    <div
+      className={`pointer-events-none fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-[#D49B35]/40 bg-[#0D1410]/90 font-medium text-[#D49B35] whitespace-nowrap ${
+        isPhone
+          ? 'top-[max(44px,calc(env(safe-area-inset-top)+38px))] px-2.5 py-0.5 text-[10px]'
+          : 'top-16 px-3 py-1 text-xs'
+      }`}
+    >
+      <WifiOff className={isPhone ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+      <span>{isPhone ? 'Offline Mode Active' : 'Offline Mode — Full Simulation Active'}</span>
     </div>
   );
 };

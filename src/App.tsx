@@ -44,6 +44,7 @@ import {
   saveTrophy,
 } from './engine/storage';
 import { getCampCoords } from './engine/terrain';
+import { useDeviceLayout } from './hooks/useDeviceLayout';
 import {
   CampStationId,
   ControlScheme,
@@ -206,6 +207,8 @@ export default function App() {
   const [homeFeatureModal, setHomeFeatureModal] = useState<HomeFeatureModalKind | null>(null);
   const [trackerSnapshot, setTrackerSnapshot] = useState<WildlifeTrackerSnapshot | null>(null);
   const [contextLost, setContextLost] = useState(false);
+
+  const deviceLayout = useDeviceLayout(settings.hudLayout ?? 'auto');
 
   // Keep React reserve-scoped UI state aligned whenever the active reserve changes in the engine
   useEffect(() => {
@@ -497,7 +500,8 @@ export default function App() {
 
   const handleSaveGame = useCallback(() => {
     if (!engineRef.current) return;
-    const snap = engineRef.current.createSaveSnapshot(trophies);
+    const rawSnap = engineRef.current.createSaveSnapshot(trophies);
+    const snap = engineRef.current.buildEnrichedExportSnapshot(rawSnap, saveFiles);
     const updated = addSaveFile(snap, saveFiles);
     setSaveFiles(updated);
     if (cloudUser) {
@@ -520,6 +524,27 @@ export default function App() {
     } else {
       engineRef.current.setNotice('Progress & snapshot saved to local file!', 3.2);
     }
+  }, [trophies, saveFiles, cloudUser]);
+
+  const handleSaveAndDownloadFullBackup = useCallback(() => {
+    if (!engineRef.current) return;
+    const rawSnap = engineRef.current.createSaveSnapshot(trophies);
+    const fullSnap = engineRef.current.buildEnrichedExportSnapshot(rawSnap, saveFiles);
+    const updated = addSaveFile(fullSnap, saveFiles);
+    setSaveFiles(updated);
+    exportSaveFileDownload(fullSnap);
+    if (cloudUser && !isBrowserOffline()) {
+      setCloudSyncStatus('syncing');
+      void saveFileToCloud(cloudUser, fullSnap)
+        .then(() => {
+          setCloudSaveIds((prev) => Array.from(new Set([fullSnap.id, ...prev])));
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => {
+          setCloudSyncStatus('error');
+        });
+    }
+    engineRef.current.setNotice('Saved & downloaded full multi-reserve .json backup!', 3.4);
   }, [trophies, saveFiles, cloudUser]);
 
   const handleCompleteRestart = useCallback(() => {
@@ -577,26 +602,40 @@ export default function App() {
     [cloudUser]
   );
 
-  const handleExportSaveFile = useCallback((file: SavedGameFile) => {
-    exportSaveFileDownload(file);
-    engineRef.current?.setNotice('Downloaded .json expedition save file!', 3.0);
-  }, []);
+  const handleExportSaveFile = useCallback(
+    (file: SavedGameFile) => {
+      const enriched = engineRef.current?.buildEnrichedExportSnapshot(file, saveFiles) ?? file;
+      exportSaveFileDownload(enriched);
+      engineRef.current?.setNotice('Downloaded full multi-reserve .json save file!', 3.0);
+    },
+    [saveFiles]
+  );
 
   const handleImportSaveFile = useCallback(
-    (rawJson: string): boolean => {
+    (rawJson: string): SavedGameFile | null => {
       const parsed = parseImportedSaveFile(rawJson);
       if (!parsed) {
         engineRef.current?.setNotice('Invalid save file format', 3.0);
-        return false;
+        return null;
       }
-      setSaveFiles((prev) => addSaveFile(parsed, prev));
+      const enriched = engineRef.current?.buildEnrichedExportSnapshot(parsed, saveFiles) ?? parsed;
+      const nextList = addSaveFile(enriched, saveFiles);
+      setSaveFiles(nextList);
+      if (engineRef.current) {
+        const recTim = engineRef.current.recoverEmptyReserveFromSaves('timberline', nextList);
+        const recYuk = engineRef.current.recoverEmptyReserveFromSaves('glacier_basin', nextList);
+        if (recTim || recYuk) {
+          setTrophies(loadTrophies(engineRef.current.getActiveReserveId()));
+          setDeskState(engineRef.current.getDeskState());
+        }
+      }
       if (cloudUser) {
         if (isBrowserOffline()) {
           setCloudSyncStatus('error');
         } else {
-          void saveFileToCloud(cloudUser, parsed)
+          void saveFileToCloud(cloudUser, enriched)
             .then(() => {
-              setCloudSaveIds((prev) => Array.from(new Set([parsed.id, ...prev])));
+              setCloudSaveIds((prev) => Array.from(new Set([enriched.id, ...prev])));
               setCloudSyncStatus('synced');
             })
             .catch(() => {
@@ -604,10 +643,10 @@ export default function App() {
             });
         }
       }
-      engineRef.current?.setNotice('Imported expedition save file into Continue!', 3.2);
-      return true;
+      engineRef.current?.setNotice('Imported expedition save file — tap Yes, Load File to resume!', 3.4);
+      return enriched;
     },
-    [cloudUser]
+    [cloudUser, saveFiles]
   );
 
   const handleSignInCloud = useCallback(async () => {
@@ -667,7 +706,7 @@ export default function App() {
     : 0;
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#0D1410]">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#0D1410]">
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
       {telemetry.isSleeping && (
@@ -683,7 +722,7 @@ export default function App() {
         </div>
       )}
 
-      <OfflineIndicator />
+      <OfflineIndicator deviceLayout={deviceLayout} />
 
       {contextLost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D1410]/95 p-6 text-center">
@@ -698,13 +737,18 @@ export default function App() {
 
       {started && (
         <>
-          <ScopeReticle telemetry={telemetry} onSelectZoom={handleSelectZoom} />
+          <ScopeReticle
+            telemetry={telemetry}
+            deviceLayout={deviceLayout}
+            onSelectZoom={handleSelectZoom}
+          />
 
           <TopCompassHud
             telemetry={telemetry}
             scheme={settings.scheme}
             graphicsQuality={settings.graphicsQuality ?? 'balanced'}
             trophyCount={trophies.length}
+            deviceLayout={deviceLayout}
             onChangeScheme={handleChangeScheme}
             onToggleGraphicsQuick={handleToggleGraphicsQuick}
             onOpenMap={toggleMap}
@@ -713,11 +757,21 @@ export default function App() {
           />
 
           {lastShot && (
-            <div className="pointer-events-none fixed right-4 top-20 z-20 rounded-xl border border-[#D49B35]/50 bg-[#0D1410]/90 px-4 py-2.5 text-xs shadow-xl sm:right-6">
-              <div className="font-display text-base font-semibold text-[#F2EFE9]">
+            <div
+              className={`pointer-events-none fixed z-20 rounded-xl border border-[#D49B35]/50 bg-[#0D1410]/90 shadow-xl ${
+                deviceLayout.isPhone
+                  ? 'right-2 top-[max(46px,calc(env(safe-area-inset-top)+40px))] px-2.5 py-1.5 text-[11px]'
+                  : 'right-4 top-20 px-4 py-2.5 text-xs sm:right-6'
+              }`}
+            >
+              <div
+                className={`font-display font-semibold text-[#F2EFE9] ${
+                  deviceLayout.isPhone ? 'text-xs' : 'text-base'
+                }`}
+              >
                 {lastShot.speciesName}
               </div>
-              <div className="mt-0.5 flex items-center gap-2 font-mono-tabular text-[#D49B35]">
+              <div className="mt-0.5 flex items-center gap-1.5 font-mono-tabular text-[#D49B35]">
                 <span className="uppercase">{lastShot.hitZone} hit</span>
                 <span className="text-white/30">·</span>
                 <span>{lastShot.distanceMeters}m</span>
@@ -730,6 +784,8 @@ export default function App() {
           <HotbarHud
             telemetry={telemetry}
             scheme={settings.scheme}
+            deviceLayout={deviceLayout}
+            swapHands={settings.swapHands}
             onSelectSlot={(idx) => engineRef.current?.selectHotbarSlot(idx)}
             onPrimaryAction={() => engineRef.current?.triggerPrimaryContextAction()}
             onDropOrUnload={() => engineRef.current?.triggerDropOrUnload()}
@@ -742,6 +798,7 @@ export default function App() {
           <TouchControlsLayer
             settings={settings}
             telemetry={telemetry}
+            deviceLayout={deviceLayout}
             input={engineRef.current?.input ?? null}
             onFire={() => engineRef.current?.fireWeapon()}
             onJump={() => engineRef.current?.jump()}
@@ -761,6 +818,7 @@ export default function App() {
           selectedReserveId={selectedStartReserve}
           scheme={settings.scheme}
           timeOfDay={timeOfDay}
+          deviceLayout={deviceLayout}
           onSelectReserve={(id) => {
             engineRef.current?.recoverEmptyReserveFromSaves(id, saveFiles);
             setSelectedStartReserve(id);
@@ -776,6 +834,7 @@ export default function App() {
       <CampStationModal
         station={campStation}
         telemetry={telemetry}
+        deviceLayout={deviceLayout}
         onSelectStation={(st) => setCampStation(st)}
         onSellCarcass={(id) => engineRef.current?.sellCarcass(id)}
         onSellAll={() => engineRef.current?.sellAllCarcasses()}
@@ -816,6 +875,7 @@ export default function App() {
       <NpcDialogueModal
         station={npcStation}
         reserveId={telemetry.activeReserveId}
+        deviceLayout={deviceLayout}
         onOpenService={(st) => {
           setNpcStation(null);
           setCampStation(st);
@@ -832,6 +892,7 @@ export default function App() {
         currencyLabel={telemetry.currencyLabel}
         currencyShort={telemetry.currencyShort}
         houseName={telemetry.houseName}
+        deviceLayout={deviceLayout}
         onClaimContract={(id) =>
           engineRef.current?.claimDeskContract(id) ?? { ok: false, msg: 'Engine not ready' }
         }
@@ -847,6 +908,7 @@ export default function App() {
         kind={homeFeatureModal}
         telemetry={telemetry}
         wildlifeSnapshot={trackerSnapshot}
+        deviceLayout={deviceLayout}
         onRefillAllAmmo={() =>
           engineRef.current?.refillAllOwnedWeaponsFree() ?? { ok: false, msg: 'Offline' }
         }
@@ -883,11 +945,13 @@ export default function App() {
         cloudEmail={cloudUser?.email ?? null}
         cloudSyncStatus={cloudSyncStatus}
         cloudSaveIds={cloudSaveIds}
+        deviceLayout={deviceLayout}
         onUpdateSettings={handleUpdateSettings}
         onChangeTimeOfDay={handleChangeTimeOfDay}
         onEnableGyro={() => void handleEnableGyro()}
         onRecenterGyro={() => engineRef.current?.input.recenterGyro()}
         onSaveGame={handleSaveGame}
+        onSaveAndDownload={handleSaveAndDownloadFullBackup}
         onCompleteRestart={handleCompleteRestart}
         onLoadSaveFile={handleLoadSaveFile}
         onDeleteSaveFile={handleDeleteSaveFile}
@@ -902,6 +966,7 @@ export default function App() {
         open={trophiesOpen}
         reserveName={telemetry.reserveName}
         trophies={trophies}
+        deviceLayout={deviceLayout}
         onClear={() => {
           clearTrophies(telemetry.activeReserveId);
           setTrophies([]);
@@ -914,6 +979,7 @@ export default function App() {
         telemetry={telemetry}
         markers={mapMarkers}
         activeReserveId={activeReserveId}
+        deviceLayout={deviceLayout}
         onRelocateOutpost={(x, z, name, outpostId) =>
           engineRef.current?.relocateTo(x, z, name, outpostId) ?? {
             ok: false,

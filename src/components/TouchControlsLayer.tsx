@@ -10,6 +10,7 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { getSpeciesCallSpec, isMeleeCategory } from '../engine/shopCatalog';
 import { ControlSettings, HudTelemetry } from '../types/game';
 import { UnifiedInputController } from '../engine/input';
@@ -17,6 +18,7 @@ import { UnifiedInputController } from '../engine/input';
 interface TouchControlsLayerProps {
   settings: ControlSettings;
   telemetry: HudTelemetry;
+  deviceLayout: DeviceLayoutInfo;
   input: UnifiedInputController | null;
   onFire: () => void;
   onJump: () => void;
@@ -30,16 +32,17 @@ interface TouchControlsLayerProps {
 }
 
 interface AnalogStickProps {
-  label: string;
+  label?: string;
+  compact?: boolean;
   onChange: (nx: number, ny: number) => void;
 }
 
-const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, onChange }) => {
+const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false, onChange }) => {
   const padRef = useRef<HTMLDivElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
 
-  const maxRadius = 46;
+  const maxRadius = compact ? 28 : 46;
 
   const updateStick = (clientX: number, clientY: number) => {
     const el = padRef.current;
@@ -89,11 +92,19 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, onChange }) => 
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="relative flex h-32 w-32 touch-none items-center justify-center rounded-full border border-white/20 bg-[#0D1410]/70 shadow-lg"
+        className={`relative flex touch-none items-center justify-center rounded-full border border-white/20 bg-[#0D1410]/70 shadow-lg ${
+          compact ? 'h-[82px] w-[82px]' : 'h-32 w-32'
+        }`}
       >
-        <div className="h-20 w-20 rounded-full border border-white/10" />
         <div
-          className={`absolute h-12 w-12 rounded-full border transition-colors ${
+          className={`rounded-full border border-white/10 ${
+            compact ? 'h-12 w-12' : 'h-20 w-20'
+          }`}
+        />
+        <div
+          className={`absolute rounded-full border transition-colors ${
+            compact ? 'h-8 w-8' : 'h-12 w-12'
+          } ${
             knob.active
               ? 'border-[#D49B35] bg-[#D49B35]/35'
               : 'border-white/35 bg-[#1F2D24]/90'
@@ -101,7 +112,9 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, onChange }) => 
           style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
         />
       </div>
-      <span className="text-[11px] font-medium tracking-wide text-[#9BB09F]">{label}</span>
+      {label && !compact && (
+        <span className="text-[11px] font-medium tracking-wide text-[#9BB09F]">{label}</span>
+      )}
     </div>
   );
 };
@@ -109,6 +122,7 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, onChange }) => 
 export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
   settings,
   telemetry,
+  deviceLayout,
   input,
   onFire,
   onJump,
@@ -165,10 +179,97 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
   };
 
   const swap = settings.swapHands;
-  const actionButtonCls =
-    'flex h-11 min-w-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/85 px-2.5 text-xs font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap';
+  const isPhone = deviceLayout.isPhone;
+  const actionButtonCls = isPhone
+    ? 'flex h-9 min-w-[34px] items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#0D1410]/85 px-2 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap'
+    : 'flex h-11 min-w-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/85 px-2.5 text-xs font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap';
 
-  const moveBlock = (
+  const phoneShortCall = callLabel.length > 9 ? callLabel.slice(0, 8) + '…' : callLabel;
+
+  const moveBlock = isPhone ? (
+    <div className="pointer-events-auto flex items-end gap-1.5">
+      <VirtualAnalogStick
+        compact
+        onChange={(x, y) => input?.setTouchMove(x, y)}
+      />
+
+      <div className="flex flex-col gap-1 pb-0.5">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onCrouchToggle();
+            }}
+            className={actionButtonCls}
+          >
+            <span className="capitalize">
+              {telemetry.stance === 'standing' ? 'Stand' : telemetry.stance}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              const next = !sprintToggled;
+              setSprintToggled(next);
+              input?.setTouchSprint(next);
+            }}
+            aria-label="Toggle Sprint"
+            className={`${actionButtonCls} ${
+              sprintToggled ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
+            }`}
+          >
+            <Zap className="h-3 w-3" />
+            <span>Run</span>
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.blur();
+              onJump();
+            }}
+            className={actionButtonCls}
+            aria-label="Jump"
+          >
+            <ArrowUp className="h-3.5 w-3.5 text-[#D49B35]" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onCall();
+            }}
+            disabled={telemetry.callCooldown > 0}
+            className={`${actionButtonCls} ${telemetry.callCooldown > 0 ? 'opacity-50' : ''}`}
+          >
+            <Volume2 className="h-3.5 w-3.5 text-[#D49B35]" />
+            <span>{phoneShortCall}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onCycleCall();
+            }}
+            aria-label="Switch animal call"
+            title="Switch Call Type"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none"
+          >
+            <Repeat className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : (
     <div className="pointer-events-auto flex items-end gap-3">
       <VirtualAnalogStick
         label="Move / Stalk"
@@ -252,7 +353,63 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
   );
 
   // Right side: Shoot/Slash, plus Scope & Reload for firearms
-  const fireAndOpticsBlock = (
+  const fireAndOpticsBlock = isPhone ? (
+    <div className="pointer-events-auto flex flex-col items-end gap-1.5 pb-0.5">
+      {!isMelee && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onScopeToggle();
+            }}
+            className={`${actionButtonCls} ${
+              telemetry.isScoped ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>
+              {telemetry.isScoped
+                ? telemetry.hasScopeEquipped
+                  ? `${telemetry.scopeZoom}x`
+                  : 'ADS'
+                : telemetry.hasScopeEquipped
+                  ? 'Scope'
+                  : 'Aim'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onReload();
+            }}
+            className={actionButtonCls}
+          >
+            <RotateCcw className="h-3 w-3 text-[#9BB09F]" />
+            <span className="font-mono-tabular">
+              {telemetry.isReloading ? '..' : `${telemetry.ammoInMag}/${telemetry.maxMag}`}
+            </span>
+          </button>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.blur();
+          onFire();
+        }}
+        className="flex h-[52px] w-[52px] items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none"
+        aria-label={isMelee ? 'Slash Weapon' : 'Shoot Weapon'}
+      >
+        {isMelee ? <Swords className="h-6 w-6" /> : <Crosshair className="h-6 w-6" />}
+      </button>
+    </div>
+  ) : (
     <div className="pointer-events-auto flex flex-col items-end gap-2 pb-4">
       {!isMelee && (
         <div className="flex items-center gap-2">
@@ -326,7 +483,13 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
       />
 
       {showTouchUI ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-4 pb-3 sm:px-6 sm:pb-4">
+        <div
+          className={
+            isPhone
+              ? 'pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(10px,env(safe-area-inset-left))] pr-[max(10px,env(safe-area-inset-right))]'
+              : 'pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-4 pb-3 sm:px-6 sm:pb-4'
+          }
+        >
           {swap ? fireAndOpticsBlock : moveBlock}
           {swap ? moveBlock : fireAndOpticsBlock}
         </div>

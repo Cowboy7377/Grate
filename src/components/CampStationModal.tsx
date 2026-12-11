@@ -31,11 +31,13 @@ import {
   MOTOR_BOAT_RENTAL_PRICE,
   VEHICLE_CATALOG,
 } from '../engine/shopCatalog';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { CampStationId, HudTelemetry, SpeciesId, VehicleSpecId } from '../types/game';
 
 interface CampStationModalProps {
   station: CampStationId | null;
   telemetry: HudTelemetry;
+  deviceLayout: DeviceLayoutInfo;
   onSelectStation: (station: CampStationId) => void;
   onSellCarcass: (id: string) => void;
   onSellAll: () => void;
@@ -67,6 +69,7 @@ function formatTimer(sec: number): string {
 export const CampStationModal: React.FC<CampStationModalProps> = ({
   station,
   telemetry,
+  deviceLayout,
   onSelectStation,
   onSellCarcass,
   onSellAll,
@@ -103,6 +106,8 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
   }, []);
 
   if (!station) return null;
+
+  const isPhone = deviceLayout.isPhone;
 
   const reserveId = telemetry.activeReserveId;
   const isYukon = reserveId === 'glacier_basin';
@@ -270,26 +275,52 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 sm:p-6">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111B15] text-[#F2EFE9] shadow-2xl">
+    <div
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-black/80 ${
+        isPhone ? 'p-2' : 'p-3 sm:p-6'
+      }`}
+    >
+      <div
+        className={`flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111B15] text-[#F2EFE9] shadow-2xl ${
+          isPhone ? 'max-h-[94dvh]' : 'max-h-[90vh]'
+        }`}
+      >
         {/* Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
-          <div>
-            <div className="text-xs font-medium tracking-wider text-[#D49B35] uppercase">
+        <div
+          className={`flex flex-wrap items-center justify-between border-b border-white/10 ${
+            isPhone ? 'gap-2 px-3 py-2.5' : 'gap-3 px-5 py-4'
+          }`}
+        >
+          <div className="min-w-0">
+            <div
+              className={`font-medium tracking-wider text-[#D49B35] uppercase truncate ${
+                isPhone ? 'text-[10px]' : 'text-xs'
+              }`}
+            >
               {isOutpostStation
                 ? `${reserveDef.name} Field Outpost`
                 : `${reserveDef.name} Base Camp`}
             </div>
-            <h2 className="font-display text-2xl font-semibold">
+            <h2
+              className={`font-display font-semibold truncate ${
+                isPhone ? 'text-lg' : 'text-2xl'
+              }`}
+            >
               {navTabs.find((t) => t.id === station)?.label}
             </h2>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 rounded-xl border border-[#D49B35]/40 bg-[#0D1410] px-3 py-1.5 text-sm font-semibold text-[#D49B35]">
-              <Coins className="h-4 w-4" />
+          <div className="flex items-center gap-2">
+            <div
+              className={`flex items-center gap-1.5 rounded-xl border border-[#D49B35]/40 bg-[#0D1410] font-semibold text-[#D49B35] ${
+                isPhone ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+              }`}
+            >
+              <Coins className={isPhone ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
               <span className="font-mono-tabular">{telemetry.coins}</span>
-              <span className="text-xs font-normal text-[#9BB09F]">{telemetry.currencyLabel}</span>
+              <span className={`font-normal text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
+                {isPhone ? telemetry.currencyShort : telemetry.currencyLabel}
+              </span>
             </div>
             <button
               type="button"
@@ -297,16 +328,24 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                 e.currentTarget.blur();
                 onClose();
               }}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white"
+              className={`flex items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white ${
+                isPhone ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
               aria-label="Close Camp Station"
             >
-              <X className="h-5 w-5" />
+              <X className={isPhone ? 'h-4 w-4' : 'h-5 w-5'} />
             </button>
           </div>
         </div>
 
         {/* Station Navigation Strip */}
-        <div className="flex flex-wrap gap-1.5 border-b border-white/10 bg-[#0D1410] px-5 py-2.5">
+        <div
+          className={`flex gap-1.5 border-b border-white/10 bg-[#0D1410] ${
+            isPhone
+              ? 'flex-nowrap overflow-x-auto no-scrollbar px-3 py-2'
+              : 'flex-wrap px-5 py-2.5'
+          }`}
+        >
           {navTabs.map((t) => (
             <button
               key={t.id}
@@ -315,7 +354,9 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                 e.currentTarget.blur();
                 onSelectStation(t.id);
               }}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-lg font-medium transition-colors whitespace-nowrap ${
+                isPhone ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
+              } ${
                 station === t.id
                   ? 'bg-[#D49B35] text-[#0D1410]'
                   : 'bg-[#17241C] text-[#9BB09F] hover:text-[#F2EFE9]'
@@ -328,13 +369,13 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
         </div>
 
         {feedback && (
-          <div className="border-b border-[#D49B35]/30 bg-[#D49B35]/15 px-5 py-2 text-xs font-medium text-[#F2EFE9]">
+          <div className="border-b border-[#D49B35]/30 bg-[#D49B35]/15 px-4 py-1.5 text-xs font-medium text-[#F2EFE9]">
             {feedback}
           </div>
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className={`flex-1 overflow-y-auto ${isPhone ? 'p-3' : 'p-5'}`}>
           {/* 1. BUTCHER TENT */}
           {station === 'butcher' && (
             <div className="space-y-4">

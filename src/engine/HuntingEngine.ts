@@ -63,6 +63,7 @@ import { getShopAccessKind, getShopNpcProfile, pickReplacementContract } from '.
 import {
   cloneReserveBucket,
   createDefaultReserveBucket,
+  defaultCareerSave,
   getLastManualResetAt,
   isReserveBucketEmpty,
   loadCareerSave,
@@ -909,6 +910,121 @@ export class HuntingEngine {
     return null;
   }
 
+  public buildEnrichedExportSnapshot(
+    baseFile: SavedGameFile,
+    fallbackSaves?: SavedGameFile[]
+  ): SavedGameFile {
+    this.syncCurrentBucket();
+
+    const fileReserve: 'timberline' | 'glacier_basin' =
+      baseFile.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+    const minTs = getLastManualResetAt();
+    const allSaves = fallbackSaves ? [baseFile, ...fallbackSaves] : [baseFile];
+
+    const resolveBucket = (resId: 'timberline' | 'glacier_basin'): ReserveBucketState => {
+      const fromFileMap = baseFile.reserveBuckets?.[resId]
+        ? this.normalizeLoadedBucket(resId, baseFile.reserveBuckets[resId])
+        : null;
+
+      let candidate: ReserveBucketState = fromFileMap
+        ? cloneReserveBucket(fromFileMap)
+        : createDefaultReserveBucket(resId);
+
+      if (resId === fileReserve && baseFile.career) {
+        const snapHouse = Math.max(
+          1,
+          Math.min(4, baseFile.career.houseLevel ?? baseFile.houseLevel ?? 1)
+        );
+        candidate.houseLevel = Math.max(candidate.houseLevel, snapHouse);
+        if ((candidate.coins ?? 0) === 0 && (baseFile.career.coins ?? baseFile.coins ?? 0) > 0) {
+          candidate.coins = baseFile.career.coins ?? baseFile.coins ?? 0;
+        }
+        if (candidate.chestItems.length === 0 && (baseFile.career.chestItems?.length ?? 0) > 0) {
+          candidate.chestItems = baseFile.career.chestItems.map((c) => ({ ...c }));
+        }
+        if (candidate.placedMounts.length === 0 && (baseFile.career.placedMounts?.length ?? 0) > 0) {
+          candidate.placedMounts = baseFile.career.placedMounts.map((m) => ({ ...m }));
+        }
+        if (candidate.unlockedCalls.length === 0 && (baseFile.career.unlockedCalls?.length ?? 0) > 0) {
+          candidate.unlockedCalls = [...baseFile.career.unlockedCalls];
+        }
+        if (
+          candidate.ownedLandVehicles.length === 0 &&
+          (baseFile.career.ownedLandVehicles?.length ?? 0) > 0
+        ) {
+          candidate.ownedLandVehicles = [...baseFile.career.ownedLandVehicles];
+        }
+        if (
+          candidate.discoveredOutposts.length <= 1 &&
+          (baseFile.career.discoveredOutposts?.length ?? 0) > 1
+        ) {
+          candidate.discoveredOutposts = Array.from(
+            new Set(['base_camp', ...baseFile.career.discoveredOutposts])
+          );
+        }
+        if (candidate.trophies.length === 0 && (baseFile.trophies?.length ?? 0) > 0) {
+          candidate.trophies = baseFile.trophies.map((t) => ({ ...t }));
+        }
+        if (candidate.taxidermyOrders.length === 0 && (baseFile.taxidermyOrders?.length ?? 0) > 0) {
+          candidate.taxidermyOrders = baseFile.taxidermyOrders.map((o) => ({
+            ...o,
+            carcass: { ...o.carcass },
+          }));
+        }
+        candidate.harvestedCount = Math.max(candidate.harvestedCount, baseFile.harvestedCount ?? 0);
+      }
+
+      if (isReserveBucketEmpty(candidate)) {
+        const live = this.reserveBuckets[resId];
+        if (!isReserveBucketEmpty(live)) {
+          candidate = cloneReserveBucket(live);
+        } else {
+          const fromHistory = this.extractBucketFromSaveList(resId, allSaves, minTs);
+          if (fromHistory) {
+            candidate = cloneReserveBucket(fromHistory);
+          }
+        }
+      }
+
+      return candidate;
+    };
+
+    const timberlineBucket = resolveBucket('timberline');
+    const yukonBucket = resolveBucket('glacier_basin');
+    const activeBucket = fileReserve === 'glacier_basin' ? yukonBucket : timberlineBucket;
+
+    const houseSpec = getHouseUpgrade(activeBucket.houseLevel, fileReserve);
+    const enrichedCareer = {
+      ...baseFile.career,
+      coins: activeBucket.coins,
+      houseLevel: activeBucket.houseLevel,
+      hotbar: (baseFile.career?.hotbar ?? this.hotbar).map((h) => (h ? { ...h } : null)),
+      chestItems: activeBucket.chestItems.map((c) => ({ ...c })),
+      placedMounts: activeBucket.placedMounts.map((m) => ({ ...m })),
+      unlockedCalls: [...activeBucket.unlockedCalls],
+      ownedLandVehicles: [...activeBucket.ownedLandVehicles],
+      discoveredOutposts: [...activeBucket.discoveredOutposts],
+    };
+
+    return {
+      ...baseFile,
+      reserveId: fileReserve,
+      coins: activeBucket.coins,
+      houseLevel: activeBucket.houseLevel,
+      houseName: houseSpec.name,
+      harvestedCount: Math.max(baseFile.harvestedCount ?? 0, activeBucket.harvestedCount),
+      unlockedCallsCount: activeBucket.unlockedCalls.length,
+      ownedVehiclesCount: activeBucket.ownedLandVehicles.length,
+      career: enrichedCareer,
+      taxidermyOrders: activeBucket.taxidermyOrders.map((o) => ({ ...o, carcass: { ...o.carcass } })),
+      trophies: activeBucket.trophies.map((t) => ({ ...t })),
+      reserveBuckets: {
+        timberline: timberlineBucket,
+        glacier_basin: yukonBucket,
+      },
+    };
+  }
+
   public recoverEmptyReserveFromSaves(
     resId: ReserveId,
     saves: SavedGameFile[]
@@ -934,6 +1050,9 @@ export class HuntingEngine {
       }
       this.rotateTraderOffers();
       this.callbacks.onDeskStateChange(this.deskState);
+      const isNightOrDusk = this.timeOfDay === 'dusk' || this.timeOfDay === 'night';
+      this.camp.update(0.016, this.clock.elapsedTime, this.houseLevel, this.placedMounts);
+      this.homeInterior.update(0.016, this.clock.elapsedTime, this.houseLevel, this.placedMounts, isNightOrDusk);
       this.lastHudPush = -1;
       const def = getReserveDefinition(resId);
       this.setNotice(`Recovered ${def.name} lodge, currency & stash from your expedition save!`, 4.2);
@@ -1025,8 +1144,10 @@ export class HuntingEngine {
     }
 
     const savedTargetExtra = file.reserveBuckets?.[targetReserve];
-    if (savedTargetExtra) {
-      const normalizedTargetExtra = this.normalizeLoadedBucket(targetReserve, savedTargetExtra);
+    const normalizedTargetExtra = savedTargetExtra
+      ? this.normalizeLoadedBucket(targetReserve, savedTargetExtra)
+      : null;
+    if (normalizedTargetExtra) {
       saveDeskState(normalizedTargetExtra.deskState, targetReserve);
       saveHousePerksState(normalizedTargetExtra.housePerks, targetReserve);
     }
@@ -1043,17 +1164,49 @@ export class HuntingEngine {
       );
     }
 
-    this.coins = file.career.coins;
-    this.houseLevel = Math.max(1, Math.min(4, file.career.houseLevel));
-    this.hotbar = file.career.hotbar.map((h) => (h ? { ...h } : null));
-    this.chestItems = file.career.chestItems.map((c) => ({ ...c }));
-    this.placedMounts = file.career.placedMounts.map((m) => ({ ...m }));
-    this.activeHotbarSlot = file.career.activeHotbarSlot;
-    this.unlockedCalls = [...(file.career.unlockedCalls ?? [])];
+    this.coins = file.career?.coins ?? normalizedTargetExtra?.coins ?? file.coins ?? 0;
+    this.houseLevel = Math.max(
+      1,
+      Math.min(
+        4,
+        Math.max(
+          file.career?.houseLevel ?? 1,
+          file.houseLevel ?? 1,
+          normalizedTargetExtra?.houseLevel ?? 1
+        )
+      )
+    );
+    this.hotbar = (file.career?.hotbar ?? defaultCareerSave().hotbar).map((h) =>
+      h ? { ...h } : null
+    );
+    const loadedChest =
+      file.career?.chestItems && file.career.chestItems.length > 0
+        ? file.career.chestItems
+        : (normalizedTargetExtra?.chestItems ?? []);
+    this.chestItems = loadedChest.map((c) => ({ ...c }));
+    const loadedMounts =
+      file.career?.placedMounts && file.career.placedMounts.length > 0
+        ? file.career.placedMounts
+        : (normalizedTargetExtra?.placedMounts ?? []);
+    this.placedMounts = loadedMounts.map((m) => ({ ...m }));
+    this.activeHotbarSlot = Math.max(0, Math.min(5, file.career?.activeHotbarSlot ?? 0));
+    const loadedCalls =
+      file.career?.unlockedCalls && file.career.unlockedCalls.length > 0
+        ? file.career.unlockedCalls
+        : (normalizedTargetExtra?.unlockedCalls ?? []);
+    this.unlockedCalls = [...loadedCalls];
     this.activeCallType = this.unlockedCalls[0] ?? null;
-    this.ownedLandVehicles = [...(file.career.ownedLandVehicles ?? [])];
-    this.discoveredOutposts = file.career.discoveredOutposts?.length
-      ? Array.from(new Set(['base_camp', ...file.career.discoveredOutposts]))
+    const loadedVehicles =
+      file.career?.ownedLandVehicles && file.career.ownedLandVehicles.length > 0
+        ? file.career.ownedLandVehicles
+        : (normalizedTargetExtra?.ownedLandVehicles ?? []);
+    this.ownedLandVehicles = [...loadedVehicles];
+    const loadedOutposts =
+      file.career?.discoveredOutposts?.length
+        ? file.career.discoveredOutposts
+        : (normalizedTargetExtra?.discoveredOutposts ?? []);
+    this.discoveredOutposts = loadedOutposts.length
+      ? Array.from(new Set(['base_camp', ...loadedOutposts]))
       : ['base_camp'];
 
     this.magAmmoByUid.clear();
@@ -1068,11 +1221,18 @@ export class HuntingEngine {
     }
 
     this.carriedCarcasses = (file.carriedCarcasses ?? []).map((c) => ({ ...c }));
-    this.taxidermyOrders = (file.taxidermyOrders ?? []).map((o) => ({
+    const loadedOrders =
+      file.taxidermyOrders && file.taxidermyOrders.length > 0
+        ? file.taxidermyOrders
+        : (normalizedTargetExtra?.taxidermyOrders ?? []);
+    this.taxidermyOrders = loadedOrders.map((o) => ({
       ...o,
       carcass: { ...o.carcass },
     }));
-    this.harvestedCount = file.harvestedCount ?? 0;
+    this.harvestedCount = Math.max(
+      file.harvestedCount ?? 0,
+      normalizedTargetExtra?.harvestedCount ?? 0
+    );
     this.health = Math.max(10, Math.min(this.maxHealth, file.health ?? 100));
     this.stance = file.stance ?? 'standing';
     this.yaw = file.yaw ?? Math.PI * 0.1;
@@ -1121,7 +1281,11 @@ export class HuntingEngine {
       this.environment.updateCycle(this.cycleTimeSec / CYCLE_TOTAL_SEC);
     }
 
-    const restoredTrophies = replaceAllTrophies(file.trophies ?? [], this.activeReserveId);
+    const loadedTrophies =
+      file.trophies && file.trophies.length > 0
+        ? file.trophies
+        : (normalizedTargetExtra?.trophies ?? []);
+    const restoredTrophies = replaceAllTrophies(loadedTrophies, this.activeReserveId);
     this.deskState = loadDeskState(this.activeReserveId);
     this.contractRefreshSec = this.deskState.contractsRefreshSec ?? CONTRACT_ROTATION_SEC;
     this.lastContractPersistSec = this.contractRefreshSec;
@@ -1131,7 +1295,15 @@ export class HuntingEngine {
     this.syncWeaponViewModel();
     this.persistCareer();
     this.callbacks.onDeskStateChange(this.deskState);
+
+    const isNightOrDusk = this.timeOfDay === 'dusk' || this.timeOfDay === 'night';
+    this.camp.update(0.016, this.clock.elapsedTime, this.houseLevel, this.placedMounts);
+    this.homeInterior.update(0.016, this.clock.elapsedTime, this.houseLevel, this.placedMounts, isNightOrDusk);
+    this.environment.updateCycle(this.cycleTimeSec / CYCLE_TOTAL_SEC);
+    this.renderer.render(this.scene, this.camera);
+
     this.lastHudPush = -1;
+    this.pushTelemetry();
     this.setNotice(
       `Loaded ${getReserveDefinition(this.activeReserveId).name} save from ${new Date(file.savedAt).toLocaleDateString()}`,
       3.6

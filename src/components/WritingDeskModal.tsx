@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { getReserveBiomeLabel } from '../engine/reserves';
 import { getSpeciesAlmanac } from '../engine/shopNpcData';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { BiomeId, DeskNote, DeskState, ReserveId } from '../types/game';
 
 interface WritingDeskModalProps {
@@ -25,6 +26,7 @@ interface WritingDeskModalProps {
   currencyLabel: string;
   currencyShort: string;
   houseName: string;
+  deviceLayout: DeviceLayoutInfo;
   onClaimContract: (contractId: string) => { ok: boolean; msg: string };
   onUpdateNotes: (notes: DeskNote[]) => void;
   onClose: () => void;
@@ -41,6 +43,7 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
   currencyLabel,
   currencyShort,
   houseName,
+  deviceLayout,
   onClaimContract,
   onUpdateNotes,
   onClose,
@@ -92,6 +95,8 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
 
   if (!open) return null;
 
+  const isPhone = deviceLayout.isPhone;
+
   const handleAddNote = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = noteTitle.trim();
@@ -118,25 +123,37 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-4">
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#D49B35]/40 bg-[#0D1410] shadow-2xl">
+    <div
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-black/78 ${
+        isPhone ? 'p-2' : 'p-4'
+      }`}
+    >
+      <div
+        className={`flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#D49B35]/40 bg-[#0D1410] shadow-2xl ${
+          isPhone ? 'max-h-[94dvh]' : 'max-h-[88vh]'
+        }`}
+      >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#121C16] px-5 py-4">
+        <div
+          className={`flex flex-wrap items-center justify-between border-b border-white/10 bg-[#121C16] ${
+            isPhone ? 'gap-2 px-3 py-2.5' : 'gap-3 px-5 py-4'
+          }`}
+        >
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <BookOpen className="h-5 w-5 shrink-0 text-[#D49B35]" />
-              <h2 className="font-display text-xl font-semibold text-[#F2EFE9]">
+              <BookOpen className={`shrink-0 text-[#D49B35] ${isPhone ? 'h-4 w-4' : 'h-5 w-5'}`} />
+              <h2 className={`font-display font-semibold text-[#F2EFE9] ${isPhone ? 'text-lg' : 'text-xl'}`}>
                 Hunter&apos;s Field Desk
               </h2>
             </div>
-            <p className="mt-0.5 text-xs text-[#9BB09F]">
+            <p className={`mt-0.5 text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
               {houseName}
               <span className="mx-1.5 text-white/30">·</span>
               {deskState.contractsCompletedTotal} Contracts Fulfilled
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 rounded-lg border border-[#D49B35]/40 bg-[#0D1410] px-3 py-1.5 font-mono-tabular text-xs font-semibold text-[#D49B35]">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[#D49B35]/40 bg-[#0D1410] px-2.5 py-1 font-mono-tabular text-xs font-semibold text-[#D49B35]">
               <Coins className="h-3.5 w-3.5" />
               <span>
                 {coins} {currencyShort}
@@ -154,11 +171,17 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#101914] px-5 py-2.5">
+        <div
+          className={`flex items-center gap-1.5 border-b border-white/10 bg-[#101914] ${
+            isPhone
+              ? 'flex-nowrap overflow-x-auto no-scrollbar px-3 py-2'
+              : 'flex-wrap gap-2 px-5 py-2.5'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setTab('contracts')}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
               tab === 'contracts'
                 ? 'bg-[#D49B35] text-[#0D1410]'
                 : 'bg-[#142019] text-[#9BB09F] hover:text-[#F2EFE9]'
@@ -170,7 +193,7 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('almanac')}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
               tab === 'almanac'
                 ? 'bg-[#D49B35] text-[#0D1410]'
                 : 'bg-[#142019] text-[#9BB09F] hover:text-[#F2EFE9]'
@@ -182,7 +205,7 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('notes')}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
               tab === 'notes'
                 ? 'bg-[#D49B35] text-[#0D1410]'
                 : 'bg-[#142019] text-[#9BB09F] hover:text-[#F2EFE9]'
@@ -196,7 +219,7 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
         {/* Inline Feedback */}
         {feedback && (
           <div
-            className={`border-b px-5 py-2 text-xs font-medium ${
+            className={`border-b px-4 py-1.5 text-xs font-medium ${
               feedback.ok
                 ? 'border-emerald-500/30 bg-emerald-950/60 text-emerald-200'
                 : 'border-amber-500/30 bg-amber-950/60 text-amber-200'
@@ -207,7 +230,7 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
         )}
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className={`flex-1 overflow-y-auto ${isPhone ? 'p-3' : 'p-5'}`}>
           {tab === 'contracts' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#121C16] px-3.5 py-2.5">

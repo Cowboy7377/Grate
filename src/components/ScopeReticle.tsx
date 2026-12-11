@@ -1,12 +1,18 @@
 import React from 'react';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { HudTelemetry, ScopeZoom } from '../types/game';
 
 interface ScopeReticleProps {
   telemetry: HudTelemetry;
+  deviceLayout: DeviceLayoutInfo;
   onSelectZoom: (zoom: ScopeZoom | null) => void;
 }
 
-export const ScopeReticle: React.FC<ScopeReticleProps> = ({ telemetry, onSelectZoom }) => {
+export const ScopeReticle: React.FC<ScopeReticleProps> = ({
+  telemetry,
+  deviceLayout,
+  onSelectZoom,
+}) => {
   if (!telemetry.isScoped) {
     return (
       <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
@@ -23,22 +29,33 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({ telemetry, onSelectZ
     );
   }
 
+  const isPhone = deviceLayout.isPhone;
+  const ironBarBottom = isPhone
+    ? deviceLayout.isPhonePortrait
+      ? 'bottom-[max(138px,26%)]'
+      : 'bottom-[max(74px,19%)]'
+    : 'bottom-[18%]';
+
   if (!telemetry.hasScopeEquipped) {
     // Iron-sight ADS focus ring when no optical scope is mounted on the active gun
     return (
       <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
-        <svg className="h-24 w-24 opacity-85" viewBox="0 0 100 100">
+        <svg className={isPhone ? 'h-20 w-20 opacity-85' : 'h-24 w-24 opacity-85'} viewBox="0 0 100 100">
           <circle cx="50" cy="50" r="22" fill="none" stroke="#F2EFE9" strokeOpacity="0.65" strokeWidth="1.5" />
           <line x1="50" y1="36" x2="50" y2="50" stroke="#D49B35" strokeWidth="2.2" />
           <circle cx="50" cy="50" r="2.2" fill={telemetry.rangeTargetSpecies ? '#C84B31' : '#D49B35'} />
         </svg>
 
-        <div className="pointer-events-auto absolute bottom-[18%] left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-white/15 bg-[#0D1410]/90 px-3 py-1.5 text-xs">
-          <span className="font-mono-tabular text-[#F2EFE9]">
+        <div
+          className={`pointer-events-auto absolute left-1/2 flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0D1410]/90 px-2.5 py-1 text-[11px] sm:gap-3 sm:px-3 sm:py-1.5 sm:text-xs ${ironBarBottom}`}
+        >
+          <span className="font-mono-tabular text-[#F2EFE9] whitespace-nowrap">
             {telemetry.rangeDistance !== null ? `${telemetry.rangeDistance}m` : '--- m'}
           </span>
           <span className="text-white/30">·</span>
-          <span className="text-[#9BB09F]">Iron Sights (Buy Scope at Weaponsmith)</span>
+          <span className="text-[#9BB09F] whitespace-nowrap">
+            {isPhone ? 'Iron Sights' : 'Iron Sights (Buy Scope at Weaponsmith)'}
+          </span>
           <button
             type="button"
             onClick={(e) => {
@@ -58,6 +75,16 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({ telemetry, onSelectZ
   const relWind = Math.sin(((telemetry.windDirectionDeg - telemetry.headingDeg) * Math.PI) / 180);
   const distFactor = telemetry.rangeDistance ? telemetry.rangeDistance / 150 : 0.65;
   const windOffsetPx = Math.round(relWind * telemetry.windSpeedMs * 3.2 * distFactor);
+  const scopeSvgSize = isPhone
+    ? deviceLayout.isPhonePortrait
+      ? 'h-[min(66vw,56vh)] w-[min(66vw,56vh)]'
+      : 'h-[min(56vw,64vh)] w-[min(56vw,64vh)]'
+    : 'h-[min(74vw,74vh)] w-[min(74vw,74vh)]';
+  const scopeBarBottom = isPhone
+    ? deviceLayout.isPhonePortrait
+      ? 'bottom-[max(132px,24%)]'
+      : 'bottom-[max(68px,17%)]'
+    : 'bottom-[15%]';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
@@ -71,7 +98,7 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({ telemetry, onSelectZ
       />
 
       {/* Brass Ring & Mil-Dot Reticle SVG */}
-      <svg className="relative h-[min(74vw,74vh)] w-[min(74vw,74vh)]" viewBox="0 0 400 400">
+      <svg className={`relative ${scopeSvgSize}`} viewBox="0 0 400 400">
         <circle cx="200" cy="200" r="192" fill="none" stroke="#1E2822" strokeWidth="6" />
         <circle cx="200" cy="200" r="188" fill="none" stroke="#D49B35" strokeOpacity="0.45" strokeWidth="1.5" />
 
@@ -114,21 +141,25 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({ telemetry, onSelectZ
       </svg>
 
       {/* Live Scope Ballistics Readout (bottom of optical circle) */}
-      <div className="pointer-events-auto absolute bottom-[15%] left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-white/15 bg-[#0D1410]/90 px-3 py-1.5 text-xs">
-        <span className="font-mono-tabular text-[#F2EFE9]">
+      <div
+        className={`pointer-events-auto absolute left-1/2 flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0D1410]/90 px-2.5 py-1 text-[11px] sm:gap-3 sm:px-3 sm:py-1.5 sm:text-xs ${scopeBarBottom}`}
+      >
+        <span className="font-mono-tabular text-[#F2EFE9] whitespace-nowrap">
           {telemetry.rangeDistance !== null ? `${telemetry.rangeDistance}m` : '--- m'}
         </span>
         <span className="text-white/30">·</span>
-        <span className="font-mono-tabular text-[#9BB09F]">
-          Wind {telemetry.windSpeedMs.toFixed(1)} m/s
+        <span className="font-mono-tabular text-[#9BB09F] whitespace-nowrap">
+          {isPhone ? `${telemetry.windSpeedMs.toFixed(1)}m/s` : `Wind ${telemetry.windSpeedMs.toFixed(1)} m/s`}
         </span>
         {telemetry.rangeTargetSpecies && (
           <>
             <span className="text-white/30">·</span>
-            <span className="font-medium text-[#D49B35]">{telemetry.rangeTargetSpecies}</span>
+            <span className="font-medium text-[#D49B35] whitespace-nowrap">
+              {telemetry.rangeTargetSpecies}
+            </span>
           </>
         )}
-        <div className="ml-2 flex items-center gap-1 border-l border-white/15 pl-2">
+        <div className="flex items-center gap-1 border-l border-white/15 pl-2">
           {telemetry.availableZooms.map((z) => (
             <button
               key={z}
@@ -137,7 +168,7 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({ telemetry, onSelectZ
                 e.currentTarget.blur();
                 onSelectZoom(z);
               }}
-              className={`rounded px-1.5 py-0.5 font-mono-tabular text-[11px] transition-colors ${
+              className={`rounded px-1.5 py-0.5 font-mono-tabular text-[11px] transition-colors whitespace-nowrap ${
                 telemetry.scopeZoom === z
                   ? 'bg-[#D49B35] font-semibold text-[#0D1410]'
                   : 'text-[#9BB09F] hover:text-[#F2EFE9]'
@@ -152,7 +183,7 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({ telemetry, onSelectZ
               e.currentTarget.blur();
               onSelectZoom(null);
             }}
-            className="ml-1 rounded px-1.5 py-0.5 text-[11px] text-white/70 hover:bg-white/10 hover:text-white"
+            className="ml-0.5 rounded px-1.5 py-0.5 text-[11px] text-white/70 hover:bg-white/10 hover:text-white whitespace-nowrap"
           >
             Exit
           </button>

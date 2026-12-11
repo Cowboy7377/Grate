@@ -197,6 +197,8 @@ export type CampStationId =
 
 export type GraphicsQuality = 'ultra_smooth' | 'balanced' | 'high';
 
+export type HudLayoutPreference = 'auto' | 'phone' | 'standard';
+
 export interface ControlSettings {
   scheme: ControlScheme;
   aimSensitivity: number;
@@ -207,6 +209,7 @@ export interface ControlSettings {
   soundEnabled: boolean;
   graphicsQuality: GraphicsQuality;
   autoResolutionScale: boolean;
+  hudLayout: HudLayoutPreference;
 }
 
 export interface ShotEvaluation {

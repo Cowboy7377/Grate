@@ -13,6 +13,7 @@ import {
   groundHeightAt,
   PLAYABLE_RADIUS,
 } from '../engine/terrain';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { HudTelemetry, MapMarker, ReserveId, ReserveOutpost } from '../types/game';
 
 interface ReserveMapModalProps {
@@ -20,6 +21,7 @@ interface ReserveMapModalProps {
   telemetry: HudTelemetry;
   markers: MapMarker[];
   activeReserveId: ReserveId;
+  deviceLayout: DeviceLayoutInfo;
   onRelocateOutpost: (x: number, z: number, name: string, outpostId: string) => { ok: boolean; msg: string };
   onSelectReserve: (id: ReserveId) => { ok: boolean; msg: string } | void;
   onClose: () => void;
@@ -221,6 +223,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
   telemetry,
   markers,
   activeReserveId,
+  deviceLayout,
   onRelocateOutpost,
   onSelectReserve,
   onClose,
@@ -229,6 +232,9 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
   const [selectedOutpostId, setSelectedOutpostId] = useState<ReserveOutpost['id']>('base_camp');
   const [travelError, setTravelError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const isPhone = deviceLayout.isPhone;
+  const isPhoneLandscape = deviceLayout.isPhoneLandscape;
 
   const outposts = useMemo(() => getOutpostsForReserve(activeReserveId), [activeReserveId]);
   const topoCanvas = useMemo(() => buildTopographicBaseCanvas(activeReserveId), [activeReserveId]);
@@ -486,26 +492,44 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 sm:p-6">
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111B15] text-[#F2EFE9] shadow-2xl">
+    <div
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-black/80 ${
+        isPhone ? 'p-2' : 'p-3 sm:p-6'
+      }`}
+    >
+      <div
+        className={`flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111B15] text-[#F2EFE9] shadow-2xl ${
+          isPhone ? 'max-h-[94dvh]' : 'max-h-[92vh]'
+        }`}
+      >
         {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <Compass className="h-5 w-5 text-[#D49B35]" />
-            <div>
-              <h2 className="font-display text-xl font-semibold tracking-wide sm:text-2xl">
+        <div
+          className={`flex flex-wrap items-center justify-between border-b border-white/10 ${
+            isPhone ? 'gap-2 px-3 py-2.5' : 'gap-3 px-5 py-4'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Compass className={`shrink-0 text-[#D49B35] ${isPhone ? 'h-4 w-4' : 'h-5 w-5'}`} />
+            <div className="min-w-0">
+              <h2
+                className={`font-display font-semibold tracking-wide truncate ${
+                  isPhone ? 'text-base' : 'text-xl sm:text-2xl'
+                }`}
+              >
                 {activeReserve.name} · Atlas
               </h2>
-              <p className="text-xs text-[#9BB09F]">
-                {activeReserveId === 'glacier_basin'
-                  ? 'Tundra Lakes Base Camp, Organic Lakes & River, 3 Biomes & 4 Fast-Travel Waypoints'
-                  : 'Center Island, Lake & River, 3 Biomes & 4 Fast-Travel Waypoints'}{' '}
-                · Click a waypoint & press Travel
-              </p>
+              {!isPhone && (
+                <p className="text-xs text-[#9BB09F]">
+                  {activeReserveId === 'glacier_basin'
+                    ? 'Tundra Lakes Base Camp, Organic Lakes & River, 3 Biomes & 4 Fast-Travel Waypoints'
+                    : 'Center Island, Lake & River, 3 Biomes & 4 Fast-Travel Waypoints'}{' '}
+                  · Click a waypoint & press Travel
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0D1410] p-1">
               <button
                 type="button"
@@ -513,14 +537,16 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   e.currentTarget.blur();
                   setViewMode('valley');
                 }}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`flex items-center gap-1 rounded-lg font-medium transition-colors whitespace-nowrap ${
+                  isPhone ? 'px-2 py-1 text-[11px]' : 'gap-1.5 px-3 py-1.5 text-xs'
+                } ${
                   viewMode === 'valley'
                     ? 'bg-[#D49B35] text-[#0D1410]'
                     : 'text-[#9BB09F] hover:text-[#F2EFE9]'
                 }`}
               >
                 <MapPin className="h-3.5 w-3.5" />
-                <span>Reserve Map</span>
+                <span>{isPhone ? 'Map' : 'Reserve Map'}</span>
               </button>
               <button
                 type="button"
@@ -528,14 +554,16 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   e.currentTarget.blur();
                   setViewMode('reserves');
                 }}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`flex items-center gap-1 rounded-lg font-medium transition-colors whitespace-nowrap ${
+                  isPhone ? 'px-2 py-1 text-[11px]' : 'gap-1.5 px-3 py-1.5 text-xs'
+                } ${
                   viewMode === 'reserves'
                     ? 'bg-[#D49B35] text-[#0D1410]'
                     : 'text-[#9BB09F] hover:text-[#F2EFE9]'
                 }`}
               >
                 <Globe2 className="h-3.5 w-3.5" />
-                <span>World Reserves</span>
+                <span>{isPhone ? 'Reserves' : 'World Reserves'}</span>
               </button>
             </div>
 
@@ -545,20 +573,42 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                 e.currentTarget.blur();
                 onClose();
               }}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white"
+              className={`flex items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white ${
+                isPhone ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
               aria-label="Close Reserve Map"
             >
-              <X className="h-5 w-5" />
+              <X className={isPhone ? 'h-4 w-4' : 'h-5 w-5'} />
             </button>
           </div>
         </div>
 
         {/* Body */}
         {viewMode === 'valley' ? (
-          <div className="grid flex-1 gap-5 overflow-y-auto p-5 lg:grid-cols-[1fr_310px]">
+          <div
+            className={`grid flex-1 overflow-y-auto ${
+              isPhoneLandscape
+                ? 'grid-cols-[minmax(190px,54dvh)_1fr] gap-3 p-3'
+                : isPhone
+                  ? 'gap-3 p-3'
+                  : 'gap-5 p-5 lg:grid-cols-[1fr_310px]'
+            }`}
+          >
             {/* Full-Playable-Valley Topographic Canvas */}
-            <div className="flex flex-col items-center justify-center rounded-xl border border-white/15 bg-[#132018] p-3">
-              <div className="relative w-full max-w-[540px] aspect-square overflow-hidden rounded-lg border border-white/25 shadow-lg">
+            <div
+              className={`flex flex-col items-center justify-center rounded-xl border border-white/15 bg-[#132018] ${
+                isPhone ? 'p-2' : 'p-3'
+              }`}
+            >
+              <div
+                className={`relative w-full aspect-square overflow-hidden rounded-lg border border-white/25 shadow-lg ${
+                  isPhoneLandscape
+                    ? 'max-w-[min(300px,56dvh)]'
+                    : isPhone
+                      ? 'max-w-[min(330px,46dvh)]'
+                      : 'max-w-[540px]'
+                }`}
+              >
                 <canvas
                   ref={canvasRef}
                   width={MAP_RES}
@@ -566,13 +616,15 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   onClick={handleCanvasClick}
                   className="h-full w-full block cursor-pointer"
                 />
-                <div className="pointer-events-none absolute left-2.5 top-2 rounded bg-[#0D1410]/88 px-2 py-0.5 font-mono-tabular text-[11px] text-[#D49B35]">
-                  N ↑ · Click waypoint to select
+                <div className="pointer-events-none absolute left-2 top-1.5 rounded bg-[#0D1410]/88 px-2 py-0.5 font-mono-tabular text-[10px] text-[#D49B35]">
+                  N ↑ · Tap waypoint
                 </div>
-                <div className="pointer-events-none absolute right-2.5 top-2 rounded bg-[#0D1410]/88 px-2 py-0.5 font-mono-tabular text-[10px] text-emerald-300">
-                  Full-Light Atlas
-                </div>
-                <div className="pointer-events-none absolute bottom-2 left-2.5 rounded bg-[#0D1410]/88 px-2.5 py-1 font-mono-tabular text-[11px] text-[#F2EFE9]">
+                {!isPhone && (
+                  <div className="pointer-events-none absolute right-2.5 top-2 rounded bg-[#0D1410]/88 px-2 py-0.5 font-mono-tabular text-[10px] text-emerald-300">
+                    Full-Light Atlas
+                  </div>
+                )}
+                <div className="pointer-events-none absolute bottom-1.5 left-2 rounded bg-[#0D1410]/88 px-2 py-0.5 font-mono-tabular text-[10px] text-[#F2EFE9]">
                   Pos ({Math.round(telemetry.playerX)}m, {Math.round(telemetry.playerZ)}m) ·{' '}
                   {Math.round(telemetry.headingDeg)}°
                 </div>

@@ -383,16 +383,140 @@ export function deleteSaveFile(id: string, currentList?: SavedGameFile[]): Saved
   return persistSaveFilesDurable(next);
 }
 
+function normalizeImportedSaveObject(raw: Partial<SavedGameFile>): SavedGameFile | null {
+  if (
+    !raw ||
+    typeof raw.id !== 'string' ||
+    typeof raw.savedAt !== 'number' ||
+    !raw.career ||
+    typeof raw.playerX !== 'number' ||
+    typeof raw.playerZ !== 'number'
+  ) {
+    return null;
+  }
+
+  const reserveId: ReserveId =
+    raw.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+  const houseLevel = Math.max(
+    1,
+    Math.min(4, raw.career.houseLevel ?? raw.houseLevel ?? 1)
+  );
+  const coins = typeof raw.career.coins === 'number' ? raw.career.coins : (raw.coins ?? 0);
+  const chestItems = Array.isArray(raw.career.chestItems) ? raw.career.chestItems : [];
+  const placedMounts = Array.isArray(raw.career.placedMounts) ? raw.career.placedMounts : [];
+  const unlockedCalls = Array.isArray(raw.career.unlockedCalls) ? raw.career.unlockedCalls : [];
+  const ownedLandVehicles = Array.isArray(raw.career.ownedLandVehicles)
+    ? raw.career.ownedLandVehicles
+    : [];
+  const discoveredOutposts = Array.isArray(raw.career.discoveredOutposts) && raw.career.discoveredOutposts.length > 0
+    ? Array.from(new Set(['base_camp', ...raw.career.discoveredOutposts]))
+    : ['base_camp'];
+  const trophies = Array.isArray(raw.trophies) ? raw.trophies : [];
+  const taxidermyOrders = Array.isArray(raw.taxidermyOrders) ? raw.taxidermyOrders : [];
+
+  const normBucket = (resId: 'timberline' | 'glacier_basin'): ReserveBucketState => {
+    const def = createDefaultReserveBucket(resId);
+    const b = raw.reserveBuckets?.[resId];
+    if (b) {
+      const bHouse = Math.max(
+        1,
+        Math.min(4, b.houseLevel ?? (resId === reserveId ? houseLevel : 1))
+      );
+      return cloneReserveBucket({
+        ...def,
+        ...b,
+        coins: typeof b.coins === 'number' ? b.coins : (resId === reserveId ? coins : def.coins),
+        houseLevel: bHouse,
+        chestItems: Array.isArray(b.chestItems)
+          ? b.chestItems
+          : (resId === reserveId ? chestItems : []),
+        placedMounts: Array.isArray(b.placedMounts)
+          ? b.placedMounts
+          : (resId === reserveId ? placedMounts : []),
+        taxidermyOrders: Array.isArray(b.taxidermyOrders)
+          ? b.taxidermyOrders
+          : (resId === reserveId ? taxidermyOrders : []),
+        unlockedCalls: Array.isArray(b.unlockedCalls)
+          ? b.unlockedCalls
+          : (resId === reserveId ? unlockedCalls : []),
+        ownedLandVehicles: Array.isArray(b.ownedLandVehicles)
+          ? b.ownedLandVehicles
+          : (resId === reserveId ? ownedLandVehicles : []),
+        discoveredOutposts:
+          Array.isArray(b.discoveredOutposts) && b.discoveredOutposts.length > 0
+            ? Array.from(new Set(['base_camp', ...b.discoveredOutposts]))
+            : resId === reserveId
+              ? discoveredOutposts
+              : ['base_camp'],
+        trophies: Array.isArray(b.trophies)
+          ? b.trophies
+          : (resId === reserveId ? trophies : []),
+        harvestedCount:
+          typeof b.harvestedCount === 'number'
+            ? b.harvestedCount
+            : (resId === reserveId ? (raw.harvestedCount ?? 0) : 0),
+      });
+    }
+    if (resId === reserveId) {
+      return cloneReserveBucket({
+        ...def,
+        coins,
+        houseLevel,
+        chestItems,
+        placedMounts,
+        taxidermyOrders,
+        unlockedCalls,
+        ownedLandVehicles,
+        discoveredOutposts,
+        trophies,
+        harvestedCount: raw.harvestedCount ?? 0,
+      });
+    }
+    return def;
+  };
+
+  const timberlineBucket = normBucket('timberline');
+  const yukonBucket = normBucket('glacier_basin');
+  const activeBucket = reserveId === 'glacier_basin' ? yukonBucket : timberlineBucket;
+
+  return {
+    ...(raw as SavedGameFile),
+    reserveId,
+    coins: activeBucket.coins,
+    houseLevel: activeBucket.houseLevel,
+    career: {
+      ...raw.career,
+      coins: activeBucket.coins,
+      houseLevel: activeBucket.houseLevel,
+      hotbar:
+        Array.isArray(raw.career.hotbar) && raw.career.hotbar.length === 6
+          ? raw.career.hotbar
+          : defaultCareerSave().hotbar,
+      chestItems: activeBucket.chestItems,
+      placedMounts: activeBucket.placedMounts,
+      unlockedCalls: activeBucket.unlockedCalls,
+      ownedLandVehicles: activeBucket.ownedLandVehicles,
+      discoveredOutposts: activeBucket.discoveredOutposts,
+    },
+    trophies: activeBucket.trophies,
+    reserveBuckets: {
+      timberline: timberlineBucket,
+      glacier_basin: yukonBucket,
+    },
+  };
+}
+
 export function exportSaveFileDownload(file: SavedGameFile): void {
-  const json = JSON.stringify(file, null, 2);
+  const normalized = normalizeImportedSaveObject(file) ?? file;
+  const json = JSON.stringify(normalized, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const dateStr = new Date(file.savedAt).toISOString().slice(0, 10);
-  const resTag = file.reserveId === 'glacier_basin' ? 'yukon' : 'timberline';
-  const curUnit = file.reserveId === 'glacier_basin' ? 'yn' : 'dc';
+  const dateStr = new Date(normalized.savedAt).toISOString().slice(0, 10);
+  const resTag = normalized.reserveId === 'glacier_basin' ? 'yukon' : 'timberline';
+  const curUnit = normalized.reserveId === 'glacier_basin' ? 'yn' : 'dc';
   a.href = url;
-  a.download = `${resTag}-save-${dateStr}-${file.coins}${curUnit}.json`;
+  a.download = `${resTag}-full-save-${dateStr}-${normalized.coins}${curUnit}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -401,18 +525,18 @@ export function exportSaveFileDownload(file: SavedGameFile): void {
 
 export function parseImportedSaveFile(rawJson: string): SavedGameFile | null {
   try {
-    const parsed = JSON.parse(rawJson) as Partial<SavedGameFile>;
-    if (
-      !parsed ||
-      typeof parsed.id !== 'string' ||
-      typeof parsed.savedAt !== 'number' ||
-      !parsed.career ||
-      typeof parsed.playerX !== 'number' ||
-      typeof parsed.playerZ !== 'number'
-    ) {
-      return null;
+    const parsed = JSON.parse(rawJson) as
+      | Partial<SavedGameFile>
+      | { primary?: Partial<SavedGameFile>; saveFiles?: Partial<SavedGameFile>[] };
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    if ('primary' in parsed && parsed.primary) {
+      return normalizeImportedSaveObject(parsed.primary);
     }
-    return parsed as SavedGameFile;
+    if ('saveFiles' in parsed && Array.isArray(parsed.saveFiles) && parsed.saveFiles[0]) {
+      return normalizeImportedSaveObject(parsed.saveFiles[0]);
+    }
+    return normalizeImportedSaveObject(parsed as Partial<SavedGameFile>);
   } catch {
     return null;
   }
@@ -441,6 +565,7 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   soundEnabled: true,
   graphicsQuality: 'balanced',
   autoResolutionScale: true,
+  hudLayout: 'auto',
 };
 
 export function loadControlSettings(): ControlSettings {
@@ -454,10 +579,17 @@ export function loadControlSettings(): ControlSettings {
       parsed.graphicsQuality === 'high'
         ? parsed.graphicsQuality
         : DEFAULT_CONTROL_SETTINGS.graphicsQuality;
+    const validHudLayout =
+      parsed.hudLayout === 'auto' ||
+      parsed.hudLayout === 'phone' ||
+      parsed.hudLayout === 'standard'
+        ? parsed.hudLayout
+        : DEFAULT_CONTROL_SETTINGS.hudLayout;
     return {
       ...DEFAULT_CONTROL_SETTINGS,
       ...parsed,
       graphicsQuality: validQuality,
+      hudLayout: validHudLayout,
       autoResolutionScale:
         typeof parsed.autoResolutionScale === 'boolean'
           ? parsed.autoResolutionScale

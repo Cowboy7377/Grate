@@ -24,10 +24,12 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import {
   ControlScheme,
   ControlSettings,
   GraphicsQuality,
+  HudLayoutPreference,
   SavedGameFile,
   TimeOfDay,
 } from '../types/game';
@@ -43,16 +45,18 @@ interface SettingsModalProps {
   cloudEmail: string | null;
   cloudSyncStatus: 'signed_out' | 'syncing' | 'synced' | 'error';
   cloudSaveIds: string[];
+  deviceLayout: DeviceLayoutInfo;
   onUpdateSettings: (next: ControlSettings) => void;
   onChangeTimeOfDay: (tod: TimeOfDay) => void;
   onEnableGyro: () => void;
   onRecenterGyro: () => void;
   onSaveGame: () => void;
+  onSaveAndDownload?: () => void;
   onCompleteRestart: () => void;
   onLoadSaveFile: (file: SavedGameFile) => void;
   onDeleteSaveFile: (id: string) => void;
   onExportSaveFile: (file: SavedGameFile) => void;
-  onImportSaveFile: (rawJson: string) => boolean;
+  onImportSaveFile: (rawJson: string) => SavedGameFile | null;
   onSignInCloud: () => void;
   onSignOutCloud: () => void;
   onClose: () => void;
@@ -139,11 +143,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   cloudEmail,
   cloudSyncStatus,
   cloudSaveIds,
+  deviceLayout,
   onUpdateSettings,
   onChangeTimeOfDay,
   onEnableGyro,
   onRecenterGyro,
   onSaveGame,
+  onSaveAndDownload,
   onCompleteRestart,
   onLoadSaveFile,
   onDeleteSaveFile,
@@ -160,6 +166,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const importInputRef = useRef<HTMLInputElement>(null);
 
   const cloudIdSet = new Set(cloudSaveIds);
+  const isPhone = deviceLayout.isPhone;
 
   const handleImportChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -168,7 +175,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        onImportSaveFile(reader.result);
+        const imported = onImportSaveFile(reader.result);
+        if (imported) {
+          setContinueBrowserOpen(true);
+          setPendingLoadFile(imported);
+        }
       }
     };
     reader.readAsText(file);
@@ -253,11 +264,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/15 bg-[#111B15] p-6 text-[#F2EFE9] shadow-2xl">
+    <div
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-black/75 ${
+        isPhone ? 'p-2' : 'p-4'
+      }`}
+    >
+      <div
+        className={`w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/15 bg-[#111B15] text-[#F2EFE9] shadow-2xl ${
+          isPhone ? 'max-h-[94dvh] p-3.5' : 'max-h-[92vh] p-6'
+        }`}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-4">
-          <div className="flex items-center gap-3">
+        <div
+          className={`flex items-center justify-between border-b border-white/10 ${
+            isPhone ? 'pb-2.5' : 'pb-4'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
             {continueBrowserOpen && (
               <button
                 type="button"
@@ -265,30 +288,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setContinueBrowserOpen(false);
                   setPendingLoadFile(null);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white"
+                className={`flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white ${
+                  isPhone ? 'h-8 w-8' : 'h-9 w-9'
+                }`}
                 aria-label="Back to Options"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
             )}
-            <div>
-              <h2 className="font-display text-2xl font-semibold tracking-wide">
+            <div className="min-w-0">
+              <h2
+                className={`font-display font-semibold tracking-wide truncate ${
+                  isPhone ? 'text-lg' : 'text-2xl'
+                }`}
+              >
                 {continueBrowserOpen ? 'Saved Expedition Files' : 'Field Controls & Options'}
               </h2>
-              <p className="text-xs text-[#9BB09F]">
+              <p className={`text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
                 {continueBrowserOpen
-                  ? 'Select a saved file to restore your coins, gear, lodge, calls, and location.'
-                  : 'Switch control modes, save your career to files, continue a past file, or restart.'}
+                  ? 'Select a file to restore all reserves, lodges, guns, coins & gear.'
+                  : 'Switch controls, HUD layout, save/download full backups, or continue.'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white"
+            className={`flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white ${
+              isPhone ? 'h-8 w-8' : 'h-10 w-10'
+            }`}
             aria-label="Close settings"
           >
-            <X className="h-5 w-5" />
+            <X className={isPhone ? 'h-4 w-4' : 'h-5 w-5'} />
           </button>
         </div>
 
@@ -353,6 +384,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           {pendingLoadFile.reserveId === 'glacier_basin' ? 'YN' : 'DC'}
                         </span>
                       </div>
+                      {pendingLoadFile.reserveBuckets?.timberline &&
+                        pendingLoadFile.reserveBuckets?.glacier_basin && (
+                        <div className="mt-1 font-mono-tabular text-[11px] text-emerald-300/90">
+                          Timberline Lv{pendingLoadFile.reserveBuckets.timberline.houseLevel} ({pendingLoadFile.reserveBuckets.timberline.coins} DC) · Yukon Lv{pendingLoadFile.reserveBuckets.glacier_basin.houseLevel} ({pendingLoadFile.reserveBuckets.glacier_basin.coins} YN)
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -413,12 +450,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <img
                             src={file.screenshotDataUrl}
                             alt={file.locationName}
-                            className="h-20 w-36 shrink-0 rounded-lg border border-white/15 object-cover"
+                            className={`shrink-0 rounded-lg border border-white/15 object-cover ${
+                              isPhone ? 'h-16 w-24' : 'h-20 w-36'
+                            }`}
                           />
                         ) : (
-                          <div className="flex h-20 w-36 shrink-0 flex-col items-center justify-center rounded-lg border border-white/15 bg-gradient-to-br from-[#132219] to-[#0B120E] text-[11px] text-[#9BB09F]">
+                          <div
+                            className={`flex shrink-0 flex-col items-center justify-center rounded-lg border border-white/15 bg-gradient-to-br from-[#132219] to-[#0B120E] text-[11px] text-[#9BB09F] ${
+                              isPhone ? 'h-16 w-24' : 'h-20 w-36'
+                            }`}
+                          >
                             <MapPin className="mb-1 h-4 w-4 text-[#D49B35]" />
-                            <span>{file.locationName}</span>
+                            <span className="truncate max-w-full px-1">{file.locationName}</span>
                           </div>
                         )}
 
@@ -441,7 +484,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             )}
                           </div>
                           <div className="mt-1 truncate font-display text-base font-semibold text-[#F2EFE9]">
-                            {file.houseName} · {file.weaponName}
+                            {file.houseName} (Lv {file.houseLevel}) · {file.weaponName}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#9BB09F] font-mono-tabular">
                             <span className="text-[#D49B35]">
@@ -453,6 +496,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <span>{file.ownedVehiclesCount} Vehicles</span>
                             <span className="text-white/25">·</span>
                             <span>{file.trophies.length} Trophies</span>
+                            {file.reserveBuckets?.timberline && file.reserveBuckets?.glacier_basin && (
+                              <>
+                                <span className="text-white/25">·</span>
+                                <span className="text-emerald-300/90">
+                                  Tim Lv{file.reserveBuckets.timberline.houseLevel} ({file.reserveBuckets.timberline.coins} DC) · Yuk Lv{file.reserveBuckets.glacier_basin.houseLevel} ({file.reserveBuckets.glacier_basin.coins} YN)
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </button>
@@ -505,12 +556,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         ) : (
           <>
+            {/* Screen & HUD Layout (Auto Phone vs iPad/Desktop) */}
+            <section className={isPhone ? 'mt-3.5' : 'mt-5'}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
+                  Screen &amp; HUD Layout
+                </h3>
+                <span className="text-[11px] text-[#9BB09F]">
+                  Detected: {deviceLayout.autoDetectedPhone ? 'Phone (Small Screen)' : 'iPad / Computer'}
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'auto', label: 'Auto Detect', sub: deviceLayout.autoDetectedPhone ? 'Using Phone' : 'Using Standard' },
+                    { id: 'phone', label: 'Phone Mode', sub: 'Mini Buttons' },
+                    { id: 'standard', label: 'iPad / PC', sub: 'Standard HUD' },
+                  ] as Array<{ id: HudLayoutPreference; label: string; sub: string }>
+                ).map((opt) => {
+                  const active = (settings.hudLayout ?? 'auto') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => set('hudLayout', opt.id)}
+                      className={`flex flex-col items-start rounded-xl border text-left transition-colors ${
+                        isPhone ? 'px-2.5 py-2' : 'px-3 py-2.5'
+                      } ${
+                        active
+                          ? 'border-[#D49B35] bg-[#D49B35]/15'
+                          : 'border-white/10 bg-[#17241C] hover:border-white/25'
+                      }`}
+                    >
+                      <span className={`font-display font-semibold text-[#F2EFE9] ${isPhone ? 'text-xs' : 'text-sm'}`}>
+                        {opt.label}
+                      </span>
+                      <span className="text-[10px] text-[#9BB09F]">{opt.sub}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             {/* 3 Changeable Controls */}
-            <section className="mt-5">
+            <section className={`border-t border-white/10 ${isPhone ? 'mt-3.5 pt-3.5' : 'mt-5 pt-5'}`}>
               <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
                 Control Mode (3 Changeable Presets)
               </h3>
-              <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
+              <div className={`mt-2 grid sm:grid-cols-3 ${isPhone ? 'gap-2' : 'gap-3'}`}>
                 {CONTROL_SCHEMES.map((item) => {
                   const active = settings.scheme === item.id;
                   return (
@@ -518,7 +611,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       key={item.id}
                       type="button"
                       onClick={() => set('scheme', item.id)}
-                      className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
+                      className={`flex flex-col items-start rounded-xl border text-left transition-colors ${
+                        isPhone ? 'p-2.5' : 'p-3.5'
+                      } ${
                         active
                           ? 'border-[#D49B35] bg-[#D49B35]/15'
                           : 'border-white/10 bg-[#17241C] hover:border-white/25'
@@ -528,10 +623,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         {item.icon}
                         <span className="text-[11px] font-medium text-[#D49B35]">{item.tag}</span>
                       </div>
-                      <span className="mt-2 font-display text-base font-semibold text-[#F2EFE9]">
+                      <span className={`mt-1.5 font-display font-semibold text-[#F2EFE9] ${isPhone ? 'text-sm' : 'text-base'}`}>
                         {item.title}
                       </span>
-                      <span className="mt-1 text-xs leading-relaxed text-[#9BB09F]">{item.desc}</span>
+                      <span className={`mt-1 leading-relaxed text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
+                        {item.desc}
+                      </span>
                     </button>
                   );
                 })}
@@ -539,16 +636,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </section>
 
             {/* Graphics Quality & Smoothness */}
-            <section className="mt-5 border-t border-white/10 pt-5">
+            <section className={`border-t border-white/10 ${isPhone ? 'mt-3.5 pt-3.5' : 'mt-5 pt-5'}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
                   Graphics Quality &amp; Smoothness
                 </h3>
-                <span className="text-[11px] text-[#9BB09F]">
-                  Quick-switch Balanced / Ultra Smooth anytime on the top HUD bar
-                </span>
+                {!isPhone && (
+                  <span className="text-[11px] text-[#9BB09F]">
+                    Quick-switch Balanced / Ultra Smooth anytime on the top HUD bar
+                  </span>
+                )}
               </div>
-              <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
+              <div className={`mt-2 grid sm:grid-cols-3 ${isPhone ? 'gap-2' : 'gap-3'}`}>
                 {GRAPHICS_PRESETS.map((item) => {
                   const active = (settings.graphicsQuality ?? 'balanced') === item.id;
                   return (
@@ -556,7 +655,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       key={item.id}
                       type="button"
                       onClick={() => set('graphicsQuality', item.id)}
-                      className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
+                      className={`flex flex-col items-start rounded-xl border text-left transition-colors ${
+                        isPhone ? 'p-2.5' : 'p-3.5'
+                      } ${
                         active
                           ? item.id === 'ultra_smooth'
                             ? 'border-[#6AB8E8] bg-[#6AB8E8]/15'
@@ -574,10 +675,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           {item.tag}
                         </span>
                       </div>
-                      <span className="mt-2 font-display text-base font-semibold text-[#F2EFE9]">
+                      <span className={`mt-1.5 font-display font-semibold text-[#F2EFE9] ${isPhone ? 'text-sm' : 'text-base'}`}>
                         {item.title}
                       </span>
-                      <span className="mt-1 text-xs leading-relaxed text-[#9BB09F]">{item.desc}</span>
+                      <span className={`mt-1 leading-relaxed text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
+                        {item.desc}
+                      </span>
                     </button>
                   );
                 })}
@@ -586,7 +689,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => set('autoResolutionScale', !(settings.autoResolutionScale ?? true))}
-                className="mt-3 flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#17241C] px-3.5 py-2.5 text-left text-xs hover:border-white/25"
+                className="mt-2.5 flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#17241C] px-3.5 py-2 text-left text-xs hover:border-white/25"
               >
                 <div>
                   <div className="font-medium text-[#F2EFE9]">FPS-Adaptive Resolution Scaling</div>
@@ -601,10 +704,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </section>
 
             {/* Save Files, Continue & 2-Step Complete Restart */}
-            <section className="mt-5 border-t border-white/10 pt-5">
+            <section className={`border-t border-white/10 ${isPhone ? 'mt-3.5 pt-3.5' : 'mt-5 pt-5'}`}>
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
-                  Career Save Files & Restart
+                  Career Save Files, Backup &amp; Restart
                 </h3>
                 {savedNotice && (
                   <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400">
@@ -614,29 +717,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
 
-              <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={handleSaveClick}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-950/40 px-4 py-2.5 text-xs font-semibold text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/45 transition-colors whitespace-nowrap"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-950/40 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/45 transition-colors whitespace-nowrap"
                 >
                   <Save className="h-4 w-4" />
                   <span>Save to File</span>
                 </button>
 
+                {onSaveAndDownload && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveAndDownload();
+                      setSavedNotice(true);
+                      window.setTimeout(() => setSavedNotice(false), 2400);
+                    }}
+                    className="flex items-center justify-center gap-2 rounded-xl border border-[#6AB8E8]/50 bg-[#6AB8E8]/15 px-3.5 py-2.5 text-xs font-semibold text-[#9FD5F7] hover:bg-[#6AB8E8]/25 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Save &amp; Download (.json)</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setContinueBrowserOpen(true)}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-[#D49B35]/50 bg-[#D49B35]/15 px-4 py-2.5 text-xs font-semibold text-[#D49B35] hover:bg-[#D49B35]/25 transition-colors whitespace-nowrap"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-[#D49B35]/50 bg-[#D49B35]/15 px-3.5 py-2.5 text-xs font-semibold text-[#D49B35] hover:bg-[#D49B35]/25 transition-colors whitespace-nowrap"
                 >
                   <FolderOpen className="h-4 w-4" />
-                  <span>Continue ({saveFiles.length})</span>
+                  <span>Continue / Import ({saveFiles.length})</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setConfirmRestart(true)}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-[#C84B31]/55 bg-[#C84B31]/15 px-4 py-2.5 text-xs font-semibold text-[#E87A64] hover:bg-[#C84B31]/25 transition-colors whitespace-nowrap"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-[#C84B31]/55 bg-[#C84B31]/15 px-3.5 py-2.5 text-xs font-semibold text-[#E87A64] hover:bg-[#C84B31]/25 transition-colors whitespace-nowrap"
                 >
                   <RotateCcw className="h-4 w-4" />
                   <span>Complete Restart</span>
