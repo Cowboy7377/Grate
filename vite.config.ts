@@ -55,12 +55,12 @@ export default defineConfig(() => {
             },
           ],
         },
-             workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,glb}'],
-        maximumFileSizeToCacheInBytes: 50 * 1024 * 1024, // Allows large 3D .glb files up to 50MB
-        navigateFallback: '/index.html',
-      },
-
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,glb}'],
+          maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
+          navigateFallback: '/index.html',
+          runtimeCaching: [
+            {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
@@ -70,7 +70,7 @@ export default defineConfig(() => {
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses:,
                 },
               },
             },
@@ -84,7 +84,7 @@ export default defineConfig(() => {
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses:,
                 },
               },
             },
