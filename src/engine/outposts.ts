@@ -38,28 +38,382 @@ export interface OutpostSystem {
   dispose: () => void;
 }
 
-function buildTipiTexture(isYukon = false): THREE.CanvasTexture {
+
+
+interface OutpostTheme {
+  traderTitle: string;
+  traderSub: string;
+  traderStyle:
+    | 'tipi'
+    | 'bark_longhouse'
+    | 'stone_dome'
+    | 'yukon_dome'
+    | 'yukon_stilted_cache'
+    | 'yukon_igloo_bunker'
+    | 'safari_rondavel'
+    | 'jade_pagoda'
+    | 'nomad_ger'
+    | 'th_cedar_lodge'
+    | 'th_snow_aframe'
+    | 'th_stone_hive'
+    | 'th_copper_oct';
+  traderBg: string;
+  traderBorder: string;
+  traderText: string;
+  vehTitle: string;
+  vehSub: string;
+  vehStyle:
+    | 'ranch_barn'
+    | 'forest_shed'
+    | 'mountain_bunker'
+    | 'yukon_tundra'
+    | 'yukon_taiga'
+    | 'yukon_serac'
+    | 'safari_canopy'
+    | 'jade_pavilion'
+    | 'skyline_depot'
+    | 'th_bouncer_cedar'
+    | 'th_bouncer_snow'
+    | 'th_bouncer_crag'
+    | 'th_bouncer_apex';
+  vehRoofHex: string;
+  vehAccentHex: number;
+  vehStoneHex: string;
+  vehBg: string;
+  vehBorder: string;
+  vehText: string;
+  isSnowy: boolean;
+  isBarren: boolean;
+}
+
+function getOutpostTheme(reserveId: ReserveId, outpostId: string): OutpostTheme {
+  if (reserveId === 'thunderhead_peaks') {
+    if (outpostId === 'th_snowy_treed') {
+      return {
+        traderTitle: 'FROSTWOOD LODGE',
+        traderSub: 'SUBALPINE FURS & CALLS',
+        traderStyle: 'th_snow_aframe',
+        traderBg: '#1b2b36',
+        traderBorder: '#9ecfe8',
+        traderText: '#eef6fc',
+        vehTitle: 'BOREAL BOUNCER BAY',
+        vehSub: 'ROCKBOUNCERS · ALPINE 4X4',
+        vehStyle: 'th_bouncer_snow',
+        vehRoofHex: '#506475',
+        vehAccentHex: 0x3b769e,
+        vehStoneHex: '#4f5a63',
+        vehBg: '#1d2730',
+        vehBorder: '#89c2e0',
+        vehText: '#eef5fa',
+        isSnowy: true,
+        isBarren: false,
+      };
+    }
+    if (outpostId === 'th_hilly_barren') {
+      return {
+        traderTitle: 'CRAG STONE REFUGE',
+        traderSub: 'ALPINE BARTER & OPTICS',
+        traderStyle: 'th_stone_hive',
+        traderBg: '#332d27',
+        traderBorder: '#d99a3b',
+        traderText: '#f5efe6',
+        vehTitle: 'GRANITE CRAWLER FORGE',
+        vehSub: 'TUBE BOUNCERS · HEAVY TRUCKS',
+        vehStyle: 'th_bouncer_crag',
+        vehRoofHex: '#73533d',
+        vehAccentHex: 0xb55326,
+        vehStoneHex: '#6b655c',
+        vehBg: '#2e2722',
+        vehBorder: '#df9442',
+        vehText: '#f5ede2',
+        isSnowy: false,
+        isBarren: true,
+      };
+    }
+    if (outpostId === 'th_snowy_barren') {
+      return {
+        traderTitle: 'GLACIER COPPER DOME',
+        traderSub: 'SUMMIT GUIDES & TROPHY CALLS',
+        traderStyle: 'th_copper_oct',
+        traderBg: '#1f262e',
+        traderBorder: '#d9a441',
+        traderText: '#f4f6f9',
+        vehTitle: 'APEX SOVEREIGN DEPOT',
+        vehSub: 'APEX BOUNCERS · EXPEDITION 4X4',
+        vehStyle: 'th_bouncer_apex',
+        vehRoofHex: '#333b44',
+        vehAccentHex: 0xd19b38,
+        vehStoneHex: '#48525c',
+        vehBg: '#1a2026',
+        vehBorder: '#e2ab46',
+        vehText: '#f5f2ea',
+        isSnowy: true,
+        isBarren: true,
+      };
+    }
+    return {
+      traderTitle: 'SWITCHBACK LONGHOUSE',
+      traderSub: 'THUNDERHEAD CALLS & BARTER',
+      traderStyle: 'th_cedar_lodge',
+      traderBg: '#36261a',
+      traderBorder: '#d49a3c',
+      traderText: '#f4ede2',
+      vehTitle: 'TIMBERLANDS RIG BAY',
+      vehSub: 'CRAWLERS · QUAD · TRUCK',
+      vehStyle: 'th_bouncer_cedar',
+      vehRoofHex: '#596356',
+      vehAccentHex: 0x5c8c2a,
+      vehStoneHex: '#5f5b52',
+      vehBg: '#272c26',
+      vehBorder: '#c99b42',
+      vehText: '#f2efe9',
+      isSnowy: false,
+      isBarren: false,
+    };
+  }
+
+  if (reserveId === 'glacier_basin') {
+    if (outpostId === 'forest_camp') {
+      return {
+        traderTitle: 'TAIGA STILT CACHE',
+        traderSub: 'YUKON FURS & CALLS',
+        traderStyle: 'yukon_stilted_cache',
+        traderBg: '#242d35',
+        traderBorder: '#d49b44',
+        traderText: '#edf4fa',
+        vehTitle: 'TAIGA SNOWCAT BAY',
+        vehSub: 'SNOWCATS · QUADS · HAULER',
+        vehStyle: 'yukon_taiga',
+        vehRoofHex: '#596670',
+        vehAccentHex: 0xd65f24,
+        vehStoneHex: '#4e5861',
+        vehBg: '#212a30',
+        vehBorder: '#d97a38',
+        vehText: '#edf4fa',
+        isSnowy: true,
+        isBarren: false,
+      };
+    }
+    if (outpostId === 'mountain_camp') {
+      return {
+        traderTitle: 'SERAC IGLOO POD',
+        traderSub: 'GLACIER EXPEDITION BARTER',
+        traderStyle: 'yukon_igloo_bunker',
+        traderBg: '#17232e',
+        traderBorder: '#8fd0f2',
+        traderText: '#edf6fc',
+        vehTitle: 'SERAC STEEL GANTRY',
+        vehSub: 'POLAR FLEET · 8X8 HAULER',
+        vehStyle: 'yukon_serac',
+        vehRoofHex: '#7d8c99',
+        vehAccentHex: 0x265b86,
+        vehStoneHex: '#49545e',
+        vehBg: '#17222b',
+        vehBorder: '#8fd0f2',
+        vehText: '#edf6fc',
+        isSnowy: true,
+        isBarren: true,
+      };
+    }
+    return {
+      traderTitle: 'TUNDRA WINTER CACHE',
+      traderSub: 'YUKON CALLS & BARTER',
+      traderStyle: 'yukon_dome',
+      traderBg: '#1c2b3a',
+      traderBorder: '#7fb3d5',
+      traderText: '#edf4fa',
+      vehTitle: 'PERMAFROST FLEET DEPOT',
+      vehSub: 'TRACKED QUADS · SNOWCATS',
+      vehStyle: 'yukon_tundra',
+      vehRoofHex: '#6f7e8a',
+      vehAccentHex: 0x386a8f,
+      vehStoneHex: '#525b63',
+      vehBg: '#1b2b3a',
+      vehBorder: '#7fb3d5',
+      vehText: '#edf4fa',
+      isSnowy: true,
+      isBarren: false,
+    };
+  }
+
+  if (reserveId === 'tian_shan') {
+    if (outpostId === 'forest_camp') {
+      return {
+        traderTitle: 'JADE PAGODA SHRINE',
+        traderSub: 'GROVE CALLS & BARTER',
+        traderStyle: 'jade_pagoda',
+        traderBg: '#1c3b2f',
+        traderBorder: '#e2b348',
+        traderText: '#f7f2e3',
+        vehTitle: 'BAMBOO ROVER PAVILION',
+        vehSub: 'BUGGIES · JADE ROVERS',
+        vehStyle: 'jade_pavilion',
+        vehRoofHex: '#2e5947',
+        vehAccentHex: 0x992e22,
+        vehStoneHex: '#6e6a61',
+        vehBg: '#1d382c',
+        vehBorder: '#d9a441',
+        vehText: '#f7f2e3',
+        isSnowy: false,
+        isBarren: false,
+      };
+    }
+    if (outpostId === 'mountain_camp') {
+      return {
+        traderTitle: 'NOMAD EAGLE YURT',
+        traderSub: 'HIGHLAND CALLS & BARTER',
+        traderStyle: 'nomad_ger',
+        traderBg: '#4c1e18',
+        traderBorder: '#eab308',
+        traderText: '#fef3c7',
+        vehTitle: 'SKYLINE 6X6 GARAGE',
+        vehSub: 'HIMALAYAN 6X6 · SNOWCATS',
+        vehStyle: 'skyline_depot',
+        vehRoofHex: '#784231',
+        vehAccentHex: 0x2a4540,
+        vehStoneHex: '#635c54',
+        vehBg: '#362721',
+        vehBorder: '#eab308',
+        vehText: '#f7efe2',
+        isSnowy: false,
+        isBarren: true,
+      };
+    }
+    return {
+      traderTitle: 'SAVANNA RONDAVEL',
+      traderSub: 'STEPPE CALLS & BARTER',
+      traderStyle: 'safari_rondavel',
+      traderBg: '#5a2414',
+      traderBorder: '#d9a14a',
+      traderText: '#fef3c7',
+      vehTitle: 'CARAVAN OVERLAND BAY',
+      vehSub: 'STEPPE BUGGIES · CRUISERS',
+      vehStyle: 'safari_canopy',
+      vehRoofHex: '#8c724c',
+      vehAccentHex: 0xc2934b,
+      vehStoneHex: '#8a7254',
+      vehBg: '#3c2a19',
+      vehBorder: '#d9a14a',
+      vehText: '#f7efe2',
+      isSnowy: false,
+      isBarren: false,
+    };
+  }
+
+  // Timberline Reserve (3 completely unique biome outposts)
+  if (outpostId === 'forest_camp') {
+    return {
+      traderTitle: 'CEDAR BARK LONGHOUSE',
+      traderSub: 'BACKCOUNTRY CALLS & PELTS',
+      traderStyle: 'bark_longhouse',
+      traderBg: '#2e3824',
+      traderBorder: '#c9933b',
+      traderText: '#f2efe9',
+      vehTitle: 'TIMBER TRAIL SHED',
+      vehSub: 'ATVS · 6X6 UTV · SERVICE',
+      vehStyle: 'forest_shed',
+      vehRoofHex: '#35523b',
+      vehAccentHex: 0x3b5944,
+      vehStoneHex: '#595851',
+      vehBg: '#233025',
+      vehBorder: '#c9933b',
+      vehText: '#f2efe9',
+      isSnowy: false,
+      isBarren: false,
+    };
+  }
+  if (outpostId === 'mountain_camp') {
+    return {
+      traderTitle: 'ALPINE STONE LODGE',
+      traderSub: 'HIGH-RIDGE GUIDES & CALLS',
+      traderStyle: 'stone_dome',
+      traderBg: '#33363a',
+      traderBorder: '#d9a441',
+      traderText: '#f2f4f6',
+      vehTitle: 'SUMMIT RIG GARAGE',
+      vehSub: 'MOUNTAIN ATVS · 6X6',
+      vehStyle: 'mountain_bunker',
+      vehRoofHex: '#636d73',
+      vehAccentHex: 0x7c3626,
+      vehStoneHex: '#646666',
+      vehBg: '#2b2e31',
+      vehBorder: '#d9a441',
+      vehText: '#f2f4f6',
+      isSnowy: false,
+      isBarren: true,
+    };
+  }
+  return {
+    traderTitle: 'PRAIRIE TRAPPER TIPI',
+    traderSub: 'PLAINS CALLS & BARTER',
+    traderStyle: 'tipi',
+    traderBg: '#4f2719',
+    traderBorder: '#d49b35',
+    traderText: '#f2efe9',
+    vehTitle: 'RANCH TRAIL & TIRE BAY',
+    vehSub: 'ATVS · UTVS · FLEET SERVICE',
+    vehStyle: 'ranch_barn',
+    vehRoofHex: '#7d3a2c',
+    vehAccentHex: 0x9b2820,
+    vehStoneHex: '#736857',
+    vehBg: '#38251d',
+    vehBorder: '#d49b35',
+    vehText: '#f2efe9',
+    isSnowy: false,
+    isBarren: false,
+  };
+}
+
+function buildTipiTexture(style: OutpostTheme['traderStyle']): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
 
-  if (isYukon) {
-    // Sun-bleached caribou hide & frost-tanned cream parka canvas
+  if (style === 'safari_rondavel') {
+    ctx.fillStyle = '#cf9e68';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#6f3b22';
+    ctx.fillRect(0, 194, 256, 62);
+    ctx.fillStyle = '#2d231a';
+    ctx.fillRect(0, 140, 256, 10);
+    for (let x = 0; x < 256; x += 32) {
+      ctx.fillStyle = '#f2e6d0';
+      ctx.beginPath();
+      ctx.moveTo(x + 16, 154);
+      ctx.lineTo(x + 28, 170);
+      ctx.lineTo(x + 16, 186);
+      ctx.lineTo(x + 4, 170);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#a44a27';
+      ctx.fillRect(x + 12, 166, 8, 8);
+    }
+  } else if (style === 'nomad_ger') {
+    ctx.fillStyle = '#ebe2d0';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#8b241c';
+    ctx.fillRect(0, 48, 256, 22);
+    ctx.fillStyle = '#d49a2a';
+    ctx.fillRect(0, 74, 256, 10);
+    ctx.fillStyle = '#214563';
+    ctx.fillRect(0, 200, 256, 56);
+  } else if (style === 'jade_pagoda') {
+    ctx.fillStyle = '#99261d';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#204a38';
+    ctx.fillRect(0, 178, 256, 78);
+    ctx.fillStyle = '#d9a73e';
+    for (let x = 0; x < 256; x += 32) {
+      ctx.strokeStyle = '#d9a73e';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 4, 20, 24, 130);
+    }
+  } else if (style.startsWith('yukon') || style === 'th_snow_aframe') {
     ctx.fillStyle = '#ddd7cb';
     ctx.fillRect(0, 0, 256, 256);
-
-    const topGrad = ctx.createLinearGradient(0, 0, 0, 84);
-    topGrad.addColorStop(0, '#5a6875');
-    topGrad.addColorStop(1, 'rgba(221, 215, 203, 0)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, 256, 84);
-
-    // Subarctic slate-blue lower wind skirt
     ctx.fillStyle = '#2d4559';
     ctx.fillRect(0, 198, 256, 58);
-
-    // Glacial cyan & ember chevron band
     for (let x = 0; x < 256; x += 32) {
       ctx.fillStyle = '#6da7c9';
       ctx.beginPath();
@@ -69,33 +423,12 @@ function buildTipiTexture(isYukon = false): THREE.CanvasTexture {
       ctx.lineTo(x + 2, 168);
       ctx.closePath();
       ctx.fill();
-
-      ctx.fillStyle = '#d89b44';
-      ctx.beginPath();
-      ctx.moveTo(x + 16, 158);
-      ctx.lineTo(x + 22, 168);
-      ctx.lineTo(x + 16, 178);
-      ctx.lineTo(x + 10, 168);
-      ctx.closePath();
-      ctx.fill();
     }
   } else {
-    // Smoked warm buckskin hide base
     ctx.fillStyle = '#d7c39c';
     ctx.fillRect(0, 0, 256, 256);
-
-    // Darker smoke-cured crown near top
-    const topGrad = ctx.createLinearGradient(0, 0, 0, 72);
-    topGrad.addColorStop(0, '#5d3e26');
-    topGrad.addColorStop(1, 'rgba(215, 195, 156, 0)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, 256, 72);
-
-    // Terracotta earth-ochre lower skirt
     ctx.fillStyle = '#8b4125';
     ctx.fillRect(0, 196, 256, 60);
-
-    // Turquoise & amber frontier diamond band
     ctx.fillStyle = '#2d7671';
     for (let x = 0; x < 256; x += 32) {
       ctx.beginPath();
@@ -105,15 +438,8 @@ function buildTipiTexture(isYukon = false): THREE.CanvasTexture {
       ctx.lineTo(x + 2, 166);
       ctx.closePath();
       ctx.fill();
-
       ctx.fillStyle = '#c88d32';
-      ctx.beginPath();
-      ctx.moveTo(x + 16, 156);
-      ctx.lineTo(x + 22, 166);
-      ctx.lineTo(x + 16, 176);
-      ctx.lineTo(x + 10, 166);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillRect(x + 12, 162, 8, 8);
       ctx.fillStyle = '#2d7671';
     }
   }
@@ -131,20 +457,30 @@ function buildTipiTexture(isYukon = false): THREE.CanvasTexture {
 }
 
 function buildSculptedTipi(
-  tipiMat: THREE.Material,
+  theme: OutpostTheme,
   materials: MaterialLibrary,
   disposables: Array<{ dispose: () => void }>,
   lanterns: THREE.Mesh[],
-  castShadow: boolean,
-  isYukon = false
+  castShadow: boolean
 ): THREE.Group {
   const g = new THREE.Group();
+  const tex = buildTipiTexture(theme.traderStyle);
+  const skinMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.88,
+    metalness: 0.03,
+    side: THREE.DoubleSide,
+  });
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xa66337, roughness: 0.38, metalness: 0.65 });
+  const jadeMat = new THREE.MeshStandardMaterial({ color: 0x20543f, roughness: 0.48, metalness: 0.2 });
+  const thatchMat = new THREE.MeshStandardMaterial({ color: 0x8b6a3b, roughness: 0.94, metalness: 0.02 });
+  disposables.push(tex, skinMat, copperMat, jadeMat, thatchMat);
 
-  // 1. Stone / Snow-Block Perimeter Ring & Floor Deck
+  // Base Perimeter Stones / Snow Blocks
   const ringStoneGeo = new THREE.DodecahedronGeometry(0.22, 1);
   ringStoneGeo.scale(1.2, 0.55, 0.9);
   disposables.push(ringStoneGeo);
-  const blockMat = isYukon ? materials.snowWhiteFur : materials.stoneHearth;
+  const blockMat = theme.isSnowy ? materials.snowWhiteFur : materials.stoneHearth;
   for (let i = 0; i < 18; i++) {
     const a = (i / 18) * Math.PI * 2;
     const st = new THREE.Mesh(ringStoneGeo, blockMat);
@@ -152,15 +488,150 @@ function buildSculptedTipi(
     st.rotation.y = a;
     g.add(st);
   }
-  const matGeo = new THREE.CylinderGeometry(2.42, 2.48, 0.1, 22);
-  const matMesh = new THREE.Mesh(matGeo, isYukon ? materials.frostTimber : materials.cedarWood);
-  matMesh.position.y = 0.05;
+  const matGeo = new THREE.CylinderGeometry(2.42, 2.48, 0.12, 20);
+  const matMesh = new THREE.Mesh(matGeo, theme.isSnowy ? materials.frostTimber : materials.oakBark);
+  matMesh.position.y = 0.06;
   matMesh.receiveShadow = true;
   g.add(matMesh);
   disposables.push(matGeo);
 
-  if (isYukon) {
-    // YUKON DOMED CARIBOU-HIDE WINTER CACHE
+  const style = theme.traderStyle;
+  if (style === 'safari_rondavel' || style === 'nomad_ger') {
+    const isGer = style === 'nomad_ger';
+    const wallGeo = new THREE.CylinderGeometry(2.38, 2.44, isGer ? 1.55 : 1.9, 18);
+    const wall = new THREE.Mesh(wallGeo, skinMat);
+    wall.position.y = isGer ? 0.85 : 1.02;
+    wall.castShadow = castShadow;
+    const roofGeo = new THREE.ConeGeometry(2.65, isGer ? 1.05 : 1.65, 18);
+    const roof = new THREE.Mesh(roofGeo, isGer ? materials.canvasTent : thatchMat);
+    roof.position.y = isGer ? 2.12 : 2.75;
+    roof.castShadow = castShadow;
+    const doorFrameGeo = makeBeveledSlab(1.18, 1.55, 0.18, 0.015);
+    const doorFrame = new THREE.Mesh(doorFrameGeo, materials.oakBark);
+    doorFrame.position.set(0, 0.84, 2.38);
+    const doorGeo = makeBeveledSlab(0.88, 1.38, 0.08, 0.01);
+    const door = new THREE.Mesh(doorGeo, isGer ? materials.clothButcher : materials.cedarWood);
+    door.position.set(0, 0.76, 2.45);
+    g.add(wall, roof, doorFrame, door);
+    disposables.push(wallGeo, roofGeo, doorFrameGeo, doorGeo);
+    if (isGer) {
+      const crownGeo = new THREE.TorusGeometry(0.45, 0.05, 6, 14);
+      crownGeo.rotateX(Math.PI / 2);
+      const crown = new THREE.Mesh(crownGeo, materials.brassAccent);
+      crown.position.y = 2.66;
+      g.add(crown);
+      disposables.push(crownGeo);
+    }
+  } else if (style === 'jade_pagoda') {
+    const floorGeo = makeBeveledSlab(4.4, 0.25, 4.2, 0.02);
+    const floor = new THREE.Mesh(floorGeo, materials.stoneHearth);
+    floor.position.y = 0.18;
+    const colGeo = new THREE.CylinderGeometry(0.11, 0.13, 2.3, 10);
+    for (const cx of [-1.75, 1.75]) {
+      for (const cz of [-1.65, 1.65]) {
+        const col = new THREE.Mesh(colGeo, skinMat);
+        col.position.set(cx, 1.4, cz);
+        col.castShadow = castShadow;
+        g.add(col);
+      }
+    }
+    const coreGeo = makeBeveledSlab(2.8, 2.1, 2.6, 0.02);
+    const core = new THREE.Mesh(coreGeo, skinMat);
+    core.position.set(0, 1.32, -0.2);
+    const tier1Geo = new THREE.ConeGeometry(3.2, 0.95, 4);
+    tier1Geo.rotateY(Math.PI * 0.25);
+    const tier1 = new THREE.Mesh(tier1Geo, jadeMat);
+    tier1.position.y = 2.85;
+    const tier2Geo = new THREE.ConeGeometry(2.0, 0.85, 4);
+    tier2Geo.rotateY(Math.PI * 0.25);
+    const tier2 = new THREE.Mesh(tier2Geo, jadeMat);
+    tier2.position.y = 3.65;
+    g.add(floor, core, tier1, tier2);
+    disposables.push(floorGeo, colGeo, coreGeo, tier1Geo, tier2Geo);
+  } else if (style === 'yukon_stilted_cache') {
+    const legGeo = new THREE.CylinderGeometry(0.12, 0.14, 1.5, 8);
+    for (const sx of [-1.35, 1.35]) {
+      for (const sz of [-1.25, 1.25]) {
+        const leg = new THREE.Mesh(legGeo, materials.frostTimber);
+        leg.position.set(sx, 0.75, sz);
+        g.add(leg);
+      }
+    }
+    const cabinGeo = makeBeveledSlab(3.2, 1.65, 2.9, 0.03);
+    const cabin = new THREE.Mesh(cabinGeo, materials.cedarWood);
+    cabin.position.set(0, 2.28, 0);
+    cabin.castShadow = castShadow;
+    g.add(cabin);
+    g.add(buildEnclosedGableRoof(3.2, 2.9, 3.1, 4.15, materials.yukonSnowMat, materials.frostTimber, materials.rifleSteel, disposables, castShadow));
+    const ladGeo = makeBeveledSlab(0.56, 1.65, 0.08, 0.01);
+    const lad = new THREE.Mesh(ladGeo, materials.oakBark);
+    lad.position.set(0, 0.82, 1.78);
+    lad.rotation.x = -0.35;
+    g.add(lad);
+    disposables.push(legGeo, cabinGeo, ladGeo);
+  } else if (style === 'yukon_igloo_bunker' || style === 'stone_dome' || style === 'th_stone_hive' || style === 'th_copper_oct') {
+    const isCopper = style === 'th_copper_oct';
+    const isIgloo = style === 'yukon_igloo_bunker';
+    const wallMat = isCopper ? copperMat : isIgloo ? materials.yukonSnowMat : materials.stoneHearth;
+    const capMat = isCopper ? copperMat : isIgloo ? materials.arcticSlateFur : materials.oakBark;
+    const baseGeo = new THREE.CylinderGeometry(2.35, 2.52, 1.45, isCopper ? 8 : 12);
+    const base = new THREE.Mesh(baseGeo, wallMat);
+    base.position.y = 0.78;
+    base.castShadow = castShadow;
+    const domeGeo = new THREE.ConeGeometry(2.48, 1.75, isCopper ? 8 : 12);
+    const dome = new THREE.Mesh(domeGeo, capMat);
+    dome.position.y = 2.35;
+    dome.castShadow = castShadow;
+    const tunnelGeo = new THREE.CylinderGeometry(0.75, 0.82, 1.1, 10, 1, false, 0, Math.PI);
+    tunnelGeo.rotateZ(Math.PI * 0.5);
+    tunnelGeo.rotateY(Math.PI * 0.5);
+    const tunnel = new THREE.Mesh(tunnelGeo, wallMat);
+    tunnel.position.set(0, 1.0, 2.25);
+    const doorGeo = makeBeveledSlab(1.05, 1.45, 0.08, 0.015);
+    const door = new THREE.Mesh(doorGeo, materials.cedarWood);
+    door.position.set(0, 0.78, 2.75);
+    g.add(base, dome, tunnel, door);
+    disposables.push(baseGeo, domeGeo, tunnelGeo, doorGeo);
+  } else if (style === 'bark_longhouse' || style === 'th_cedar_lodge' || style === 'th_snow_aframe') {
+    const isAframe = style === 'th_snow_aframe';
+    const w = 3.8;
+    const d = 4.4;
+    if (isAframe) {
+      g.add(
+        buildEnclosedGableRoof(
+          w + 0.6,
+          d,
+          0.22,
+          4.15,
+          materials.yukonSnowMat,
+          materials.frostTimber,
+          copperMat,
+          disposables,
+          castShadow
+        )
+      );
+      const frontGeo = makeBeveledSlab(w * 0.68, 2.1, 0.14, 0.02);
+      const front = new THREE.Mesh(frontGeo, materials.cedarWood);
+      front.position.set(0, 1.12, d * 0.45);
+      const doorGeo = makeBeveledSlab(1.06, 1.75, 0.1, 0.01);
+      const door = new THREE.Mesh(doorGeo, materials.leatherMat);
+      door.position.set(0, 0.95, d * 0.48);
+      g.add(front, door);
+      disposables.push(frontGeo, doorGeo);
+    } else {
+      const wallGeo = makeBeveledSlab(w, 2.1, d, 0.03);
+      const wall = new THREE.Mesh(wallGeo, style === 'th_cedar_lodge' ? materials.cedarWood : materials.oakBark);
+      wall.position.y = 1.12;
+      wall.castShadow = castShadow;
+      g.add(wall);
+      g.add(buildEnclosedGableRoof(w, d, 2.16, 3.65, materials.pineBark, materials.cedarWood, copperMat, disposables, castShadow));
+      const doorGeo = makeBeveledSlab(1.1, 1.85, 0.12, 0.015);
+      const door = new THREE.Mesh(doorGeo, materials.leatherMat);
+      door.position.set(0, 0.96, d * 0.5 + 0.04);
+      g.add(door);
+      disposables.push(wallGeo, doorGeo);
+    }
+  } else if (style === 'yukon_dome') {
     const domePts = [
       new THREE.Vector2(2.48, 0.06),
       new THREE.Vector2(2.44, 0.95),
@@ -169,171 +640,54 @@ function buildSculptedTipi(
       new THREE.Vector2(0.54, 3.16),
       new THREE.Vector2(0.0, 3.28),
     ];
-    const domeGeo = new THREE.LatheGeometry(domePts, 24);
-    const dome = new THREE.Mesh(domeGeo, tipiMat);
+    const domeGeo = new THREE.LatheGeometry(domePts, 20);
+    const dome = new THREE.Mesh(domeGeo, skinMat);
     dome.castShadow = castShadow;
-    dome.receiveShadow = true;
-    g.add(dome);
-
-    const snowCapGeo = new THREE.ConeGeometry(1.38, 0.56, 16);
+    const snowCapGeo = new THREE.ConeGeometry(1.38, 0.56, 14);
     const snowCap = new THREE.Mesh(snowCapGeo, materials.yukonSnowMat);
     snowCap.position.y = 3.12;
-    const midSnowRingGeo = new THREE.TorusGeometry(1.75, 0.22, 7, 18);
-    midSnowRingGeo.rotateX(Math.PI / 2);
-    const midSnowRing = new THREE.Mesh(midSnowRingGeo, materials.yukonSnowMat);
-    midSnowRing.position.y = 2.15;
-    g.add(snowCap, midSnowRing);
-    disposables.push(domeGeo, snowCapGeo, midSnowRingGeo);
-
-    // Spruce Dome Ribs + Curved Tunnel Porch Entrance (+Z) with snow pillow roof
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.2;
-      const ribCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(Math.cos(a) * 2.48, 0.06, Math.sin(a) * 2.48),
-        new THREE.Vector3(Math.cos(a) * 2.1, 1.85, Math.sin(a) * 2.1),
-        new THREE.Vector3(0, 3.32, 0),
-      ]);
-      const ribGeo = new THREE.TubeGeometry(ribCurve, 8, 0.042, 6, false);
-      g.add(new THREE.Mesh(ribGeo, materials.frostTimber));
-      disposables.push(ribGeo);
-    }
-
-    const tunnelArchGeo = new THREE.CylinderGeometry(0.76, 0.84, 1.05, 12, 1, false, 0, Math.PI);
-    tunnelArchGeo.rotateZ(Math.PI * 0.5);
-    tunnelArchGeo.rotateY(Math.PI * 0.5);
-    const tunnel = new THREE.Mesh(tunnelArchGeo, materials.arcticSlateFur);
-    tunnel.position.set(0, 1.08, 2.22);
-    const tunnelSnowGeo = new THREE.CylinderGeometry(0.84, 0.9, 1.1, 10, 1, false, 0, Math.PI);
-    tunnelSnowGeo.rotateZ(Math.PI * 0.5);
-    tunnelSnowGeo.rotateY(Math.PI * 0.5);
-    const tunnelSnow = new THREE.Mesh(tunnelSnowGeo, materials.yukonSnowMat);
-    tunnelSnow.position.set(0, 1.15, 2.22);
-    const flapGeo = makeBeveledSlab(1.12, 1.56, 0.08, 0.015);
-    const flap = new THREE.Mesh(flapGeo, materials.snowWhiteFur);
-    flap.position.set(0, 0.84, 2.66);
-    g.add(tunnel, tunnelSnow, flap);
-    disposables.push(tunnelArchGeo, tunnelSnowGeo, flapGeo);
-
-    // Exterior Hanging White Arctic Fur Pelts on Birch Drying Rack
-    const rackGeo = new THREE.CylinderGeometry(0.036, 0.04, 1.85, 7);
-    const legA = new THREE.Mesh(rackGeo, materials.birchBark);
-    legA.position.set(-2.55, 0.92, 0.8);
-    const legB = new THREE.Mesh(rackGeo, materials.birchBark);
-    legB.position.set(-2.05, 0.92, 1.72);
-    const bar = new THREE.Mesh(rackGeo, materials.birchBark);
-    bar.position.set(-2.3, 1.72, 1.26);
-    bar.rotation.x = Math.PI * 0.5;
-    bar.rotation.z = -0.5;
-    const peltGeo = makeBeveledSlab(0.52, 0.85, 0.06, 0.015);
-    const pelt = new THREE.Mesh(peltGeo, materials.snowWhiteFur);
-    pelt.position.set(-2.3, 1.28, 1.26);
-    pelt.rotation.y = 0.5;
-    g.add(legA, legB, bar, pelt);
-    disposables.push(rackGeo, peltGeo);
+    const doorGeo = makeBeveledSlab(1.12, 1.56, 0.1, 0.015);
+    const door = new THREE.Mesh(doorGeo, materials.snowWhiteFur);
+    door.position.set(0, 0.84, 2.42);
+    g.add(dome, snowCap, door);
+    disposables.push(domeGeo, snowCapGeo, doorGeo);
   } else {
-    // TIMBERLINE CONICAL PAINTED TIPI
-    const coneGeo = new THREE.ConeGeometry(2.48, 4.55, 24, 1, false);
-    const cone = new THREE.Mesh(coneGeo, tipiMat);
+    // Classic Painted Prairie Tipi (timberline plains_camp)
+    const coneGeo = new THREE.ConeGeometry(2.48, 4.55, 22, 1, false);
+    const cone = new THREE.Mesh(coneGeo, skinMat);
     cone.position.y = 2.32;
     cone.castShadow = castShadow;
-    cone.receiveShadow = true;
-    g.add(cone);
-
-    const collarGeo = new THREE.ConeGeometry(0.62, 0.85, 16, 1, false);
+    const collarGeo = new THREE.ConeGeometry(0.62, 0.85, 14, 1, false);
     const collar = new THREE.Mesh(collarGeo, materials.leatherMat);
     collar.position.y = 4.35;
-    g.add(collar);
-    disposables.push(coneGeo, collarGeo);
-
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0);
-    wingShape.lineTo(0.68, 0.25);
-    wingShape.lineTo(0.45, 0.92);
-    wingShape.lineTo(-0.08, 0.72);
-    wingShape.closePath();
-    const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.04, bevelEnabled: false });
-    disposables.push(wingGeo);
-    for (const side of [-1, 1]) {
-      const wing = new THREE.Mesh(wingGeo, materials.canvasTent);
-      wing.position.set(side * 0.24, 3.82, 0.12);
-      wing.rotation.y = side * 0.45;
-      wing.rotation.z = side * -0.22;
-      g.add(wing);
-    }
-
-    const laceGeo = makeBeveledSlab(0.14, 0.032, 0.05, 0.005);
-    disposables.push(laceGeo);
-    for (let i = 0; i < 6; i++) {
-      const ly = 2.1 + i * 0.34;
-      const t = ly / 4.55;
-      const r = (1 - t) * 2.48;
-      const pin = new THREE.Mesh(laceGeo, materials.cedarWood);
-      pin.position.set(0, ly, r + 0.02);
-      g.add(pin);
-    }
-
-    const doorFrameCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.56, 0.08, 2.26),
-      new THREE.Vector3(-0.46, 1.48, 1.72),
-      new THREE.Vector3(0, 1.92, 1.46),
-      new THREE.Vector3(0.46, 1.48, 1.72),
-      new THREE.Vector3(0.56, 0.08, 2.26),
-    ]);
-    const doorFrameGeo = new THREE.TubeGeometry(doorFrameCurve, 14, 0.055, 7, false);
-    g.add(new THREE.Mesh(doorFrameGeo, materials.cedarWood));
-
-    const doorShape = new THREE.Shape();
-    doorShape.moveTo(-0.54, 0.06);
-    doorShape.lineTo(0.54, 0.06);
-    doorShape.quadraticCurveTo(0.46, 1.45, 0, 1.88);
-    doorShape.quadraticCurveTo(-0.46, 1.45, -0.54, 0.06);
-    doorShape.closePath();
-    const doorGeo = new THREE.ExtrudeGeometry(doorShape, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 2 });
+    const doorGeo = makeBeveledSlab(1.06, 1.72, 0.1, 0.015);
     const door = new THREE.Mesh(doorGeo, materials.leatherMat);
-    door.position.set(0, 0, 2.04);
-    door.rotation.x = -0.48;
-    g.add(door);
-    disposables.push(doorFrameGeo, doorGeo);
-
-    const poleCount = 12;
-    for (let i = 0; i < poleCount; i++) {
-      const a = (i / poleCount) * Math.PI * 2 + 0.15;
+    door.position.set(0, 0.92, 2.08);
+    door.rotation.x = -0.45;
+    g.add(cone, collar, door);
+    disposables.push(coneGeo, collarGeo, doorGeo);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.15;
       const poleCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(Math.cos(a) * 2.5, 0, Math.sin(a) * 2.5),
         new THREE.Vector3(0, 4.48, 0),
-        new THREE.Vector3(-Math.cos(a) * 0.46, 5.32 + (i % 3) * 0.1, -Math.sin(a) * 0.46),
+        new THREE.Vector3(-Math.cos(a) * 0.45, 5.28, -Math.sin(a) * 0.45),
       ]);
-      const poleGeo = new THREE.TubeGeometry(poleCurve, 6, 0.046, 6, false);
-      const pole = new THREE.Mesh(poleGeo, materials.pineBark);
-      pole.castShadow = castShadow;
-      g.add(pole);
+      const poleGeo = new THREE.TubeGeometry(poleCurve, 6, 0.045, 6, false);
+      g.add(new THREE.Mesh(poleGeo, materials.pineBark));
       disposables.push(poleGeo);
-    }
-
-    for (let i = 0; i < 3; i++) {
-      const ang = (i / 3) * Math.PI * 2;
-      const legCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-2.35 + Math.cos(ang) * 0.65, 0, 1.25 + Math.sin(ang) * 0.65),
-        new THREE.Vector3(-2.35, 1.92, 1.25),
-      ]);
-      const legGeo = new THREE.TubeGeometry(legCurve, 3, 0.036, 6, false);
-      g.add(new THREE.Mesh(legGeo, materials.cedarWood));
-      disposables.push(legGeo);
     }
   }
 
+  // Supply Hide Bundles + Lantern + Distinct Signboard
   const bundleGeo = new THREE.CapsuleGeometry(0.18, 0.42, 5, 8);
   bundleGeo.rotateZ(Math.PI / 2);
-  const b1 = new THREE.Mesh(bundleGeo, isYukon ? materials.snowWhiteFur : materials.leatherMat);
+  const b1 = new THREE.Mesh(bundleGeo, theme.isSnowy ? materials.snowWhiteFur : materials.leatherMat);
   b1.position.set(1.92, 0.22, 1.65);
   b1.rotation.y = 0.42;
-  const b2 = new THREE.Mesh(bundleGeo, isYukon ? materials.arcticSlateFur : materials.clothTrader);
-  b2.position.set(2.12, 0.22, 1.38);
-  b2.rotation.y = -0.3;
-  g.add(b1, b2);
+  g.add(b1);
   disposables.push(bundleGeo);
 
-  // Hanging Copper Trapper Lantern by Doorway
   const postCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(1.22, 0, 2.2),
     new THREE.Vector3(1.22, 2.18, 2.2),
@@ -343,23 +697,23 @@ function buildSculptedTipi(
   const lampGeo = new THREE.SphereGeometry(0.11, 8, 8);
   const lamp = new THREE.Mesh(lampGeo, materials.fireGlow);
   lamp.position.set(0.88, 2.08, 2.38);
-  g.add(new THREE.Mesh(postGeo, isYukon ? materials.frostTimber : materials.cedarWood), lamp);
+  g.add(new THREE.Mesh(postGeo, theme.isSnowy ? materials.frostTimber : materials.cedarWood), lamp);
   lanterns.push(lamp);
   disposables.push(postGeo, lampGeo);
 
   const sign = buildHangingSignboard(
-    isYukon ? 'WINTER CACHE' : 'TRAPPER TIPI',
-    isYukon ? 'YUKON CALLS & BARTER' : 'ANIMAL CALLS & BARTER',
-    isYukon ? '#1c2b3a' : '#4f2719',
-    isYukon ? '#7fb3d5' : '#d49b35',
-    isYukon ? '#edf4fa' : '#f2efe9',
+    theme.traderTitle,
+    theme.traderSub,
+    theme.traderBg,
+    theme.traderBorder,
+    theme.traderText,
     materials,
     disposables
   );
   sign.position.set(-1.35, 1.75, 2.18);
   sign.scale.setScalar(0.75);
   const signLegGeo = new THREE.CylinderGeometry(0.036, 0.045, 2.05, 7);
-  const signLeg = new THREE.Mesh(signLegGeo, isYukon ? materials.frostTimber : materials.cedarWood);
+  const signLeg = new THREE.Mesh(signLegGeo, theme.isSnowy ? materials.frostTimber : materials.cedarWood);
   signLeg.position.set(-1.35, 1.02, 2.18);
   g.add(sign, signLeg);
   disposables.push(signLegGeo);
@@ -368,41 +722,53 @@ function buildSculptedTipi(
 }
 
 function buildVehicleShopTent(
+  theme: OutpostTheme,
   materials: MaterialLibrary,
   disposables: Array<{ dispose: () => void }>,
   lanterns: THREE.Mesh[],
-  castShadow: boolean,
-  isYukon = false
+  castShadow: boolean
 ): THREE.Group {
   const g = new THREE.Group();
-  const tinTex = makeCorrugatedMetalTexture(isYukon ? '#7f8c94' : '#636d6e');
+  const isThunderhead = theme.vehStyle.startsWith('th_bouncer');
+  const isMountain =
+    theme.vehStyle === 'mountain_bunker' ||
+    theme.vehStyle === 'yukon_serac' ||
+    theme.vehStyle === 'skyline_depot' ||
+    theme.vehStyle === 'th_bouncer_crag' ||
+    theme.vehStyle === 'th_bouncer_apex';
+
+  const tinTex = makeCorrugatedMetalTexture(theme.vehRoofHex);
   const tinMat = new THREE.MeshStandardMaterial({
     map: tinTex,
-    roughness: isYukon ? 0.42 : 0.48,
-    metalness: isYukon ? 0.72 : 0.62,
+    roughness: isThunderhead || theme.isSnowy ? 0.38 : 0.56,
+    metalness: isThunderhead || theme.isSnowy ? 0.72 : 0.45,
   });
-  const stoneTex = makeStoneMasonryTexture('#5c5c58', '#333432');
-  const padStoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.9, metalness: 0.05 });
+  const stoneTex = makeStoneMasonryTexture(theme.vehStoneHex, '#2c2b28');
+  const padStoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.9, metalness: 0.06 });
   const alloyMat = new THREE.MeshStandardMaterial({ color: 0xbec7cc, roughness: 0.28, metalness: 0.84 });
   const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.92, metalness: 0.05 });
-  const crimsonMat = new THREE.MeshStandardMaterial({
-    color: isYukon ? 0x265b86 : 0x9b2820,
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: theme.vehAccentHex,
     roughness: 0.44,
-    metalness: 0.35,
+    metalness: 0.34,
   });
-  const postTimberMat = isYukon ? materials.frostTimber : materials.pineBark;
-  const trimTimberMat = isYukon ? materials.frostTimber : materials.cedarWood;
-  disposables.push(tinTex, tinMat, stoneTex, padStoneMat, alloyMat, rubberMat, crimsonMat);
+  const postTimberMat = isMountain
+    ? materials.rifleSteel
+    : theme.isSnowy
+      ? materials.frostTimber
+      : materials.oakBark;
+  const trimTimberMat = theme.isSnowy ? materials.frostTimber : materials.cedarWood;
+  disposables.push(tinTex, tinMat, stoneTex, padStoneMat, alloyMat, rubberMat, accentMat);
 
-  const w = 5.4;
-  const d = 4.6;
+  const w = isThunderhead ? 5.8 : 5.4;
+  const d = isThunderhead ? 4.9 : 4.6;
   const hw = w * 0.5;
   const hd = d * 0.5;
 
-  // 1. Stone-curbed Outfitter Mechanic Pad + Timber Duckboard Strips
-  const padGeo = makeBeveledSlab(w + 0.3, 0.2, d + 0.3, 0.025);
+  // Stone Pad + Decking
+  const padGeo = makeBeveledSlab(w + 0.3, 0.22, d + 0.3, 0.025);
   const pad = new THREE.Mesh(padGeo, padStoneMat);
-  pad.position.y = 0.1;
+  pad.position.y = 0.11;
   pad.receiveShadow = true;
   g.add(pad);
   disposables.push(padGeo);
@@ -412,176 +778,115 @@ function buildVehicleShopTent(
   for (let i = -4; i <= 4; i++) {
     const dp = new THREE.Mesh(
       deckPlankGeo,
-      isYukon ? materials.frostTimber : i % 2 === 0 ? materials.oakBark : materials.cedarWood
+      isMountain ? padStoneMat : theme.isSnowy ? materials.frostTimber : i % 2 === 0 ? materials.oakBark : materials.cedarWood
     );
-    dp.position.set(0, 0.22, i * 0.42);
+    dp.position.set(0, 0.24, i * 0.42);
     dp.receiveShadow = true;
     g.add(dp);
   }
 
-  // 2. 6 Heavy Timber Posts + Diagonal Steel Gusset Braces + Enclosed Corrugated Tin Roof
-  const postGeo = makeBeveledSlab(0.18, 2.38, 0.18, 0.015);
-  const braceGeo = makeBeveledSlab(0.65, 0.075, 0.075, 0.008);
-  disposables.push(postGeo, braceGeo);
+  // Posts + Structural Framing (Tubular Cage Arch for Thunderhead Rockbouncer Bays!)
+  const postGeo = makeBeveledSlab(0.18, 2.42, 0.18, 0.015);
+  disposables.push(postGeo);
   for (const px of [-hw + 0.22, 0, hw - 0.22]) {
     for (const pz of [-hd + 0.22, hd - 0.22]) {
       const post = new THREE.Mesh(postGeo, postTimberMat);
-      post.position.set(px, 1.38, pz);
+      post.position.set(px, 1.4, pz);
       post.castShadow = castShadow;
       g.add(post);
     }
   }
-  for (const side of [-1, 1]) {
-    const br = new THREE.Mesh(braceGeo, materials.rifleSteel);
-    br.position.set(side * (hw - 0.46), 2.32, hd - 0.22);
-    br.rotation.z = side * 0.72;
-    g.add(br);
-  }
 
-  // Rear Half-Clad Workshop Wall & Tool Pegboard
-  const rearWallGeo = makeBeveledSlab(w - 0.44, 1.95, 0.14, 0.012);
-  const rearWall = new THREE.Mesh(rearWallGeo, trimTimberMat);
-  rearWall.position.set(0, 1.18, -hd + 0.22);
+  // Back Wall + Distinct Tool Pegboard / Roll-Cage Rack
+  const rearWallGeo = makeBeveledSlab(w - 0.44, 1.98, 0.14, 0.012);
+  const rearWall = new THREE.Mesh(rearWallGeo, isMountain ? padStoneMat : trimTimberMat);
+  rearWall.position.set(0, 1.2, -hd + 0.22);
   const pegBoardGeo = makeBeveledSlab(2.4, 0.96, 0.04, 0.006);
-  const pegBoard = new THREE.Mesh(pegBoardGeo, materials.charredLog);
+  const pegBoard = new THREE.Mesh(pegBoardGeo, accentMat);
   pegBoard.position.set(0, 1.68, -hd + 0.32);
   g.add(rearWall, pegBoard);
   disposables.push(rearWallGeo, pegBoardGeo);
 
-  // Hanging Wrenches on Pegboard
-  const wrenchShaftGeo = makeBeveledSlab(0.036, 0.34, 0.02, 0.004);
-  const wrenchHeadGeo = new THREE.TorusGeometry(0.042, 0.014, 6, 10, Math.PI * 1.45);
-  disposables.push(wrenchShaftGeo, wrenchHeadGeo);
-  for (let i = 0; i < 6; i++) {
-    const wx = -0.85 + i * 0.32;
-    const ws = new THREE.Mesh(wrenchShaftGeo, alloyMat);
-    ws.position.set(wx, 1.72 - (i % 2) * 0.05, -hd + 0.36);
-    const wh = new THREE.Mesh(wrenchHeadGeo, alloyMat);
-    wh.position.set(wx, 1.9 - (i % 2) * 0.05, -hd + 0.36);
-    g.add(ws, wh);
+  // Distinct Roof Silhouette per Vehicle Depot Style
+  if (isMountain && !theme.isSnowy) {
+    // Cantilevered Steel/Metal Mono-Slope Gantry Roof
+    const monoGeo = makeBeveledSlab(w + 0.55, 0.18, d + 0.65, 0.02);
+    const mono = new THREE.Mesh(monoGeo, tinMat);
+    mono.position.set(0, 2.88, 0);
+    mono.rotation.x = 0.18;
+    mono.castShadow = castShadow;
+    g.add(mono);
+    disposables.push(monoGeo);
+  } else {
+    g.add(
+      buildEnclosedGableRoof(
+        w,
+        d,
+        2.58,
+        isThunderhead ? 3.72 : 3.48,
+        tinMat,
+        postTimberMat,
+        accentMat,
+        disposables,
+        castShadow
+      )
+    );
   }
 
-  // Enclosed Corrugated Steel Roof Canopy
-  g.add(
-    buildEnclosedGableRoof(
-      w,
-      d,
-      2.55,
-      3.48,
-      tinMat,
-      postTimberMat,
-      isYukon ? materials.snowWhiteFur : materials.rifleSteel,
-      disposables,
-      castShadow
-    )
-  );
-  if (isYukon) {
-    // Multi-layered roof snow slabs, ridge drift pillows & eave icicles
-    const slopeRun = w * 0.5 + 0.34;
-    const slopeRise = 3.48 - 2.55;
-    const slopeLen = Math.hypot(slopeRun, slopeRise);
-    const slopeAng = Math.atan2(slopeRise, slopeRun);
-    const baseSnowGeo = makeBeveledSlab(slopeLen * 0.98, 0.11, d + 0.56, 0.025);
-    const upperDriftGeo = new THREE.SphereGeometry(0.65, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
-    upperDriftGeo.scale(1.65, 0.32, 1.35);
-    const ridgeGeo = makeBeveledSlab(0.46, 0.14, d + 0.62, 0.03);
-    const icicleGeo = new THREE.ConeGeometry(0.028, 0.25, 5);
-    disposables.push(baseSnowGeo, upperDriftGeo, ridgeGeo, icicleGeo);
-
-    for (const side of [-1, 1]) {
-      const snowSlab = new THREE.Mesh(baseSnowGeo, materials.yukonSnowMat);
-      snowSlab.position.set(side * slopeRun * 0.5, (2.55 + 3.48) * 0.5 + 0.09, 0);
-      snowSlab.rotation.z = -side * slopeAng;
-      g.add(snowSlab);
-
-      for (const dz of [-1.25, 0.15, 1.35]) {
-        const drift = new THREE.Mesh(upperDriftGeo, materials.yukonSnowMat);
-        drift.position.set(side * slopeRun * 0.52, (2.55 + 3.48) * 0.5 + 0.14, dz);
-        drift.rotation.z = -side * slopeAng;
-        g.add(drift);
-      }
-
-      for (let zi = -d * 0.42; zi <= d * 0.44; zi += 0.52) {
-        const ic = new THREE.Mesh(icicleGeo, alloyMat);
-        ic.position.set(side * (w * 0.5 + 0.28), 2.43, zi);
-        ic.scale.y = 0.75 + (Math.abs(Math.round(zi * 5)) % 3) * 0.22;
-        ic.rotation.x = Math.PI;
-        g.add(ic);
-      }
-    }
+  if (theme.isSnowy) {
+    const ridgeGeo = makeBeveledSlab(w * 0.9, 0.18, d + 0.42, 0.04);
     const ridgeSnow = new THREE.Mesh(ridgeGeo, materials.yukonSnowMat);
-    ridgeSnow.position.set(0, 3.57, 0);
+    ridgeSnow.position.set(0, 3.28, 0);
     g.add(ridgeSnow);
+    disposables.push(ridgeGeo);
   }
 
-  // 3. Heavy Steel Mechanic Workbench + Bench Vise
+  if (isThunderhead) {
+    // Tubular Rockbouncer Roll-Bar Arch spanning the front entrance
+    const archCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-hw + 0.22, 0.3, hd - 0.15),
+      new THREE.Vector3(-hw + 0.45, 2.55, hd + 0.18),
+      new THREE.Vector3(hw - 0.45, 2.55, hd + 0.18),
+      new THREE.Vector3(hw - 0.22, 0.3, hd - 0.15),
+    ]);
+    const archGeo = new THREE.TubeGeometry(archCurve, 16, 0.06, 7, false);
+    g.add(new THREE.Mesh(archGeo, accentMat));
+    disposables.push(archGeo);
+  }
+
+  // Mechanic Workbench + Oversized Tires (44" Monster Beadlocks for Thunderhead!)
   const benchTopGeo = makeBeveledSlab(2.45, 0.1, 0.85, 0.014);
-  const benchLegGeo = makeBeveledSlab(0.1, 0.82, 0.1, 0.008);
   const benchTop = new THREE.Mesh(benchTopGeo, materials.rifleSteel);
   benchTop.position.set(0, 1.04, -hd + 0.76);
-  benchTop.castShadow = castShadow;
-  g.add(benchTop);
-  disposables.push(benchTopGeo, benchLegGeo);
-  for (const [lx, lz] of [
-    [-1.08, -hd + 0.42],
-    [1.08, -hd + 0.42],
-    [-1.08, -hd + 1.08],
-    [1.08, -hd + 1.08],
-  ]) {
-    const leg = new THREE.Mesh(benchLegGeo, materials.rifleSteel);
-    leg.position.set(lx, 0.62, lz);
-    g.add(leg);
-  }
-  const viseGeo = makeBeveledSlab(0.24, 0.2, 0.18, 0.015);
-  const vise = new THREE.Mesh(viseGeo, crimsonMat);
-  vise.position.set(0.88, 1.18, -hd + 1.04);
-  g.add(vise);
-  disposables.push(viseGeo);
+  const drumGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.92, 14);
+  const drum = new THREE.Mesh(drumGeo, accentMat);
+  drum.position.set(1.78, 0.68, -0.95);
+  drum.castShadow = castShadow;
+  g.add(benchTop, drum);
+  disposables.push(benchTopGeo, drumGeo);
 
-  // 4. Spare Tires / Track Pod + 55-Gallon Oil or Antifreeze Drum
-  for (let i = 0; i < 4; i++) {
-    const wheel = buildDetailedTireWheel(0.38, 0.145, rubberMat, alloyMat, materials.brassAccent, disposables);
+  const tireScale = isThunderhead ? 1.32 : 1.0;
+  for (let i = 0; i < 3; i++) {
+    const wheel = buildDetailedTireWheel(0.38 * tireScale, 0.145 * tireScale, rubberMat, alloyMat, accentMat, disposables);
     wheel.rotation.x = Math.PI / 2;
-    wheel.position.set(-1.62 + (i % 2) * 0.07, 0.34 + i * 0.28, 0.85);
-    wheel.rotation.z = i * 0.6;
+    wheel.position.set(-1.66, 0.36 + i * 0.32 * tireScale, 0.85);
     g.add(wheel);
   }
-  const uprightWheel = buildDetailedTireWheel(0.4, 0.15, rubberMat, alloyMat, materials.brassAccent, disposables);
-  uprightWheel.position.set(-1.68, 0.64, -0.35);
+  const uprightWheel = buildDetailedTireWheel(0.42 * tireScale, 0.16 * tireScale, rubberMat, alloyMat, accentMat, disposables);
+  uprightWheel.position.set(-1.72, 0.72, -0.35);
   uprightWheel.rotation.y = 0.48;
   g.add(uprightWheel);
-
-  const drumGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.92, 16);
-  const drumRibGeo = new THREE.TorusGeometry(0.325, 0.018, 6, 16);
-  drumRibGeo.rotateX(Math.PI / 2);
-  const drum = new THREE.Mesh(drumGeo, crimsonMat);
-  drum.position.set(1.75, 0.68, -0.95);
-  drum.castShadow = castShadow;
-  g.add(drum);
-  for (const ry of [0.38, 0.68, 0.98]) {
-    const rib = new THREE.Mesh(drumRibGeo, materials.rifleSteel);
-    rib.position.set(1.75, ry, -0.95);
-    g.add(rib);
-  }
-  const canGeo = makeBeveledSlab(0.34, 0.46, 0.22, 0.018);
-  const nozzleGeo = new THREE.CylinderGeometry(0.025, 0.032, 0.14, 7);
-  const can = new THREE.Mesh(canGeo, crimsonMat);
-  can.position.set(1.78, 0.44, 0.65);
-  const nozzle = new THREE.Mesh(nozzleGeo, materials.brassAccent);
-  nozzle.position.set(1.78, 0.72, 0.65);
-  g.add(can, nozzle);
-  disposables.push(drumGeo, drumRibGeo, canGeo, nozzleGeo);
 
   const crate = buildWoodCrate(0.75, 0.48, 0.55, trimTimberMat, postTimberMat, disposables);
   crate.position.set(0.25, 0.22, -0.15);
   g.add(crate);
 
   const sign = buildHangingSignboard(
-    isYukon ? 'TRACKED FLEET DEPOT' : 'TRAIL & TIRE BAY',
-    isYukon ? 'SNOWCATS · HAULERS · QUADS' : 'ATVS · UTVS · FLEET SERVICE',
-    isYukon ? '#1b2b3a' : '#2a3032',
-    isYukon ? '#7fb3d5' : '#d49b35',
-    isYukon ? '#edf4fa' : '#f2efe9',
+    theme.vehTitle,
+    theme.vehSub,
+    theme.vehBg,
+    theme.vehBorder,
+    theme.vehText,
     materials,
     disposables
   );
@@ -597,7 +902,7 @@ function buildVehicleShopTent(
 
   const npc = buildSculptedNpc(
     materials.clothVehicle,
-    isYukon ? materials.snowWhiteFur : materials.leatherMat,
+    theme.isSnowy ? materials.snowWhiteFur : materials.leatherMat,
     materials,
     true,
     disposables,
@@ -610,6 +915,8 @@ function buildVehicleShopTent(
   return g;
 }
 
+// (Removed duplicate legacy buildVehicleShopTent body — handled above)
+
 export function createOutpostSystem(
   scene: THREE.Scene,
   materials: MaterialLibrary,
@@ -617,6 +924,8 @@ export function createOutpostSystem(
   reserveId: ReserveId = 'timberline'
 ): OutpostSystem {
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
+  const isThunderhead = reserveId === 'thunderhead_peaks';
   const reserveOutposts = getOutpostsForReserve(reserveId);
   const root = new THREE.Group();
   const obstacles: TreeObstacle[] = [];
@@ -923,18 +1232,61 @@ export function createOutpostSystem(
   stationAnchors.push({ station: 'dock', outpostId: 'base_camp', x: camp.x + 35.5, z: camp.z, r: 7.5 });
 
   // =========================================================================
-  // 2. THREE BIOME MINI-CAMPSITES (Procedural Vehicle Outfitter + Trapper Cache/Tipi)
+  // 2. BIOME OUTPOSTS (Every Single Vehicle Bay & Cultural Trading Post Unique!)
   // =========================================================================
-  const tipiTex = buildTipiTexture(isYukon);
-  const tipiMat = new THREE.MeshStandardMaterial({
-    map: tipiTex,
-    roughness: 0.9,
-    metalness: 0.02,
-    side: THREE.DoubleSide,
-  });
-  disposables.push(tipiTex, tipiMat);
+  if (isThunderhead) {
+    const harborSign = buildHangingSignboard(
+      'SOVEREIGN HARBOR',
+      'DRIFT BOATS · JET CRUISER',
+      '#1e252d',
+      '#d9a441',
+      '#f4efe4',
+      materials,
+      disposables
+    );
+    harborSign.position.set(24.8, CAMP_ELEVATION + 1.45, -2.25);
+    harborSign.rotation.y = -Math.PI * 0.42;
+    harborSign.scale.setScalar(0.75);
+    dockGroup.add(harborSign);
 
-  if (isYukon) {
+    const brassCapGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.09, 8);
+    const lanternGlassGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.2, 8);
+    disposables.push(brassCapGeo, lanternGlassGeo);
+    for (const [px, pz, topH] of pilingCoords) {
+      if (px < 38) continue;
+      const cap = new THREE.Mesh(brassCapGeo, materials.brassAccent);
+      cap.position.set(px, deckTopY + topH + 0.24, pz);
+      const glow = new THREE.Mesh(lanternGlassGeo, materials.fireGlow);
+      glow.position.set(px, deckTopY + topH + 0.11, pz);
+      dockGroup.add(cap, glow);
+    }
+  } else if (isTianShan) {
+    const harborSign = buildHangingSignboard(
+      'RIVER LANDING PIER',
+      'SAFARI CANOES · RIVER BOATS',
+      '#3c2a19',
+      '#d9a14a',
+      '#f7efe2',
+      materials,
+      disposables
+    );
+    harborSign.position.set(24.8, CAMP_ELEVATION + 1.45, -2.25);
+    harborSign.rotation.y = -Math.PI * 0.42;
+    harborSign.scale.setScalar(0.75);
+    dockGroup.add(harborSign);
+
+    const lanternCapGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.08, 8);
+    const lanternGlassGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 8);
+    disposables.push(lanternCapGeo, lanternGlassGeo);
+    for (const [px, pz, topH] of pilingCoords) {
+      if (px < 38) continue;
+      const cap = new THREE.Mesh(lanternCapGeo, materials.brassAccent);
+      cap.position.set(px, deckTopY + topH + 0.22, pz);
+      const glow = new THREE.Mesh(lanternGlassGeo, materials.fireGlow);
+      glow.position.set(px, deckTopY + topH + 0.1, pz);
+      dockGroup.add(cap, glow);
+    }
+  } else if (isYukon) {
     const harborSign = buildHangingSignboard(
       'ICEBREAKER HARBOR',
       'ARCTIC KAYAKS · JET SKIFF',
@@ -949,7 +1301,6 @@ export function createOutpostSystem(
     harborSign.scale.setScalar(0.75);
     dockGroup.add(harborSign);
 
-    // Snow caps crowning mooring pilings & harbor headwall cheeks
     const pilingSnowGeo = new THREE.SphereGeometry(0.16, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
     pilingSnowGeo.scale(1.05, 0.65, 1.05);
     disposables.push(pilingSnowGeo);
@@ -968,17 +1319,17 @@ export function createOutpostSystem(
     }
   }
 
-  // Collapse ~120 static dock planks, pilings, cleats, ropes, and snow caps into minimal draw calls
   mergeStaticGroupMeshes(dockGroup, disposables, { exclude: new Set<THREE.Object3D>(lanterns) });
 
   for (const op of reserveOutposts) {
     if (op.id === 'base_camp') continue;
+    const theme = getOutpostTheme(reserveId, op.id);
     const baseY = groundHeightAt(op.x, op.z, reserveId);
     const site = new THREE.Group();
     site.position.set(op.x, baseY, op.z);
     root.add(site);
 
-    // Small Outpost Campfire & Glowing Beacon Post
+    // Outpost Campfire & Glowing Beacon Post
     const stoneRingGeo = new THREE.TorusGeometry(0.85, 0.18, 6, 12);
     stoneRingGeo.rotateX(Math.PI / 2);
     const ring = new THREE.Mesh(stoneRingGeo, materials.stoneHearth);
@@ -990,9 +1341,11 @@ export function createOutpostSystem(
     lanterns.push(fireCone);
     disposables.push(stoneRingGeo, fireConeGeo);
 
-    // Signpost Beacon
     const postGeo = new THREE.CylinderGeometry(0.08, 0.1, 3.1, 7);
-    const post = new THREE.Mesh(postGeo, isYukon ? materials.frostTimber : materials.cedarWood);
+    const post = new THREE.Mesh(
+      postGeo,
+      theme.isSnowy ? materials.frostTimber : materials.cedarWood
+    );
     post.position.set(0, 1.55, -2.5);
     const lampGeo = new THREE.SphereGeometry(0.18, 8, 8);
     const lamp = new THREE.Mesh(lampGeo, materials.fireGlow);
@@ -1001,16 +1354,16 @@ export function createOutpostSystem(
     lanterns.push(lamp);
     disposables.push(postGeo, lampGeo);
 
-    // Station 1: Vehicle Outfitter Pavilion (West side of outpost)
-    const vehHolder = buildVehicleShopTent(materials, disposables, lanterns, !isSoftwareGl, isYukon);
+    // Station 1: Unique Vehicle Outfitter Bay (West side of outpost)
+    const vehHolder = buildVehicleShopTent(theme, materials, disposables, lanterns, !isSoftwareGl);
     vehHolder.position.set(-5.8, 0, 1.5);
     vehHolder.rotation.y = Math.PI * 0.35;
     site.add(vehHolder);
     stationAnchors.push({ station: 'vehicle', outpostId: op.id, x: op.x - 5.8, z: op.z + 1.5, r: 5.8 });
     obstacles.push({ x: op.x - 5.8, z: op.z + 1.5, radius: 2.5 });
 
-    // Station 2: Trapper Trading Post Tipi / Caribou Winter Cache (East side of outpost)
-    const tipiHolder = buildSculptedTipi(tipiMat, materials, disposables, lanterns, !isSoftwareGl, isYukon);
+    // Station 2: Unique Native / Cultural Call Trader Building (East side of outpost)
+    const tipiHolder = buildSculptedTipi(theme, materials, disposables, lanterns, !isSoftwareGl);
     tipiHolder.position.set(5.8, 0, 1.5);
     tipiHolder.rotation.y = -Math.PI * 0.35;
     site.add(tipiHolder);

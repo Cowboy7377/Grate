@@ -82,6 +82,7 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
 
   if (deviceLayout.isPhone) {
     const isYukon = telemetry.activeReserveId === 'glacier_basin';
+    const isTianShan = telemetry.activeReserveId === 'tian_shan';
     return (
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col items-stretch gap-1.5 pt-[max(6px,env(safe-area-inset-top))] pl-[max(8px,env(safe-area-inset-left))] pr-[max(8px,env(safe-area-inset-right))]">
         {/* Slim Phone Top Strip */}
@@ -139,7 +140,9 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
               className={`flex h-9 items-center gap-1 rounded-xl border bg-[#0D1410]/88 px-2 text-[11px] font-semibold whitespace-nowrap ${
                 isYukon
                   ? 'border-[#7FB3D5]/45 text-[#7FB3D5]'
-                  : 'border-[#D49B35]/45 text-[#D49B35]'
+                  : isTianShan
+                    ? 'border-[#3A9D6A]/55 text-[#4ADE80]'
+                    : 'border-[#D49B35]/45 text-[#D49B35]'
               }`}
               title={`${telemetry.reserveName} · ${telemetry.currencyLabel}`}
             >
@@ -228,10 +231,16 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
                   <span className="font-semibold text-[#C84B31]">Scent Downwind</span>
                 </>
               )}
-              {telemetry.coldBorePenaltyActive && (
+              {(telemetry.coldBorePenaltyActive || telemetry.northernDebuffActive) && (
                 <>
                   <span>·</span>
-                  <span className="text-sky-300">Cold-Bore -38%</span>
+                  <span className={telemetry.coldBorePenaltyActive ? 'text-sky-300' : 'text-[#E87A64]'}>
+                    {telemetry.coldBorePenaltyActive
+                      ? 'Cold-Bore -38% · Vitals Off'
+                      : isTianShan
+                        ? 'Thin-Air -60% · Vitals Off'
+                        : 'Foreign -38% · Vitals Off'}
+                  </span>
                 </>
               )}
               {telemetry.activeVehicleName && (
@@ -441,11 +450,19 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
               </span>
             </>
           )}
-          {telemetry.coldBorePenaltyActive && (
+          {(telemetry.coldBorePenaltyActive || telemetry.northernDebuffActive) && (
             <>
               <span className="text-white/25">·</span>
-              <span className="font-medium text-sky-300 whitespace-nowrap">
-                Cold-Bore -38% DMG
+              <span
+                className={`font-medium whitespace-nowrap ${
+                  telemetry.coldBorePenaltyActive ? 'text-sky-300' : 'text-[#E87A64]'
+                }`}
+              >
+                {telemetry.coldBorePenaltyActive
+                  ? 'Cold-Bore -38% DMG · Vitals Off'
+                  : telemetry.activeReserveId === 'tian_shan'
+                    ? 'Thin-Air -60% DMG · Vitals Off'
+                    : 'Non-Native -38% DMG · Vitals Off'}
               </span>
             </>
           )}
@@ -499,7 +516,9 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
           className={`flex h-10 items-center gap-1.5 rounded-xl border bg-[#0D1410]/90 px-3 text-xs font-semibold whitespace-nowrap ${
             telemetry.activeReserveId === 'glacier_basin'
               ? 'border-[#7FB3D5]/45 text-[#7FB3D5]'
-              : 'border-[#D49B35]/45 text-[#D49B35]'
+              : telemetry.activeReserveId === 'tian_shan'
+                ? 'border-[#3A9D6A]/55 text-[#4ADE80]'
+                : 'border-[#D49B35]/45 text-[#D49B35]'
           }`}
           title={`${telemetry.reserveName} · ${telemetry.currencyLabel}`}
         >

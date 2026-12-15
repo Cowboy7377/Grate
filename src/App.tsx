@@ -65,16 +65,37 @@ import {
 
 const initialCareer = loadCareerSave();
 const initialReserve: ReserveId =
-  initialCareer.activeReserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+  initialCareer.activeReserveId === 'glacier_basin'
+    ? 'glacier_basin'
+    : initialCareer.activeReserveId === 'tian_shan'
+      ? 'tian_shan'
+      : 'timberline';
 const defSave = defaultCareerSave();
 const initialCamp = getCampCoords(initialReserve);
 
 const INITIAL_TELEMETRY: HudTelemetry = {
   activeReserveId: initialReserve,
-  reserveName: initialReserve === 'glacier_basin' ? 'Yukon Divide' : 'Timberline Reserve',
-  currencyLabel: initialReserve === 'glacier_basin' ? 'Yukon Nuggets' : 'Dawn Coins',
-  currencyShort: initialReserve === 'glacier_basin' ? 'YN' : 'DC',
+  reserveName:
+    initialReserve === 'glacier_basin'
+      ? 'Yukon Divide'
+      : initialReserve === 'tian_shan'
+        ? 'Tian Shan Highlands'
+        : 'Timberline Reserve',
+  currencyLabel:
+    initialReserve === 'glacier_basin'
+      ? 'Yukon Nuggets'
+      : initialReserve === 'tian_shan'
+        ? 'Silk Shillings'
+        : 'Dawn Coins',
+  currencyShort:
+    initialReserve === 'glacier_basin'
+      ? 'YN'
+      : initialReserve === 'tian_shan'
+        ? 'SS'
+        : 'DC',
   coldBorePenaltyActive: initialReserve === 'glacier_basin',
+  northernDebuffActive: initialReserve === 'tian_shan',
+  foreignDebuffActive: false,
   activeWeaponOrigin: 'timberline',
   playerX: initialCamp.x,
   playerZ: initialCamp.z + 6.5,
@@ -84,14 +105,22 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   stance: 'standing',
   isSprinting: false,
   isInWater: false,
+  isSwimming: false,
   waterSpeedStatus: 'none',
   biome: initialReserve === 'glacier_basin' ? 'plains' : 'forest',
   health: 100,
   maxHealth: 100,
+  healthUpgradeTier: 1,
+  stamina: 100,
+  maxStamina: 100,
   coins: initialCareer.coins,
   houseLevel: initialCareer.houseLevel,
   houseName:
-    initialReserve === 'glacier_basin' ? 'Arctic Expedition Dome Tent' : 'Outfitter Canvas Tent',
+    initialReserve === 'glacier_basin'
+      ? 'Arctic Expedition Dome Tent'
+      : initialReserve === 'tian_shan'
+        ? 'Safari Canvas Bush Camp Tent'
+        : 'Outfitter Canvas Tent',
   smallMountsCount: 0,
   smallMountsMax: 1,
   bigMountsCount: 0,
@@ -100,6 +129,7 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   hotbar: defSave.hotbar,
   chestItems: defSave.chestItems,
   carriedCarcasses: [],
+  butcherPileCarcasses: [],
   bigCarryCount: 0,
   smallCarryCount: 0,
   carryUnitsUsed: 0,
@@ -110,6 +140,8 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   activeWeaponCategory: 'rifle',
   activeWeaponName: 'Frontier .243 Carbine',
   hasScopeEquipped: false,
+  isBinoculars: false,
+  isTelescopeActive: false,
   availableZooms: [1],
   isScoped: false,
   scopeZoom: 1,
@@ -129,6 +161,9 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   canoeActionLabel: null,
   nearbyCampStation: null,
   nearbyOutpostId: null,
+  nearbyWatchtowerId: null,
+  nearbyWatchtowerName: null,
+  activeWatchtowerPrompt: null,
   insideHome: false,
   homeInteractTarget: null,
   insideShop: null,
@@ -166,9 +201,24 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   traderRefreshSec: 180,
   contractsRefreshSec: 300,
   discoveredOutposts: defSave.discoveredOutposts,
+  discoveredWatchtowers: defSave.reserveBuckets?.[initialReserve]?.discoveredWatchtowers ?? [],
+  thunderheadUnlocked: defSave.thunderheadUnlocked ?? false,
+  reserveBalances: {
+    timberline: defSave.reserveBuckets?.timberline?.coins ?? defSave.coins,
+    glacier_basin: defSave.reserveBuckets?.glacier_basin?.coins ?? 0,
+    tian_shan: defSave.reserveBuckets?.tian_shan?.coins ?? 0,
+    thunderhead_peaks: defSave.reserveBuckets?.thunderhead_peaks?.coins ?? 0,
+  },
+  reserveHouseLevels: {
+    timberline: defSave.reserveBuckets?.timberline?.houseLevel ?? defSave.houseLevel,
+    glacier_basin: defSave.reserveBuckets?.glacier_basin?.houseLevel ?? 1,
+    tian_shan: defSave.reserveBuckets?.tian_shan?.houseLevel ?? 1,
+    thunderhead_peaks: defSave.reserveBuckets?.thunderhead_peaks?.houseLevel ?? 1,
+  },
   cycleIsDay: true,
   cycleRemainingSec: 185,
   timeOfDay: 'golden',
+  isStormActive: false,
   gyroSupported: false,
   gyroActive: false,
   gamepadConnected: false,
@@ -210,6 +260,19 @@ export default function App() {
 
   const deviceLayout = useDeviceLayout(settings.hudLayout ?? 'auto');
 
+  // Auto-save interval to cloud every 60s
+  useEffect(() => {
+    if (!started) return;
+    const interval = window.setInterval(() => {
+      if (cloudUser && !isBrowserOffline() && engineRef.current) {
+        const rawSnap = engineRef.current.createSaveSnapshot(trophies);
+        const snap = engineRef.current.buildEnrichedExportSnapshot(rawSnap, saveFiles);
+        void saveFileToCloud(cloudUser, snap).catch(() => {});
+      }
+    }, 60000);
+    return () => window.clearInterval(interval);
+  }, [started, cloudUser, trophies, saveFiles]);
+
   // Keep React reserve-scoped UI state aligned whenever the active reserve changes in the engine
   useEffect(() => {
     setActiveReserveId(telemetry.activeReserveId);
@@ -231,7 +294,8 @@ export default function App() {
         if (engineRef.current) {
           const recTim = engineRef.current.recoverEmptyReserveFromSaves('timberline', merged);
           const recYuk = engineRef.current.recoverEmptyReserveFromSaves('glacier_basin', merged);
-          if (recTim || recYuk) {
+          const recTian = engineRef.current.recoverEmptyReserveFromSaves('tian_shan', merged);
+          if (recTim || recYuk || recTian) {
             setTrophies(loadTrophies(engineRef.current.getActiveReserveId()));
             setDeskState(engineRef.current.getDeskState());
           }
@@ -271,7 +335,8 @@ export default function App() {
         if (engineRef.current) {
           const recTim = engineRef.current.recoverEmptyReserveFromSaves('timberline', merged);
           const recYuk = engineRef.current.recoverEmptyReserveFromSaves('glacier_basin', merged);
-          if (recTim || recYuk) {
+          const recTian = engineRef.current.recoverEmptyReserveFromSaves('tian_shan', merged);
+          if (recTim || recYuk || recTian) {
             setTrophies(loadTrophies(engineRef.current.getActiveReserveId()));
             setDeskState(engineRef.current.getDeskState());
           }
@@ -565,7 +630,11 @@ export default function App() {
       if (!engineRef.current) return;
       const restoredTrophies = engineRef.current.loadFromSaveFile(file, saveFiles);
       const targetRes: ReserveId =
-        file.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+        file.reserveId === 'glacier_basin'
+          ? 'glacier_basin'
+          : file.reserveId === 'tian_shan'
+            ? 'tian_shan'
+            : 'timberline';
       setActiveReserveId(targetRes);
       setSelectedStartReserve(targetRes);
       setTrophies(restoredTrophies);
@@ -624,7 +693,8 @@ export default function App() {
       if (engineRef.current) {
         const recTim = engineRef.current.recoverEmptyReserveFromSaves('timberline', nextList);
         const recYuk = engineRef.current.recoverEmptyReserveFromSaves('glacier_basin', nextList);
-        if (recTim || recYuk) {
+        const recTian = engineRef.current.recoverEmptyReserveFromSaves('tian_shan', nextList);
+        if (recTim || recYuk || recTian) {
           setTrophies(loadTrophies(engineRef.current.getActiveReserveId()));
           setDeskState(engineRef.current.getDeskState());
         }
@@ -758,7 +828,9 @@ export default function App() {
 
           {lastShot && (
             <div
-              className={`pointer-events-none fixed z-20 rounded-xl border border-[#D49B35]/50 bg-[#0D1410]/90 shadow-xl ${
+              className={`pointer-events-none fixed z-20 rounded-xl border bg-[#0D1410]/90 shadow-xl ${
+                lastShot.vitalBlocked ? 'border-[#C84B31]/70' : 'border-[#D49B35]/50'
+              } ${
                 deviceLayout.isPhone
                   ? 'right-2 top-[max(46px,calc(env(safe-area-inset-top)+40px))] px-2.5 py-1.5 text-[11px]'
                   : 'right-4 top-20 px-4 py-2.5 text-xs sm:right-6'
@@ -772,7 +844,11 @@ export default function App() {
                 {lastShot.speciesName}
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 font-mono-tabular text-[#D49B35]">
-                <span className="uppercase">{lastShot.hitZone} hit</span>
+                {lastShot.vitalBlocked ? (
+                  <span className="font-semibold uppercase text-[#E87A64]">VITALS FAILED</span>
+                ) : (
+                  <span className="uppercase">{lastShot.hitZone} hit</span>
+                )}
                 <span className="text-white/30">·</span>
                 <span>{lastShot.distanceMeters}m</span>
                 <span className="text-white/30">·</span>
@@ -810,6 +886,7 @@ export default function App() {
             onRecenterGyro={() => engineRef.current?.input.recenterGyro()}
             onEnableGyro={() => void handleEnableGyro()}
           />
+
         </>
       )}
 
@@ -820,10 +897,14 @@ export default function App() {
           timeOfDay={timeOfDay}
           deviceLayout={deviceLayout}
           onSelectReserve={(id) => {
+            const res = engineRef.current?.switchReserve(id);
+            if (res && !res.ok) {
+              return res;
+            }
             engineRef.current?.recoverEmptyReserveFromSaves(id, saveFiles);
             setSelectedStartReserve(id);
             setActiveReserveId(id);
-            engineRef.current?.switchReserve(id);
+            return { ok: true, msg: '' };
           }}
           onSelectScheme={handleChangeScheme}
           onSelectTimeOfDay={handleChangeTimeOfDay}
@@ -947,7 +1028,6 @@ export default function App() {
         cloudSaveIds={cloudSaveIds}
         deviceLayout={deviceLayout}
         onUpdateSettings={handleUpdateSettings}
-        onChangeTimeOfDay={handleChangeTimeOfDay}
         onEnableGyro={() => void handleEnableGyro()}
         onRecenterGyro={() => engineRef.current?.input.recenterGyro()}
         onSaveGame={handleSaveGame}

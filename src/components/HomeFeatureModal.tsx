@@ -214,9 +214,15 @@ export const HomeFeatureModal: React.FC<HomeFeatureModalProps> = ({
                     const scopeName = w.attachedScopeId
                       ? getScopeSpec(w.attachedScopeId)?.name
                       : null;
-                    const isColdBore =
-                      telemetry.activeReserveId === 'glacier_basin' &&
-                      spec.reserveOrigin !== 'glacier_basin';
+                    const isForeignGun =
+                      !isMeleeCategory(spec.category) &&
+                      (spec.reserveOrigin ?? 'timberline') !== telemetry.activeReserveId;
+                    const debuffText =
+                      telemetry.activeReserveId === 'glacier_basin'
+                        ? 'Cold-Bore -38% · Vitals Off'
+                        : telemetry.activeReserveId === 'tian_shan'
+                          ? 'Thin-Air -60% · Vitals Off'
+                          : 'Non-Native -38% · Vitals Off';
                     return (
                       <div
                         key={w.uid}
@@ -225,9 +231,15 @@ export const HomeFeatureModal: React.FC<HomeFeatureModalProps> = ({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 truncate font-semibold text-[#F2EFE9]">
                             <span className="truncate">{w.name}</span>
-                            {isColdBore && (
-                              <span className="shrink-0 text-[10px] font-medium text-sky-300">
-                                · Cold-Bore -38%
+                            {isForeignGun && (
+                              <span
+                                className={`shrink-0 text-[10px] font-medium ${
+                                  telemetry.activeReserveId === 'glacier_basin'
+                                    ? 'text-sky-300'
+                                    : 'text-[#E87A64]'
+                                }`}
+                              >
+                                · {debuffText}
                               </span>
                             )}
                           </div>

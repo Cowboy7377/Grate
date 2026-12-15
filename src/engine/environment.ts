@@ -3,18 +3,21 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ReserveId, TimeOfDay } from '../types/game';
 import { MaterialLibrary } from './materials';
+import { THUNDERHEAD_WATCHTOWERS } from './watchtowersData';
 import {
   CREEK_WATER_LEVEL,
   creekCenterXAt,
   getBiomeAt,
   getCampCoords,
   getOutpostPadCoords,
+  getPlayableRadius,
   groundHeightAt,
   groundNormalAt,
   isPointNearForestBridge,
   mountainGreenPocketFactor,
-  PLAYABLE_RADIUS,
   renderedTerrainHeightAt,
+  THUNDERHEAD_LAKE_RADIUS,
+  thunderheadNearestRiverDistance,
 } from './terrain';
 
 export interface TreeObstacle {
@@ -159,6 +162,108 @@ const TIME_CONFIGS: Record<TimeOfDay, TimeLightingConfig> = {
     hemiGround: 0x101518,
     hemiIntensity: 0.42,
     exposure: 1.15,
+  },
+};
+
+const TIAN_SHAN_TIME_CONFIGS: Record<TimeOfDay, TimeLightingConfig> = {
+  dawn: {
+    skyColor: 0xdca593,
+    fogColor: 0xdeb9a6,
+    fogDensity: 0.0029,
+    sunColor: 0xffd0a1,
+    sunIntensity: 2.15,
+    sunPos: [150, 42, -120],
+    hemiSky: 0xe6c7c2,
+    hemiGround: 0x6b563a,
+    hemiIntensity: 0.88,
+    exposure: 1.12,
+  },
+  golden: {
+    skyColor: 0x699cc7,
+    fogColor: 0xb6cad1,
+    fogDensity: 0.0021,
+    sunColor: 0xffe8ba,
+    sunIntensity: 2.75,
+    sunPos: [115, 98, 78],
+    hemiSky: 0x9fd0eb,
+    hemiGround: 0x695a38,
+    hemiIntensity: 0.92,
+    exposure: 1.18,
+  },
+  dusk: {
+    skyColor: 0x454f6b,
+    fogColor: 0x5c5b70,
+    fogDensity: 0.0034,
+    sunColor: 0xff8e63,
+    sunIntensity: 1.65,
+    sunPos: [-145, 36, 98],
+    hemiSky: 0x7683a8,
+    hemiGround: 0x3a3228,
+    hemiIntensity: 0.72,
+    exposure: 1.06,
+  },
+  night: {
+    skyColor: 0x0a1526,
+    fogColor: 0x0d1b2c,
+    fogDensity: 0.0041,
+    sunColor: 0x94c9e6,
+    sunIntensity: 0.78,
+    sunPos: [-95, 115, -75],
+    hemiSky: 0x385778,
+    hemiGround: 0x151e22,
+    hemiIntensity: 0.52,
+    exposure: 1.18,
+  },
+};
+
+const THUNDERHEAD_TIME_CONFIGS: Record<TimeOfDay, TimeLightingConfig> = {
+  dawn: {
+    skyColor: 0x7b98b8,
+    fogColor: 0x9bb2c9,
+    fogDensity: 0.00145,
+    sunColor: 0xffd2a8,
+    sunIntensity: 2.35,
+    sunPos: [185, 58, -145],
+    hemiSky: 0xbad6f2,
+    hemiGround: 0x4b4e52,
+    hemiIntensity: 0.88,
+    exposure: 1.12,
+  },
+  golden: {
+    skyColor: 0x79aed9,
+    fogColor: 0xb2cee3,
+    fogDensity: 0.00105,
+    sunColor: 0xfff0d4,
+    sunIntensity: 2.85,
+    sunPos: [150, 115, 95],
+    hemiSky: 0xc2e2fa,
+    hemiGround: 0x5c5b52,
+    hemiIntensity: 1.05,
+    exposure: 1.16,
+  },
+  dusk: {
+    skyColor: 0x263b59,
+    fogColor: 0x435773,
+    fogDensity: 0.00165,
+    sunColor: 0xff9b70,
+    sunIntensity: 1.72,
+    sunPos: [-175, 42, 115],
+    hemiSky: 0x6f8cb5,
+    hemiGround: 0x31363d,
+    hemiIntensity: 0.78,
+    exposure: 1.08,
+  },
+  night: {
+    skyColor: 0x050e1c,
+    fogColor: 0x0a1626,
+    fogDensity: 0.00205,
+    sunColor: 0x8cd0ec,
+    sunIntensity: 0.78,
+    sunPos: [-110, 130, -85],
+    hemiSky: 0x2f5a75,
+    hemiGround: 0x131d26,
+    hemiIntensity: 0.54,
+    exposure: 1.22,
   },
 };
 
@@ -1413,6 +1518,370 @@ function buildYukonWinterBrushGeo(rand: () => number): THREE.BufferGeometry {
   return geo;
 }
 
+/**
+ * Tian Shan Asian Tree 0: Tien Shan Spruce (Schrenk's Narrow Alpine Spire)
+ */
+function buildTianShanSpruceGeometries(rand: () => number): {
+  trunkGeo: THREE.BufferGeometry;
+  foliageGeo: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [];
+  trunkParts.push(
+    createWoodLimbGeo(
+      [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.05, 5.2, -0.04),
+        new THREE.Vector3(-0.04, 10.4, 0.05),
+        new THREE.Vector3(0, 15.6, 0),
+      ],
+      0.32,
+      0.035,
+      11,
+      8,
+      true
+    )
+  );
+  const trunkGeo = mergeGeometries(trunkParts, false);
+  trunkParts.forEach((g) => g.dispose());
+
+  const foliageParts: THREE.BufferGeometry[] = [];
+  const tiers = 14;
+  for (let tier = 0; tier < tiers; tier++) {
+    const t = tier / (tiers - 1);
+    const yBase = 2.0 + t * 13.0;
+    const sprays = tier > 10 ? 3 : 5;
+    const boughLen = (1 - t * 0.78) * 2.25 + 0.48;
+    for (let j = 0; j < sprays; j++) {
+      const yaw = (j / sprays) * Math.PI * 2 + tier * 0.9 + (rand() - 0.5) * 0.25;
+      const p = new THREE.PlaneGeometry(boughLen * 0.9, boughLen * 1.15, 2, 2);
+      p.translate(0, boughLen * 0.5, 0);
+      p.rotateX(Math.PI * (0.68 - t * 0.25));
+      p.rotateY(yaw);
+      p.translate(0, yBase, 0);
+      foliageParts.push(p);
+    }
+  }
+  for (let s = 0; s < 3; s++) {
+    const tip = new THREE.PlaneGeometry(0.75, 1.8, 1, 2);
+    tip.translate(0, 0.9, 0);
+    tip.rotateY((s * Math.PI) / 3);
+    tip.translate(0, 14.5, 0);
+    foliageParts.push(tip);
+  }
+  const foliageGeo = mergeGeometries(foliageParts, false);
+  foliageParts.forEach((g) => g.dispose());
+  return { trunkGeo, foliageGeo };
+}
+
+/**
+ * Tian Shan Asian Tree 1: Wild Peach / Blossom Tree (Gnarled spreading arms + pink blossom clouds)
+ */
+function buildWildPeachBlossomGeometries(rand: () => number): {
+  trunkGeo: THREE.BufferGeometry;
+  foliageGeo: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [];
+  trunkParts.push(
+    createWoodLimbGeo(
+      [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.28, 1.4, -0.15),
+        new THREE.Vector3(-0.18, 2.8, 0.14),
+      ],
+      0.34,
+      0.16,
+      7,
+      7,
+      true
+    )
+  );
+  const tips: Array<{ x: number; y: number; z: number; yaw: number }> = [];
+  for (let b = 0; b < 5; b++) {
+    const yaw = (b / 5) * Math.PI * 2 + rand() * 0.4;
+    const r = 2.1 + rand() * 1.1;
+    const ey = 3.6 + rand() * 1.6;
+    const mid = new THREE.Vector3(Math.sin(yaw) * r * 0.45, 2.9, Math.cos(yaw) * r * 0.45);
+    const end = new THREE.Vector3(Math.sin(yaw) * r, ey, Math.cos(yaw) * r);
+    trunkParts.push(createWoodLimbGeo([new THREE.Vector3(-0.1, 2.5, 0.1), mid, end], 0.14, 0.04, 6, 6));
+    tips.push({ x: end.x, y: end.y, z: end.z, yaw });
+  }
+  tips.push({ x: 0, y: 4.8, z: 0, yaw: 0.4 });
+  const trunkGeo = mergeGeometries(trunkParts, false);
+  trunkParts.forEach((g) => g.dispose());
+
+  const foliageParts: THREE.BufferGeometry[] = [];
+  for (const c of tips) {
+    for (let k = 0; k < 3; k++) {
+      const sp = new THREE.PlaneGeometry(2.5, 2.3, 2, 2);
+      sp.rotateX(Math.PI * 0.32);
+      sp.rotateY(c.yaw + (k * Math.PI) / 3);
+      sp.translate(c.x, c.y + 0.15, c.z);
+      foliageParts.push(sp);
+    }
+  }
+  const foliageGeo = mergeGeometries(foliageParts, false);
+  foliageParts.forEach((g) => g.dispose());
+  return { trunkGeo, foliageGeo };
+}
+
+/**
+ * Tian Shan Asian Tree 2: Highland Giant Bamboo Clump (4-5 segmented culms + arching leaf sprays)
+ */
+function buildHighlandBambooGeometries(rand: () => number): {
+  trunkGeo: THREE.BufferGeometry;
+  foliageGeo: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [];
+  const foliageParts: THREE.BufferGeometry[] = [];
+  const culmCount = 5;
+  for (let c = 0; c < culmCount; c++) {
+    const a = (c / culmCount) * Math.PI * 2 + rand() * 0.5;
+    const dist = 0.25 + rand() * 0.55;
+    const bx = Math.sin(a) * dist;
+    const bz = Math.cos(a) * dist;
+    const h = 7.8 + rand() * 3.4;
+    const leanX = Math.sin(a) * (0.45 + rand() * 0.65);
+    const leanZ = Math.cos(a) * (0.45 + rand() * 0.65);
+
+    trunkParts.push(
+      createWoodLimbGeo(
+        [
+          new THREE.Vector3(bx, 0, bz),
+          new THREE.Vector3(bx + leanX * 0.35, h * 0.5, bz + leanZ * 0.35),
+          new THREE.Vector3(bx + leanX, h, bz + leanZ),
+        ],
+        0.095,
+        0.038,
+        8,
+        6
+      )
+    );
+    // Bamboo internode ring collars
+    for (let n = 1; n <= 5; n++) {
+      const nt = n / 6;
+      const ny = h * nt;
+      const ring = new THREE.CylinderGeometry(0.105 - nt * 0.04, 0.105 - nt * 0.04, 0.08, 6);
+      ring.translate(bx + leanX * nt * nt, ny, bz + leanZ * nt * nt);
+      trunkParts.push(ring);
+    }
+    // Delicate fan sprays near upper nodes
+    for (let s = 0; s < 4; s++) {
+      const st = 0.58 + (s / 3) * 0.4;
+      const sx = bx + leanX * st;
+      const sy = h * st;
+      const sz = bz + leanZ * st;
+      const leafPlane = new THREE.PlaneGeometry(2.1, 2.2, 1, 2);
+      leafPlane.translate(0, 0.9, 0);
+      leafPlane.rotateX(Math.PI * 0.38);
+      leafPlane.rotateY(a + s * 1.45);
+      leafPlane.translate(sx, sy, sz);
+      foliageParts.push(leafPlane);
+    }
+  }
+  const trunkGeo = mergeGeometries(trunkParts, false);
+  trunkParts.forEach((g) => g.dispose());
+  const foliageGeo = mergeGeometries(foliageParts, false);
+  foliageParts.forEach((g) => g.dispose());
+  return { trunkGeo, foliageGeo };
+}
+
+/**
+ * Tian Shan Asian Tree 3: Ancient Golden Ginkgo (Broad furrowed bole + luminous yellow fan canopy)
+ */
+function buildGoldenGinkgoGeometries(rand: () => number): {
+  trunkGeo: THREE.BufferGeometry;
+  foliageGeo: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [];
+  trunkParts.push(
+    createWoodLimbGeo(
+      [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.15, 2.2, -0.08),
+        new THREE.Vector3(-0.08, 4.4, 0.08),
+        new THREE.Vector3(0.02, 6.4, 0),
+      ],
+      0.48,
+      0.19,
+      8,
+      8,
+      true
+    )
+  );
+  const centers: Array<{ x: number; y: number; z: number; yaw: number }> = [];
+  for (let b = 0; b < 5; b++) {
+    const yaw = (b / 5) * Math.PI * 2 + 0.3 + rand() * 0.3;
+    const reach = 2.6 + rand() * 0.9;
+    const endY = 5.4 + rand() * 2.1;
+    const mid = new THREE.Vector3(Math.sin(yaw) * reach * 0.5, 4.6, Math.cos(yaw) * reach * 0.5);
+    const end = new THREE.Vector3(Math.sin(yaw) * reach, endY, Math.cos(yaw) * reach);
+    trunkParts.push(createWoodLimbGeo([new THREE.Vector3(0, 3.8, 0), mid, end], 0.16, 0.045, 6, 6));
+    centers.push({ x: end.x, y: end.y, z: end.z, yaw });
+  }
+  centers.push({ x: 0, y: 7.4, z: 0, yaw: 0 });
+  const trunkGeo = mergeGeometries(trunkParts, false);
+  trunkParts.forEach((g) => g.dispose());
+
+  const foliageParts: THREE.BufferGeometry[] = [];
+  for (const c of centers) {
+    for (let k = 0; k < 4; k++) {
+      const sz = 2.85;
+      const spray = new THREE.PlaneGeometry(sz, sz, 2, 2);
+      spray.translate(0, sz * 0.35, 0);
+      spray.rotateX(Math.PI * 0.28);
+      spray.rotateY(c.yaw + (k * Math.PI) / 2);
+      spray.translate(c.x, c.y, c.z);
+      foliageParts.push(spray);
+    }
+  }
+  const foliageGeo = mergeGeometries(foliageParts, false);
+  foliageParts.forEach((g) => g.dispose());
+  return { trunkGeo, foliageGeo };
+}
+
+/**
+ * Archetype #3 for Thunderhead Peaks: Towering Western Red Cedar (fluted trunk + tiered bough sprays)
+ */
+function buildWesternRedCedarGeometries(rand: () => number): {
+  trunkGeo: THREE.BufferGeometry;
+  foliageGeo: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [];
+  trunkParts.push(
+    createWoodLimbGeo(
+      [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.12, 4.5, 0.05),
+        new THREE.Vector3(-0.08, 9.8, -0.06),
+        new THREE.Vector3(0.0, 15.2, 0.0),
+      ],
+      0.56,
+      0.06,
+      10,
+      7
+    )
+  );
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI * 2 + 0.35;
+    trunkParts.push(
+      createWoodLimbGeo(
+        [
+          new THREE.Vector3(Math.cos(a) * 0.25, 0.85, Math.sin(a) * 0.25),
+          new THREE.Vector3(Math.cos(a) * 0.92, 0.15, Math.sin(a) * 0.92),
+          new THREE.Vector3(Math.cos(a) * 1.45, -0.45, Math.sin(a) * 1.45),
+        ],
+        0.24,
+        0.05,
+        5,
+        5
+      )
+    );
+  }
+  const foliageParts: THREE.BufferGeometry[] = [];
+  for (let tier = 0; tier < 9; tier++) {
+    const f = tier / 8;
+    const h = 3.2 + f * 11.4;
+    const wCount = Math.max(4, Math.round(7 - f * 3));
+    const reach = (1 - f * 0.68) * 3.1 + 0.7;
+    for (let k = 0; k < wCount; k++) {
+      const yaw = (k / wCount) * Math.PI * 2 + tier * 0.85 + rand() * 0.25;
+      const limbEnd = new THREE.Vector3(
+        Math.cos(yaw) * reach,
+        h - 0.55,
+        Math.sin(yaw) * reach
+      );
+      trunkParts.push(
+        createWoodLimbGeo(
+          [
+            new THREE.Vector3(0, h, 0),
+            new THREE.Vector3(limbEnd.x * 0.5, h - 0.25, limbEnd.z * 0.5),
+            limbEnd,
+          ],
+          0.085,
+          0.02,
+          5,
+          4
+        )
+      );
+      const sprayW = 1.9 + (1 - f) * 1.6;
+      const spray = new THREE.PlaneGeometry(sprayW, sprayW * 0.85, 2, 2);
+      spray.rotateX(Math.PI * 0.36);
+      spray.rotateY(-yaw + Math.PI * 0.5);
+      spray.translate(limbEnd.x * 0.78, h - 0.35, limbEnd.z * 0.78);
+      foliageParts.push(spray);
+    }
+  }
+  const trunkGeo = mergeGeometries(trunkParts, false);
+  const foliageGeo = mergeGeometries(foliageParts, false);
+  trunkParts.forEach((g) => g.dispose());
+  foliageParts.forEach((g) => g.dispose());
+  return { trunkGeo, foliageGeo };
+}
+
+/**
+ * Archetype #7 for Thunderhead Peaks: Gnarled Wind-Swept Snow Whitebark Pine
+ */
+function buildSnowWhitebarkPineGeometries(rand: () => number): {
+  trunkGeo: THREE.BufferGeometry;
+  foliageGeo: THREE.BufferGeometry;
+  snowGeo: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [];
+  const foliageParts: THREE.BufferGeometry[] = [];
+  const snowParts: THREE.BufferGeometry[] = [];
+
+  const forks = 3;
+  trunkParts.push(
+    createWoodLimbGeo(
+      [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.32, 2.2, 0.14),
+        new THREE.Vector3(-0.18, 4.4, -0.1),
+      ],
+      0.38,
+      0.16,
+      7,
+      6
+    )
+  );
+  for (let i = 0; i < forks; i++) {
+    const yaw = (i / forks) * Math.PI * 2 + 0.4;
+    const reach = 2.4 + rand() * 0.8;
+    const topY = 7.4 + rand() * 1.8;
+    const end = new THREE.Vector3(Math.cos(yaw) * reach, topY, Math.sin(yaw) * reach);
+    trunkParts.push(
+      createWoodLimbGeo(
+        [
+          new THREE.Vector3(-0.12, 4.2, -0.05),
+          new THREE.Vector3(end.x * 0.48, 5.8, end.z * 0.48),
+          end,
+        ],
+        0.15,
+        0.04,
+        6,
+        5
+      )
+    );
+    for (let k = 0; k < 4; k++) {
+      const sp = new THREE.PlaneGeometry(2.6, 2.4, 2, 2);
+      sp.rotateX(Math.PI * 0.25);
+      sp.rotateY(yaw + (k * Math.PI) / 2);
+      sp.translate(end.x, end.y, end.z);
+      foliageParts.push(sp);
+    }
+    const pad = createSnowCushionGeo(1.35, 0.42, 1.35, i * 2.1);
+    pad.translate(end.x, end.y + 0.45, end.z);
+    snowParts.push(pad);
+  }
+  const trunkGeo = mergeGeometries(trunkParts, false);
+  const foliageGeo = mergeGeometries(foliageParts, false);
+  const snowGeo = mergeGeometries(snowParts, false);
+  trunkParts.forEach((g) => g.dispose());
+  foliageParts.forEach((g) => g.dispose());
+  snowParts.forEach((g) => g.dispose());
+  return { trunkGeo, foliageGeo, snowGeo };
+}
+
 export function createEnvironment(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
@@ -1422,9 +1891,18 @@ export function createEnvironment(
   reserveId: ReserveId = 'timberline'
 ): EnvironmentRig {
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
+  const isThunderhead = reserveId === 'thunderhead_peaks';
+  const playableRadius = getPlayableRadius(reserveId);
   const camp = getCampCoords(reserveId);
   const padCoords = getOutpostPadCoords(reserveId);
-  const lightingTable = isYukon ? YUKON_TIME_CONFIGS : TIME_CONFIGS;
+  const lightingTable = isThunderhead
+    ? THUNDERHEAD_TIME_CONFIGS
+    : isTianShan
+      ? TIAN_SHAN_TIME_CONFIGS
+      : isYukon
+        ? YUKON_TIME_CONFIGS
+        : TIME_CONFIGS;
 
   const group = new THREE.Group();
   const obstacles: TreeObstacle[] = [];
@@ -1466,8 +1944,8 @@ export function createEnvironment(
   rimLight.position.set(-110, 65, -120);
   scene.add(rimLight);
 
-  // Optimized Atmospheric Sky Dome clipped cleanly to reduced render horizon
-  const skyGeo = new THREE.SphereGeometry(760, 24, 16);
+  // Expanded Atmospheric Sky Dome supporting 4x Thunderhead map + 60x Long-Range Binoculars
+  const skyGeo = new THREE.SphereGeometry(4400, 24, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -1502,12 +1980,12 @@ export function createEnvironment(
   disposables.push(skyGeo, skyMat);
 
   // Starfield Points
-  const starCount = 420;
+  const starCount = 540;
   const starPositions = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(0.12 + Math.random() * 0.88);
-    const r = 700;
+    const r = 4000;
     starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     starPositions[i * 3 + 1] = r * Math.cos(phi);
     starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -1516,7 +1994,7 @@ export function createEnvironment(
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   const starMat = new THREE.PointsMaterial({
     color: 0xe8f0ff,
-    size: 1.8,
+    size: 2.0,
     sizeAttenuation: false,
     transparent: true,
     opacity: 0,
@@ -1526,15 +2004,21 @@ export function createEnvironment(
   group.add(starField);
   disposables.push(starGeo, starMat);
 
-  // Yukon Divide Exclusive: Animated Northern Lights (Aurora Borealis) Ribbon + GPU Wind-Driven Falling Snow
+  // Yukon Divide & Thunderhead Peaks: Animated Northern Lights (Aurora Borealis) + GPU Snow
   let auroraMesh: THREE.Mesh | null = null;
+  let auroraMeshB: THREE.Mesh | null = null;
   let auroraMat: THREE.ShaderMaterial | null = null;
   let snowPoints: THREE.Points | null = null;
   let snowShaderMat: THREE.ShaderMaterial | null = null;
 
-  if (isYukon) {
-    const auroraGeo = new THREE.PlaneGeometry(920, 260, 48, 8);
-    auroraGeo.translate(0, 185, -420);
+  if (isYukon || isThunderhead) {
+    const auroraGeo = new THREE.PlaneGeometry(
+      isThunderhead ? 2400 : 920,
+      isThunderhead ? 440 : 260,
+      isThunderhead ? 64 : 48,
+      8
+    );
+    auroraGeo.translate(0, isThunderhead ? 420 : 185, isThunderhead ? -1150 : -420);
     auroraMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -1550,8 +2034,8 @@ export function createEnvironment(
         void main() {
           vUv = uv;
           vec3 p = position;
-          p.z += sin(p.x * 0.015 + uTime * 0.35) * 42.0 + cos(p.x * 0.032 - uTime * 0.22) * 18.0;
-          p.y += sin(p.x * 0.02 + uTime * 0.45) * 14.0;
+          p.z += sin(p.x * 0.008 + uTime * 0.35) * 68.0 + cos(p.x * 0.019 - uTime * 0.24) * 28.0;
+          p.y += sin(p.x * 0.012 + uTime * 0.45) * 22.0;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }
       `,
@@ -1560,16 +2044,16 @@ export function createEnvironment(
         uniform float uIntensity;
         varying vec2 vUv;
         void main() {
-          float curtain = pow(sin(vUv.x * 18.0 + uTime * 0.45) * 0.5 + 0.5, 2.2) * 0.65
-                        + pow(sin(vUv.x * 34.0 - uTime * 0.62) * 0.5 + 0.5, 3.0) * 0.45;
-          float vert = smoothstep(0.0, 0.32, vUv.y) * smoothstep(1.0, 0.25, vUv.y);
+          float curtain = pow(sin(vUv.x * 20.0 + uTime * 0.48) * 0.5 + 0.5, 2.1) * 0.65
+                        + pow(sin(vUv.x * 38.0 - uTime * 0.64) * 0.5 + 0.5, 3.0) * 0.48;
+          float vert = smoothstep(0.0, 0.30, vUv.y) * smoothstep(1.0, 0.22, vUv.y);
           float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-          vec3 green = vec3(0.18, 0.92, 0.58);
-          vec3 cyan = vec3(0.24, 0.78, 0.96);
-          vec3 violet = vec3(0.45, 0.32, 0.88);
+          vec3 green = vec3(0.18, 0.96, 0.58);
+          vec3 cyan = vec3(0.22, 0.84, 0.98);
+          vec3 violet = vec3(0.56, 0.32, 0.94);
           vec3 col = mix(green, cyan, vUv.y * 0.72);
-          col = mix(col, violet, smoothstep(0.65, 1.0, vUv.y) * 0.55);
-          float alpha = curtain * vert * edge * uIntensity * 0.68;
+          col = mix(col, violet, smoothstep(0.62, 1.0, vUv.y) * 0.62);
+          float alpha = curtain * vert * edge * uIntensity * 0.78;
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -1577,6 +2061,15 @@ export function createEnvironment(
     auroraMesh = new THREE.Mesh(auroraGeo, auroraMat);
     group.add(auroraMesh);
     disposables.push(auroraGeo, auroraMat);
+
+    if (isThunderhead) {
+      const auroraGeoB = new THREE.PlaneGeometry(2100, 380, 56, 8);
+      auroraGeoB.rotateY(Math.PI * 0.65);
+      auroraGeoB.translate(820, 460, 420);
+      auroraMeshB = new THREE.Mesh(auroraGeoB, auroraMat);
+      group.add(auroraMeshB);
+      disposables.push(auroraGeoB);
+    }
 
     // Falling Snow Particle Sprite Canvas (zero per-frame JS animation / zero buffer re-uploads!)
     const sCanvas = document.createElement('canvas');
@@ -1648,12 +2141,12 @@ export function createEnvironment(
     disposables.push(snowTex, snowGeo, snowShaderMat);
   }
 
-  const rand = seededRand(isYukon ? 88421 : 42071);
+  const rand = seededRand(
+    isThunderhead ? 91347 : isTianShan ? 65219 : isYukon ? 88421 : 42071
+  );
 
   // =========================================================================
-  // 1. FOUR DISTINCT BOTANICAL TREE SPECIES PER RESERVE
-  //    - Timberline: Douglas Pine, Weeping Spruce, Silver Birch, Mountain Oak
-  //    - Yukon Divide: Snow-Laden Black Spruce, Northern Pine, Frosted White Oak, Subarctic Dark Oak
+  // 1. BOTANICAL TREE SPECIES PER RESERVE (8 DISTINCT TREES IN THUNDERHEAD!)
   // =========================================================================
   interface TreeBatchSpec {
     maxCount: number;
@@ -1666,7 +2159,8 @@ export function createEnvironment(
     maxAlt: number;
     scaleRange: [number, number];
     tintBase: [number, number, number];
-    riverPrefer: number; // -1..1 preference
+    riverPrefer: number;
+    snowyOnly?: boolean;
     trunkInst?: THREE.InstancedMesh;
     foliageInst?: THREE.InstancedMesh;
     snowInst?: THREE.InstancedMesh;
@@ -1674,7 +2168,240 @@ export function createEnvironment(
   }
 
   let treeSpecs: TreeBatchSpec[];
-  if (isYukon) {
+  if (isThunderhead) {
+    // 8 Ultra-Realistic Distinct Alpine Tree Species across Hilly Timberlands (0..3) & Snowy Boreal Ridges (4..7)
+    const thFirGeo = buildDouglasPineGeometries(rand);
+    const thHemlockGeo = buildWeepingSpruceGeometries(rand);
+    const thCedarGeo = buildWesternRedCedarGeometries(rand);
+    const thLarchGeo = buildGoldenGinkgoGeometries(rand);
+    const thBlackSpruceGeo = buildYukonSnowSpruceGeometries(rand);
+    const thFrostPineGeo = buildYukonSnowPineGeometries(rand);
+    const thWhitebarkGeo = buildSnowWhitebarkPineGeometries(rand);
+    const thFrostOakGeo = buildYukonDarkOakGeometries(rand);
+    disposables.push(
+      thFirGeo.trunkGeo,
+      thFirGeo.foliageGeo,
+      thHemlockGeo.trunkGeo,
+      thHemlockGeo.foliageGeo,
+      thCedarGeo.trunkGeo,
+      thCedarGeo.foliageGeo,
+      thLarchGeo.trunkGeo,
+      thLarchGeo.foliageGeo,
+      thBlackSpruceGeo.trunkGeo,
+      thBlackSpruceGeo.foliageGeo,
+      thBlackSpruceGeo.snowGeo,
+      thFrostPineGeo.trunkGeo,
+      thFrostPineGeo.foliageGeo,
+      thFrostPineGeo.snowGeo,
+      thWhitebarkGeo.trunkGeo,
+      thWhitebarkGeo.foliageGeo,
+      thWhitebarkGeo.snowGeo,
+      thFrostOakGeo.trunkGeo,
+      thFrostOakGeo.foliageGeo,
+      thFrostOakGeo.snowGeo
+    );
+
+    treeSpecs = [
+      {
+        // 1. Giant Mountain Douglas Fir (Hilly Timberlands)
+        maxCount: 520,
+        trunkGeo: thFirGeo.trunkGeo,
+        foliageGeo: thFirGeo.foliageGeo,
+        barkMat: materials.pineBark,
+        foliageMat: materials.pineFoliage,
+        minAlt: 0.7,
+        maxAlt: 72,
+        scaleRange: [0.95, 1.75],
+        tintBase: [0.85, 0.95, 0.82],
+        riverPrefer: 0,
+        snowyOnly: false,
+        count: 0,
+      },
+      {
+        // 2. Weeping Mountain Hemlock (Hilly Timberlands)
+        maxCount: 420,
+        trunkGeo: thHemlockGeo.trunkGeo,
+        foliageGeo: thHemlockGeo.foliageGeo,
+        barkMat: materials.oakBark,
+        foliageMat: materials.alpineHemlockFoliage,
+        minAlt: 1.5,
+        maxAlt: 74,
+        scaleRange: [0.9, 1.65],
+        tintBase: [0.86, 0.98, 0.9],
+        riverPrefer: -0.1,
+        snowyOnly: false,
+        count: 0,
+      },
+      {
+        // 3. Western Red Cedar (Hilly Timberlands)
+        maxCount: 380,
+        trunkGeo: thCedarGeo.trunkGeo,
+        foliageGeo: thCedarGeo.foliageGeo,
+        barkMat: materials.alpineCedarBark,
+        foliageMat: materials.alpineCedarFoliage,
+        minAlt: 0.8,
+        maxAlt: 58,
+        scaleRange: [0.92, 1.7],
+        tintBase: [0.88, 0.98, 0.84],
+        riverPrefer: 0.3,
+        snowyOnly: false,
+        count: 0,
+      },
+      {
+        // 4. Golden Subalpine Larch (Hilly Timberlands)
+        maxCount: 310,
+        trunkGeo: thLarchGeo.trunkGeo,
+        foliageGeo: thLarchGeo.foliageGeo,
+        barkMat: materials.birchBark,
+        foliageMat: materials.alpineLarchFoliage,
+        minAlt: 2.0,
+        maxAlt: 68,
+        scaleRange: [0.85, 1.48],
+        tintBase: [1.0, 0.96, 0.78],
+        riverPrefer: 0.1,
+        snowyOnly: false,
+        count: 0,
+      },
+      {
+        // 5. Snow-Laden Boreal Black Spruce (Snowy Boreal Ridges)
+        maxCount: 480,
+        trunkGeo: thBlackSpruceGeo.trunkGeo,
+        foliageGeo: thBlackSpruceGeo.foliageGeo,
+        snowGeo: thBlackSpruceGeo.snowGeo,
+        barkMat: materials.pineBark,
+        foliageMat: materials.yukonSpruceFoliage,
+        minAlt: 0.7,
+        maxAlt: 76,
+        scaleRange: [0.9, 1.68],
+        tintBase: [0.9, 0.96, 1.0],
+        riverPrefer: 0.1,
+        snowyOnly: true,
+        count: 0,
+      },
+      {
+        // 6. Frosted Ponderosa Pine (Snowy Boreal Ridges)
+        maxCount: 390,
+        trunkGeo: thFrostPineGeo.trunkGeo,
+        foliageGeo: thFrostPineGeo.foliageGeo,
+        snowGeo: thFrostPineGeo.snowGeo,
+        barkMat: materials.alpineCedarBark,
+        foliageMat: materials.yukonPineFoliage,
+        minAlt: 1.0,
+        maxAlt: 74,
+        scaleRange: [0.86, 1.56],
+        tintBase: [0.92, 0.97, 1.0],
+        riverPrefer: 0,
+        snowyOnly: true,
+        count: 0,
+      },
+      {
+        // 7. Gnarled Snowy Whitebark Pine (Snowy Boreal Ridges)
+        maxCount: 320,
+        trunkGeo: thWhitebarkGeo.trunkGeo,
+        foliageGeo: thWhitebarkGeo.foliageGeo,
+        snowGeo: thWhitebarkGeo.snowGeo,
+        barkMat: materials.whitebarkPineMat,
+        foliageMat: materials.yukonSpruceFoliage,
+        minAlt: 2.5,
+        maxAlt: 82,
+        scaleRange: [0.88, 1.52],
+        tintBase: [0.95, 0.97, 1.0],
+        riverPrefer: -0.2,
+        snowyOnly: true,
+        count: 0,
+      },
+      {
+        // 8. Snow-Draped Boreal Timber Oak (Snowy Boreal Ridges)
+        maxCount: 280,
+        trunkGeo: thFrostOakGeo.trunkGeo,
+        foliageGeo: thFrostOakGeo.foliageGeo,
+        snowGeo: thFrostOakGeo.snowGeo,
+        barkMat: materials.yukonDarkOakBark,
+        foliageMat: materials.yukonDarkOakFoliage,
+        minAlt: 0.7,
+        maxAlt: 54,
+        scaleRange: [0.82, 1.44],
+        tintBase: [0.94, 0.96, 1.0],
+        riverPrefer: 0.25,
+        snowyOnly: true,
+        count: 0,
+      },
+    ];
+  } else if (isTianShan) {
+    const tsSpruceGeo = buildTianShanSpruceGeometries(rand);
+    const tsPeachGeo = buildWildPeachBlossomGeometries(rand);
+    const tsBambooGeo = buildHighlandBambooGeometries(rand);
+    const tsGinkgoGeo = buildGoldenGinkgoGeometries(rand);
+    disposables.push(
+      tsSpruceGeo.trunkGeo,
+      tsSpruceGeo.foliageGeo,
+      tsPeachGeo.trunkGeo,
+      tsPeachGeo.foliageGeo,
+      tsBambooGeo.trunkGeo,
+      tsBambooGeo.foliageGeo,
+      tsGinkgoGeo.trunkGeo,
+      tsGinkgoGeo.foliageGeo
+    );
+
+    treeSpecs = [
+      {
+        // 0. Tien Shan / Highland Mountain Cypress & Spruce (High peaks & foothills)
+        maxCount: 520,
+        trunkGeo: tsSpruceGeo.trunkGeo,
+        foliageGeo: tsSpruceGeo.foliageGeo,
+        barkMat: materials.tianShanSpruceBark,
+        foliageMat: materials.tianShanSpruceFoliage,
+        minAlt: 1.4,
+        maxAlt: 48,
+        scaleRange: [0.85, 1.55],
+        tintBase: [0.92, 0.98, 0.94],
+        riverPrefer: -0.1,
+        count: 0,
+      },
+      {
+        // 1. Savanna Wild Fig / Blossom Trees
+        maxCount: 380,
+        trunkGeo: tsPeachGeo.trunkGeo,
+        foliageGeo: tsPeachGeo.foliageGeo,
+        barkMat: materials.wildPeachBark,
+        foliageMat: materials.wildPeachFoliage,
+        minAlt: 0.55,
+        maxAlt: 26,
+        scaleRange: [0.84, 1.42],
+        tintBase: [1.0, 0.96, 0.98],
+        riverPrefer: 0.35,
+        count: 0,
+      },
+      {
+        // 2. Giant Bamboo Clumps (Dense across Bamboo Groves mainland & Base Camp)
+        maxCount: 920,
+        trunkGeo: tsBambooGeo.trunkGeo,
+        foliageGeo: tsBambooGeo.foliageGeo,
+        barkMat: materials.bambooCulmMat,
+        foliageMat: materials.bambooFoliageMat,
+        minAlt: 0.35,
+        maxAlt: 24,
+        scaleRange: [0.92, 1.56],
+        tintBase: [0.95, 1.0, 0.88],
+        riverPrefer: 0.45,
+        count: 0,
+      },
+      {
+        // 3. Ancient Golden Acacia / Ginkgo Canopy
+        maxCount: 420,
+        trunkGeo: tsGinkgoGeo.trunkGeo,
+        foliageGeo: tsGinkgoGeo.foliageGeo,
+        barkMat: materials.goldenGinkgoBark,
+        foliageMat: materials.goldenGinkgoFoliage,
+        minAlt: 0.7,
+        maxAlt: 28,
+        scaleRange: [0.88, 1.5],
+        tintBase: [1.0, 0.96, 0.85],
+        riverPrefer: 0.15,
+        count: 0,
+      },
+    ];
+  } else if (isYukon) {
     const ySpruceGeo = buildYukonSnowSpruceGeometries(rand);
     const yPineGeo = buildYukonSnowPineGeometries(rand);
     const yOakGeo = buildYukonSnowOakGeometries(rand);
@@ -1952,18 +2679,22 @@ export function createEnvironment(
 
   const treeRecordsBySpec: InstanceRecord[][] = treeSpecs.map(() => []);
 
-  // Place ~26 sculpted 3D trees right around Base Camp perimeter & between tents first!
+  // Place sculpted 3D trees right around Base Camp perimeter & between stations first!
   const campTreePositions: Array<{ x: number; z: number }> = [];
-  for (let attempt = 0; attempt < 420 && campTreePositions.length < 26; attempt++) {
+  const campTreeTarget = isTianShan ? 46 : 26;
+  const campTreeAttempts = isTianShan ? 680 : 420;
+  for (let attempt = 0; attempt < campTreeAttempts && campTreePositions.length < campTreeTarget; attempt++) {
     const a = rand() * Math.PI * 2;
-    const r = 16.8 + rand() * 10.6;
+    const r = isTianShan ? 16.5 + rand() * 18.0 : 16.8 + rand() * 10.6;
     const x = camp.x + Math.cos(a) * r;
     const z = camp.z + Math.sin(a) * r;
     if (!isStarterCampSpotClear(x, z, 5.8)) continue;
     const y = renderedTerrainHeightAt(x, z, reserveId);
     if (y < CREEK_WATER_LEVEL + 0.95) continue;
-    if (campTreePositions.some((t) => Math.hypot(x - t.x, z - t.z) < 4.2)) continue;
-    const specIdx = attempt % 4;
+    if (campTreePositions.some((t) => Math.hypot(x - t.x, z - t.z) < (isTianShan ? 3.4 : 4.2))) continue;
+    const specIdx = isTianShan
+      ? (attempt % 5 === 0 ? 3 : attempt % 5 === 1 ? 1 : 2) // Lush Bamboo Groves + Acacia/Fig framing Base Camp
+      : attempt % 4;
     const scale = 0.8 + rand() * 0.45;
     campTreePositions.push({ x, z });
 
@@ -1982,51 +2713,72 @@ export function createEnvironment(
   for (let idx = 0; idx < treeSpecs.length; idx++) {
     const sp = treeSpecs[idx];
     let attempts = 0;
-    while (sp.count < sp.maxCount && attempts < sp.maxCount * 16) {
+    const maxAttempts = isThunderhead ? sp.maxCount * 42 : isTianShan ? sp.maxCount * 22 : sp.maxCount * 16;
+    while (sp.count < sp.maxCount && attempts < maxAttempts) {
       attempts++;
       const angle = rand() * Math.PI * 2;
-      const radius = 38 + Math.pow(rand(), 0.72) * (PLAYABLE_RADIUS + 240);
+      const radius = isThunderhead
+        ? THUNDERHEAD_LAKE_RADIUS + 8 + Math.pow(rand(), 0.78) * (playableRadius + 300 - THUNDERHEAD_LAKE_RADIUS)
+        : 38 + Math.pow(rand(), 0.72) * (playableRadius + 240);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const y = renderedTerrainHeightAt(x, z, reserveId);
 
-      // Keep Base Camp clearing, 3 Biome Outposts & bridge clear
-      if (Math.hypot(x - camp.x, z - camp.z) < 40) continue;
-      if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 22)) continue;
+      // Keep Base Camp clearing, Biome Outposts, Watchtowers & bridges clear
+      if (Math.hypot(x - camp.x, z - camp.z) < (isTianShan ? 29 : 40)) continue;
+      if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < (isThunderhead ? 26 : 22))) continue;
+      if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 17)) continue;
       if (isPointNearForestBridge(x, z, 6.2, reserveId)) continue;
 
       const biome = getBiomeAt(x, z, reserveId);
-      const mtnPocket = !isYukon && biome === 'mountains' ? mountainGreenPocketFactor(x, z) : 0;
-      if (biome === 'plains') {
-        if (idx < 2 && rand() > (isYukon ? 0.16 : 0.1)) continue;
-        if (idx >= 2 && rand() > (isYukon ? 0.18 : 0.22)) continue;
-      }
-      if (biome === 'mountains') {
-        if (isYukon) {
-          if (idx >= 2 && rand() > 0.18) continue;
-          if (y < CREEK_WATER_LEVEL + sp.minAlt || y > 44) continue;
-        } else {
-          if (mtnPocket < 0.22) {
-            if (idx >= 2 || rand() > 0.08) continue;
-          } else {
-            if (idx === 3 && y > 28) continue;
-            if (idx === 2 && rand() > 0.42) continue;
-          }
-          if (y < CREEK_WATER_LEVEL + sp.minAlt || y > 52) continue;
-        }
-      } else {
+      if (isThunderhead) {
+        // STRICT 4-BIOME RULE: Trees grow ONLY in hilly_treed (0..3) and snowy_treed (4..7); ZERO trees in hilly_barren or snowy_barren!
+        if (biome === 'hilly_barren' || biome === 'snowy_barren') continue;
+        if (sp.snowyOnly && biome !== 'snowy_treed') continue;
+        if (!sp.snowyOnly && biome !== 'hilly_treed') continue;
         if (y < CREEK_WATER_LEVEL + sp.minAlt || y > sp.maxAlt) continue;
-      }
+        groundNormalAt(x, z, tmpNorm, reserveId);
+        if (tmpNorm.y < 0.7) continue;
+      } else {
+        const mtnPocket = !isYukon && biome === 'mountains' ? mountainGreenPocketFactor(x, z) : 0;
+        if (biome === 'plains') {
+          if (isTianShan) {
+            if (idx < 2 && rand() > 0.24) continue;
+            if (idx === 2 && rand() > 0.14) continue;
+            if (idx === 3 && rand() > 0.45) continue;
+          } else {
+            if (idx < 2 && rand() > (isYukon ? 0.16 : 0.1)) continue;
+            if (idx >= 2 && rand() > (isYukon ? 0.18 : 0.22)) continue;
+          }
+        }
+        if (biome === 'mountains') {
+          if (isYukon) {
+            if (idx >= 2 && rand() > 0.18) continue;
+            if (y < CREEK_WATER_LEVEL + sp.minAlt || y > 44) continue;
+          } else {
+            if (mtnPocket < 0.22) {
+              if (idx >= 2 || rand() > (isTianShan ? 0.22 : 0.08)) continue;
+            } else {
+              if (idx === 3 && y > 28) continue;
+              if (idx === 2 && rand() > 0.48) continue;
+            }
+            if (y < CREEK_WATER_LEVEL + sp.minAlt || y > 52) continue;
+          }
+        } else {
+          if (y < CREEK_WATER_LEVEL + sp.minAlt || y > sp.maxAlt) continue;
+        }
 
-      groundNormalAt(x, z, tmpNorm, reserveId);
-      if (tmpNorm.y < (biome === 'mountains' ? (mtnPocket > 0.22 ? 0.72 : 0.78) : 0.82)) continue;
+        groundNormalAt(x, z, tmpNorm, reserveId);
+        if (tmpNorm.y < (biome === 'mountains' ? (mtnPocket > 0.22 ? 0.72 : 0.78) : 0.8)) continue;
 
-      const clearingNoise = Math.sin(x * 0.018) * Math.cos(z * 0.017);
-      if (mtnPocket < 0.22 && clearingNoise > 0.38 && radius < PLAYABLE_RADIUS - 35) continue;
+        const clearingNoise = Math.sin(x * 0.018) * Math.cos(z * 0.017);
+        const clearingLimit = isTianShan ? 0.66 : 0.38;
+        if (mtnPocket < 0.22 && clearingNoise > clearingLimit && radius < playableRadius - 35) continue;
 
-      if (sp.riverPrefer > 0.3 && biome === 'forest') {
-        const creekDist = Math.abs(x - creekCenterXAt(z, reserveId));
-        if (creekDist > 260 && rand() > 0.35) continue;
+        if (!isTianShan && sp.riverPrefer > 0.3 && biome === 'forest') {
+          const creekDist = Math.abs(x - creekCenterXAt(z, reserveId));
+          if (creekDist > 260 && rand() > 0.35) continue;
+        }
       }
 
       const scale = sp.scaleRange[0] + rand() * (sp.scaleRange[1] - sp.scaleRange[0]);
@@ -2035,36 +2787,41 @@ export function createEnvironment(
       dummy.scale.set(scale * (0.9 + rand() * 0.2), scale, scale * (0.9 + rand() * 0.2));
       dummy.updateMatrix();
 
-      const tint = isYukon ? 0.88 + rand() * 0.18 : 0.78 + rand() * 0.36;
+      const tint = isYukon || sp.snowyOnly ? 0.88 + rand() * 0.18 : 0.78 + rand() * 0.36;
       const col = new THREE.Color(sp.tintBase[0] * tint, sp.tintBase[1] * tint, sp.tintBase[2] * tint);
       treeRecordsBySpec[idx].push({ x, z, matrix: dummy.matrix.clone(), color: col });
 
-      if (radius < PLAYABLE_RADIUS) {
-        obstacles.push({ x, z, radius: (idx === 3 ? 0.88 : 0.65) * scale, kind: 'tree' });
+      if (Math.hypot(x, z) < playableRadius) {
+        obstacles.push({ x, z, radius: (idx % 4 === 3 ? 0.88 : 0.65) * scale, kind: 'tree' });
       }
       sp.count++;
     }
 
+    const treeGridSpan = isThunderhead ? 1720 : 920;
+    const treeGridN = isThunderhead ? 8 : 6;
     const recs = treeRecordsBySpec[idx];
     const trunkRecs = recs.map((r) => ({ x: r.x, z: r.z, matrix: r.matrix }));
     addSpatialBatches(sp.trunkGeo, sp.barkMat, trunkRecs, {
       castShadow: !isSoftwareGl,
       receiveShadow: true,
       collidable: true,
-      gridSpan: 920,
+      gridSpan: treeGridSpan,
+      gridN: treeGridN,
     });
     addSpatialBatches(sp.foliageGeo, sp.foliageMat, recs, {
       castShadow: false,
       receiveShadow: true,
       collidable: false,
-      gridSpan: 920,
+      gridSpan: treeGridSpan,
+      gridN: treeGridN,
     });
     if (sp.snowGeo) {
       addSpatialBatches(sp.snowGeo, materials.yukonSnowMat, trunkRecs, {
         castShadow: false,
         receiveShadow: true,
         collidable: false,
-        gridSpan: 920,
+        gridSpan: treeGridSpan,
+        gridN: treeGridN,
       });
     }
   }
@@ -2116,20 +2873,23 @@ export function createEnvironment(
     }
     shrubCapRecs.push({ x, z, matrix: matCopy, color: col });
   }
-  for (let i = 0; i < 3200 && shrubStemRecs.length < shrubMax; i++) {
+  const shrubCountMax = isThunderhead ? 360 : isYukon ? 320 : 400;
+  for (let i = 0; i < 3800 && shrubStemRecs.length < shrubCountMax; i++) {
     const a = rand() * Math.PI * 2;
-    const r = 42 + Math.pow(rand(), 0.78) * (PLAYABLE_RADIUS - 55);
+    const r = 42 + Math.pow(rand(), 0.78) * (playableRadius - 55);
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (Math.hypot(x - camp.x, z - camp.z) < 38) continue;
     if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 18)) continue;
+    if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 16)) continue;
     if (isPointNearForestBridge(x, z, 4.5, reserveId)) continue;
     const biome = getBiomeAt(x, z, reserveId);
+    if (isThunderhead && biome !== 'hilly_treed') continue;
     const mtnPocket = !isYukon && biome === 'mountains' ? mountainGreenPocketFactor(x, z) : 0;
     if (biome === 'mountains' && (isYukon ? rand() > 0.16 : mtnPocket < 0.25)) continue;
     if (biome === 'plains' && rand() > 0.38) continue;
     const yc = renderedTerrainHeightAt(x, z, reserveId);
-    const maxShrubAlt = !isYukon && biome === 'mountains' ? 42 : 24;
+    const maxShrubAlt = isThunderhead ? 56 : !isYukon && biome === 'mountains' ? 42 : 24;
     if (yc < CREEK_WATER_LEVEL + 0.45 || yc > maxShrubAlt) continue;
     groundNormalAt(x, z, tmpNorm, reserveId);
     if (tmpNorm.y < 0.74) continue;
@@ -2153,23 +2913,24 @@ export function createEnvironment(
     }
     shrubCapRecs.push({ x, z, matrix: matCopy, color: col });
   }
+  const medGridSpan = isThunderhead ? 1480 : 720;
   addSpatialBatches(shrubStemGeo, shrubStemMat, shrubStemRecs, {
     castShadow: false,
     receiveShadow: true,
-    gridSpan: 720,
+    gridSpan: medGridSpan,
     gridN: 8,
     tier: 'medium',
   });
   addSpatialBatches(shrubCapGeo, shrubCapMat, shrubCapRecs, {
     castShadow: false,
     receiveShadow: true,
-    gridSpan: 720,
+    gridSpan: medGridSpan,
     gridN: 8,
     tier: 'medium',
   });
 
-  // 2. Fallen Timber Logs (Forest/Taiga primarily; topped with a 3D snow blanket in Yukon)
-  const logCount = 75;
+  // 2. Fallen Timber Logs
+  const logCount = isThunderhead ? 110 : 75;
   const logGeo = new THREE.CylinderGeometry(0.24, 0.32, 6.4, 8, 2);
   logGeo.rotateZ(Math.PI / 2);
   disposables.push(logGeo);
@@ -2180,19 +2941,25 @@ export function createEnvironment(
     disposables.push(logSnowGeo);
   }
   const logRecs: InstanceRecord[] = [];
-  for (let i = 0; i < 320 && logRecs.length < logCount; i++) {
+  for (let i = 0; i < 540 && logRecs.length < logCount; i++) {
     const a = rand() * Math.PI * 2;
-    const r = 24 + rand() * (PLAYABLE_RADIUS - 40);
+    const r = 24 + rand() * (playableRadius - 40);
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (Math.hypot(x - camp.x, z - camp.z) < 42) continue;
     if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 20)) continue;
+    if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 16)) continue;
     if (isPointNearForestBridge(x, z, 5.5, reserveId)) continue;
-    if (getBiomeAt(x, z, reserveId) !== 'forest') continue;
+    const bLog = getBiomeAt(x, z, reserveId);
+    if (isThunderhead) {
+      if (bLog !== 'hilly_treed' && bLog !== 'snowy_treed') continue;
+    } else if (bLog !== 'forest') {
+      continue;
+    }
     const y = renderedTerrainHeightAt(x, z, reserveId);
-    if (y < CREEK_WATER_LEVEL + 0.6 || y > 22) continue;
+    if (y < CREEK_WATER_LEVEL + 0.6 || y > (isThunderhead ? 48 : 22)) continue;
     groundNormalAt(x, z, tmpNorm, reserveId);
-    if (tmpNorm.y < 0.9) continue;
+    if (tmpNorm.y < 0.84) continue;
 
     dummy.position.set(x, y + 0.08, z);
     dummy.rotation.set(0.05, rand() * Math.PI * 2, 0.04);
@@ -2205,13 +2972,13 @@ export function createEnvironment(
     logGeo,
     isYukon ? materials.yukonDarkOakBark : materials.oakBark,
     logRecs,
-    { castShadow: false, receiveShadow: true, gridSpan: 720, gridN: 6, tier: 'medium' }
+    { castShadow: false, receiveShadow: true, gridSpan: medGridSpan, gridN: 6, tier: 'medium' }
   );
   if (logSnowGeo) {
     addSpatialBatches(logSnowGeo, materials.yukonSnowMat, logRecs, {
       castShadow: false,
       receiveShadow: true,
-      gridSpan: 720,
+      gridSpan: medGridSpan,
       gridN: 6,
       tier: 'medium',
     });
@@ -2225,41 +2992,67 @@ export function createEnvironment(
   const cobbleGeo = buildRiverCobbleClusterGeo();
   disposables.push(graniteGeo, slateGeo, cobbleGeo);
 
+  const rockScaleMult = isThunderhead ? 1.85 : 1.0;
   const rockConfigs = [
-    { geo: graniteGeo, count: isYukon ? 290 : 340, scaleMin: 0.75, scaleMax: 3.6, riverOnly: false },
-    { geo: slateGeo, count: isYukon ? 205 : 240, scaleMin: 1.0, scaleMax: 4.1, riverOnly: false },
-    { geo: cobbleGeo, count: 115, scaleMin: 0.65, scaleMax: 1.75, riverOnly: true },
+    { geo: graniteGeo, count: Math.round((isYukon ? 290 : 340) * rockScaleMult), scaleMin: 0.75, scaleMax: 3.9, riverOnly: false },
+    { geo: slateGeo, count: Math.round((isYukon ? 205 : 240) * rockScaleMult), scaleMin: 1.0, scaleMax: 4.5, riverOnly: false },
+    { geo: cobbleGeo, count: Math.round(115 * rockScaleMult), scaleMin: 0.65, scaleMax: 1.75, riverOnly: true },
   ];
 
   for (const rc of rockConfigs) {
     const rockRecs: InstanceRecord[] = [];
     let tries = 0;
-    while (rockRecs.length < rc.count && tries < rc.count * 7) {
+    while (rockRecs.length < rc.count && tries < rc.count * 9) {
       tries++;
       let x = 0;
       let z = 0;
       let radius = 0;
       let mtnPocket = 0;
       if (rc.riverOnly) {
-        z = (rand() - 0.5) * (PLAYABLE_RADIUS * 1.75);
-        x = creekCenterXAt(z, reserveId) + (rand() > 0.5 ? 1 : -1) * (10 + rand() * 24);
-        radius = Math.hypot(x, z);
+        if (isThunderhead) {
+          const arm = Math.floor(rand() * 3);
+          const s = THUNDERHEAD_LAKE_RADIUS + 10 + rand() * (playableRadius - THUNDERHEAD_LAKE_RADIUS - 30);
+          const inv = Math.SQRT1_2;
+          const off = (rand() > 0.5 ? 1 : -1) * (12 + rand() * 20);
+          if (arm === 0) {
+            x = -s * inv + off * inv;
+            z = -s * inv - off * inv;
+          } else if (arm === 1) {
+            x = s * inv + off * inv;
+            z = -s * inv + off * inv;
+          } else {
+            x = s * inv + off * inv;
+            z = s * inv - off * inv;
+          }
+          radius = Math.hypot(x, z);
+        } else {
+          z = (rand() - 0.5) * (playableRadius * 1.75);
+          x = creekCenterXAt(z, reserveId) + (rand() > 0.5 ? 1 : -1) * (10 + rand() * 24);
+          radius = Math.hypot(x, z);
+        }
       } else {
         const angle = rand() * Math.PI * 2;
-        radius = 16 + rand() * (PLAYABLE_RADIUS + 180);
+        radius = 16 + rand() * (playableRadius + 180);
         x = Math.cos(angle) * radius;
         z = Math.sin(angle) * radius;
         const biome = getBiomeAt(x, z, reserveId);
-        if (biome === 'plains' && rand() > 0.24) continue;
-        if (biome === 'forest' && rand() > 0.48) continue;
-        if (!isYukon && biome === 'mountains') {
-          mtnPocket = mountainGreenPocketFactor(x, z);
-          if (mtnPocket > 0.54 && rand() > 0.14) continue;
+        if (isThunderhead) {
+          if (biome === 'hilly_treed' && rand() > 0.55) continue;
+          if (biome === 'snowy_treed' && rand() > 0.45) continue;
+          // Higher rock density in barren rocky biomes!
+        } else {
+          if (biome === 'plains' && rand() > 0.24) continue;
+          if (biome === 'forest' && rand() > 0.48) continue;
+          if (!isYukon && biome === 'mountains') {
+            mtnPocket = mountainGreenPocketFactor(x, z);
+            if (mtnPocket > 0.54 && rand() > 0.14) continue;
+          }
         }
       }
 
       if (Math.hypot(x - camp.x, z - camp.z) < 36) continue;
-      if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 20)) continue;
+      if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 22)) continue;
+      if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 16)) continue;
       if (isPointNearForestBridge(x, z, 5.5, reserveId)) continue;
       const y = renderedTerrainHeightAt(x, z, reserveId);
       if (y < CREEK_WATER_LEVEL - 0.15) continue;
@@ -2278,7 +3071,7 @@ export function createEnvironment(
           })();
       rockRecs.push({ x, z, matrix: dummy.matrix.clone(), color: col });
 
-      if (s > 0.9 && radius < PLAYABLE_RADIUS) {
+      if (s > 0.9 && radius < playableRadius) {
         obstacles.push({ x, z, radius: s * 0.92, kind: 'rock' });
       }
     }
@@ -2290,7 +3083,8 @@ export function createEnvironment(
         castShadow: !isSoftwareGl && !rc.riverOnly,
         receiveShadow: true,
         collidable: true,
-        gridSpan: 880,
+        gridSpan: isThunderhead ? 1680 : 880,
+        gridN: isThunderhead ? 8 : 6,
       }
     );
   }
@@ -2337,7 +3131,7 @@ export function createEnvironment(
     while (driftRecs.length < snowDriftCount && dAttempts < 14000) {
       dAttempts++;
       const angle = rand() * Math.PI * 2;
-      const radius = 38 + Math.pow(rand(), 0.78) * (PLAYABLE_RADIUS - 42);
+      const radius = 38 + Math.pow(rand(), 0.78) * (getPlayableRadius(reserveId) - 42);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       if (Math.hypot(x - camp.x, z - camp.z) < 38) continue;
@@ -2405,7 +3199,7 @@ export function createEnvironment(
     while (brushRecs.length < brushCount && bAttempts < 16000) {
       bAttempts++;
       const angle = rand() * Math.PI * 2;
-      const radius = 38 + Math.pow(rand(), 0.78) * (PLAYABLE_RADIUS - 50);
+      const radius = 38 + Math.pow(rand(), 0.78) * (getPlayableRadius(reserveId) - 50);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       if (Math.hypot(x - camp.x, z - camp.z) < 38) continue;
@@ -2443,10 +3237,8 @@ export function createEnvironment(
       tier: 'scatter',
     });
   } else {
-    // =========================================================================
-    // 4-TIMBERLINE: LUSH 3D SCULPTED GRASS PATCHES & WOODLAND FERNS (Spatial Frustum Culled!)
-    // =========================================================================
-    const grassCount = 5700;
+    // 4-TIMBERLINE / TIAN SHAN / THUNDERHEAD HILLY_TREED: Grass Patches & Woodland Ferns
+    const grassCount = isThunderhead ? 4400 : 5700;
     const grassGeo = buildLushGrassTuftGeo(rand);
     disposables.push(grassGeo);
     const grassRecs: InstanceRecord[] = [];
@@ -2481,21 +3273,23 @@ export function createEnvironment(
     }
 
     gAttempts = 0;
-    while (grassRecs.length < grassCount && gAttempts < 28000) {
+    while (grassRecs.length < grassCount && gAttempts < 32000) {
       gAttempts++;
       const angle = rand() * Math.PI * 2;
-      const radius = 38 + Math.pow(rand(), 0.78) * (PLAYABLE_RADIUS - 50);
+      const radius = 38 + Math.pow(rand(), 0.78) * (playableRadius - 50);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 16)) continue;
+      if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 15)) continue;
       if (isPointNearForestBridge(x, z, 3.6, reserveId)) continue;
 
       const biome = getBiomeAt(x, z, reserveId);
+      if (isThunderhead && biome !== 'hilly_treed') continue;
       const mtnPocket = biome === 'mountains' ? mountainGreenPocketFactor(x, z) : 0;
       if (biome === 'mountains' && mtnPocket < 0.24) continue;
 
       const yc = renderedTerrainHeightAt(x, z, reserveId);
-      const maxGrassAlt = biome === 'mountains' ? 44 : 20;
+      const maxGrassAlt = isThunderhead ? 44 : biome === 'mountains' ? 44 : 20;
       if (yc < CREEK_WATER_LEVEL + 0.3 || yc > maxGrassAlt) continue;
 
       groundNormalAt(x, z, tmpNorm, reserveId);
@@ -2513,7 +3307,15 @@ export function createEnvironment(
       dummy.updateMatrix();
 
       const gShade = 0.76 + rand() * 0.35;
-      if (biome === 'plains') {
+      if (isTianShan) {
+        if (biome === 'plains') {
+          tmpColor.setRGB(1.22 * gShade, 1.02 * gShade, 0.48 * gShade);
+        } else if (biome === 'mountains') {
+          tmpColor.setRGB(0.84 * gShade, 1.02 * gShade, 0.76 * gShade);
+        } else {
+          tmpColor.setRGB(0.74 * gShade, 1.04 * gShade, 0.68 * gShade);
+        }
+      } else if (biome === 'plains') {
         tmpColor.setRGB(1.14 * gShade, 1.02 * gShade, 0.62 * gShade);
       } else if (biome === 'mountains') {
         tmpColor.setRGB(0.82 * gShade, 1.06 * gShade, 0.7 * gShade);
@@ -2526,7 +3328,7 @@ export function createEnvironment(
     addSpatialBatches(grassGeo, materials.grass, grassRecs, {
       castShadow: false,
       receiveShadow: true,
-      gridSpan: 720,
+      gridSpan: medGridSpan,
       gridN: 8,
       tier: 'scatter',
     });
@@ -2556,18 +3358,23 @@ export function createEnvironment(
       dummy.updateMatrix();
       fernRecs.push({ x, z, matrix: dummy.matrix.clone() });
     }
-    for (let i = 0; i < 6200 && fernRecs.length < fernCount; i++) {
+    for (let i = 0; i < 7200 && fernRecs.length < fernCount; i++) {
       const a = rand() * Math.PI * 2;
-      const r = 38 + Math.pow(rand(), 0.75) * (PLAYABLE_RADIUS - 50);
+      const r = 38 + Math.pow(rand(), 0.75) * (playableRadius - 50);
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 16)) continue;
+      if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 15)) continue;
       if (isPointNearForestBridge(x, z, 3.8, reserveId)) continue;
       const biome = getBiomeAt(x, z, reserveId);
       const mtnPocket = biome === 'mountains' ? mountainGreenPocketFactor(x, z) : 0;
-      if (biome !== 'forest' && !(mtnPocket > 0.34)) continue;
+      if (isThunderhead) {
+        if (biome !== 'hilly_treed') continue;
+      } else if (biome !== 'forest' && !(mtnPocket > 0.34)) {
+        continue;
+      }
       const yc = renderedTerrainHeightAt(x, z, reserveId);
-      const maxFernAlt = mtnPocket > 0.34 ? 38 : 16;
+      const maxFernAlt = mtnPocket > 0.34 || isThunderhead ? 38 : 16;
       if (yc < CREEK_WATER_LEVEL + 0.55 || yc > maxFernAlt) continue;
       groundNormalAt(x, z, tmpNorm, reserveId);
       if (tmpNorm.y < 0.74) continue;
@@ -2587,7 +3394,7 @@ export function createEnvironment(
     addSpatialBatches(fernGeo, materials.fernMat, fernRecs, {
       castShadow: false,
       receiveShadow: true,
-      gridSpan: 720,
+      gridSpan: medGridSpan,
       gridN: 8,
       tier: 'scatter',
     });
@@ -2823,6 +3630,7 @@ export function createEnvironment(
       starField.position.set(playerX, 0, playerZ);
       if (auroraMesh && auroraMat) {
         auroraMesh.position.set(playerX, 0, playerZ);
+        if (auroraMeshB) auroraMeshB.position.set(playerX, 0, playerZ);
         auroraMat.uniforms.uTime.value = elapsed;
       }
       if (snowPoints && snowShaderMat) {

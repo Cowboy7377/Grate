@@ -299,6 +299,53 @@ export class WildernessAudio {
     src.start(t, Math.random() * 1.4, 0.28);
   }
 
+  public playSwimStroke(): void {
+    if (!this.enabled || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = performance.now();
+    if (now - this.lastFootstepTime < 340) return;
+    this.lastFootstepTime = now;
+
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(680, t);
+    filter.frequency.exponentialRampToValueAtTime(240, t + 0.19);
+    filter.Q.value = 1.4;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.24, t + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.22);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(t, Math.random() * 1.2, 0.24);
+  }
+
+  public playWatchtowerDispatch(): void {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    [392, 523.25, 659.25].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + idx * 0.075;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.19);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.22);
+    });
+  }
+
   /**
    * Multi-formant harmonic + breath-reed synthesized wildlife calls for all 17 species
    */
@@ -406,18 +453,47 @@ export class WildernessAudio {
         break;
       case 'dall_sheep':
       case 'bighorn_sheep':
+      case 'stone_sheep':
+      case 'marco_polo_sheep':
         addVocalFormant(t, 0.32, 320, 395, 250, 880, 3.3, 14, 14, vol * 0.92);
-        if (callType === 'bighorn_sheep') {
-          addVocalFormant(t + 0.45, 0.11, 240, 150, 80, 740, 1.8, 0, 0, vol);
+        if (callType === 'bighorn_sheep' || callType === 'marco_polo_sheep') {
+          addVocalFormant(t + 0.45, 0.12, 230, 145, 78, 720, 1.8, 0, 0, vol);
         }
         break;
       case 'mountain_goat':
+      case 'siberian_ibex':
         addVocalFormant(t, 0.34, 540, 610, 460, 1350, 3.8, 20, 16, vol * 0.85);
         break;
+      case 'moose':
+        addVocalFormant(t, 0.95, 135, 185, 95, 420, 2.8, 8, 9, vol);
+        addVocalFormant(t + 1.02, 0.25, 118, 95, 75, 340, 2.3, 0, 0, vol * 0.8);
+        break;
+      case 'muskox':
+      case 'cape_buffalo':
+        addVocalFormant(t, 1.08, 74, 98, 58, 290, 2.5, 6, 5, vol * 1.05);
+        break;
+      case 'gemsbok':
+        [0, 0.28].forEach((off) =>
+          addVocalFormant(t + off, 0.22, 210, 165, 130, 560, 2.8, 7, 8, vol * 0.9)
+        );
+        break;
+      case 'tibetan_gazelle':
+        [0, 0.22].forEach((off) =>
+          addVocalFormant(t + off, 0.16, 460, 580, 320, 1140, 3.5, 0, 0, vol * 0.85)
+        );
+        break;
       case 'duck':
+      case 'king_eider':
         [0, 0.22, 0.42, 0.64].forEach((offset, i) => {
-          const pitch = 560 - i * 32;
+          const pitch = (callType === 'king_eider' ? 460 : 560) - i * 32;
           addVocalFormant(t + offset, 0.14, pitch, pitch * 0.88, pitch * 0.68, 1450, 4.4, 26, 22, vol * 0.95);
+        });
+        break;
+      case 'snow_goose':
+      case 'bar_headed_goose':
+        [0, 0.24, 0.5].forEach((offset, i) => {
+          const pitch = (callType === 'bar_headed_goose' ? 740 : 680) - i * 28;
+          addVocalFormant(t + offset, 0.18, pitch, pitch * 1.08, pitch * 0.72, 1620, 4.2, 18, 22, vol * 0.94);
         });
         break;
       case 'turkey':
@@ -426,25 +502,48 @@ export class WildernessAudio {
         });
         break;
       case 'bird':
+      case 'ptarmigan':
+      case 'spruce_grouse':
+      case 'himalayan_monal':
         [0, 0.14, 0.32].forEach((offset) => {
-          addVocalFormant(t + offset, 0.11, 920, 1480, 780, 2100, 4.5, 24, 30, vol * 0.82);
+          const f = callType === 'himalayan_monal' ? 1040 : 920;
+          addVocalFormant(t + offset, 0.12, f, f * 1.55, 780, 2100, 4.5, 24, 30, vol * 0.84);
         });
         break;
       case 'hare':
+      case 'red_panda':
         [0, 0.2, 0.42].forEach((offset) => {
-          addVocalFormant(t + offset, 0.16, 1080, 1320, 860, 2200, 4.2, 18, 28, vol * 0.78);
+          const f = callType === 'red_panda' ? 1240 : 1080;
+          addVocalFormant(t + offset, 0.15, f, f * 1.24, 860, 2200, 4.2, 18, 28, vol * 0.78);
         });
         break;
       case 'wolf':
         addVocalFormant(t, 1.45, 340, 620, 410, 1050, 4.2, 7, 10, vol * 0.96);
         break;
       case 'bear':
-        addVocalFormant(t, 0.72, 115, 165, 88, 420, 2.5, 12, 14, vol);
+      case 'polar_bear':
+      case 'moon_bear':
+      case 'wolverine':
+        addVocalFormant(t, 0.72, callType === 'wolverine' ? 165 : 115, 175, 88, 420, 2.5, 12, 14, vol);
         addVocalFormant(t + 0.8, 0.35, 140, 110, 76, 390, 2.4, 9, 10, vol * 0.82);
         break;
       case 'cougar':
-        addVocalFormant(t, 0.88, 690, 1120, 520, 1650, 4.0, 15, 24, vol * 0.92);
+      case 'lynx':
+      case 'snow_leopard':
+        addVocalFormant(
+          t,
+          0.88,
+          callType === 'snow_leopard' ? 560 : 690,
+          callType === 'snow_leopard' ? 920 : 1120,
+          520,
+          1650,
+          4.0,
+          15,
+          24,
+          vol * 0.92
+        );
         break;
+      case 'arctic_fox':
       case 'coyote':
       default:
         addVocalFormant(t, 0.24, 520, 880, 610, 1420, 3.5, 18, 25, vol * 0.85);
@@ -467,6 +566,73 @@ export class WildernessAudio {
     gain.connect(this.masterGain);
     osc.start(t);
     osc.stop(t + 0.18);
+  }
+
+  public playThunderCrack(isDirectHit: boolean, distanceMeters = 80): void {
+    if (!this.enabled || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const soundDelay = isDirectHit ? 0.01 : Math.min(2.2, Math.max(0.04, distanceMeters / 340));
+    const t = now + soundDelay;
+    const normDist = Math.min(1, Math.max(0, distanceMeters / 300));
+    const masterVol = isDirectHit ? 1.0 : (1.0 - normDist * 0.65);
+
+    // 1. Initial sharp electric snap/crack (instant explosive noise burst through bandpass)
+    const crackSrc = this.ctx.createBufferSource();
+    crackSrc.buffer = this.noiseBuffer;
+    const crackFilter = this.ctx.createBiquadFilter();
+    crackFilter.type = isDirectHit ? 'highpass' : 'bandpass';
+    crackFilter.frequency.setValueAtTime(isDirectHit ? 1800 : 800 - normDist * 350, t);
+    crackFilter.Q.value = 1.8;
+
+    const crackGain = this.ctx.createGain();
+    crackGain.gain.setValueAtTime(0.001, t);
+    crackGain.gain.linearRampToValueAtTime((isDirectHit ? 0.95 : 0.65) * masterVol, t + 0.012);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, t + (isDirectHit ? 0.35 : 0.18));
+
+    crackSrc.connect(crackFilter);
+    crackFilter.connect(crackGain);
+    crackGain.connect(this.masterGain);
+    crackSrc.start(t, Math.random() * 1.5, 0.4);
+
+    // 2. Heavy sub-bass concussion boom (downward pitch sweeping triangle/sawtooth osc)
+    const subOsc = this.ctx.createOscillator();
+    subOsc.type = isDirectHit ? 'sawtooth' : 'triangle';
+    subOsc.frequency.setValueAtTime(isDirectHit ? 160 : 110, t);
+    subOsc.frequency.exponentialRampToValueAtTime(32, t + 0.65);
+
+    const subFilter = this.ctx.createBiquadFilter();
+    subFilter.type = 'lowpass';
+    subFilter.frequency.setValueAtTime(isDirectHit ? 360 : 180, t);
+
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.001, t);
+    subGain.gain.linearRampToValueAtTime((isDirectHit ? 1.0 : 0.75) * masterVol, t + 0.025);
+    subGain.gain.exponentialRampToValueAtTime(0.001, t + (isDirectHit ? 1.4 : 0.9));
+
+    subOsc.connect(subFilter);
+    subFilter.connect(subGain);
+    subGain.connect(this.masterGain);
+    subOsc.start(t);
+    subOsc.stop(t + 1.5);
+
+    // 3. Multi-echo rolling thunder rumble (low frequency noise modulating across mountains)
+    const rumbleSrc = this.ctx.createBufferSource();
+    rumbleSrc.buffer = this.noiseBuffer;
+    const rumbleFilter = this.ctx.createBiquadFilter();
+    rumbleFilter.type = 'lowpass';
+    rumbleFilter.frequency.setValueAtTime(240, t);
+    rumbleFilter.frequency.linearRampToValueAtTime(110, t + 2.8);
+
+    const rumbleGain = this.ctx.createGain();
+    rumbleGain.gain.setValueAtTime(0.001, t);
+    rumbleGain.gain.linearRampToValueAtTime(0.48 * masterVol, t + 0.2);
+    rumbleGain.gain.exponentialRampToValueAtTime(0.24 * masterVol, t + 0.9);
+    rumbleGain.gain.exponentialRampToValueAtTime(0.0005, t + 3.2);
+
+    rumbleSrc.connect(rumbleFilter);
+    rumbleFilter.connect(rumbleGain);
+    rumbleGain.connect(this.masterGain);
+    rumbleSrc.start(t, Math.random() * 1.5, 3.4);
   }
 
   public playMorningAwaken(): void {

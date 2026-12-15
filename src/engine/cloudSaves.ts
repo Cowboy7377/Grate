@@ -324,14 +324,24 @@ export async function saveFileToCloud(user: User, file: SavedGameFile): Promise<
   if (file.reserveBuckets?.glacier_basin) {
     cleanReserveBuckets.glacier_basin = sanitizeReserveBucketForCloud(file.reserveBuckets.glacier_basin);
   }
+  if (file.reserveBuckets?.tian_shan) {
+    cleanReserveBuckets.tian_shan = sanitizeReserveBucketForCloud(file.reserveBuckets.tian_shan);
+  }
   const hasReserveBuckets =
-    cleanReserveBuckets.timberline !== undefined || cleanReserveBuckets.glacier_basin !== undefined;
+    cleanReserveBuckets.timberline !== undefined ||
+    cleanReserveBuckets.glacier_basin !== undefined ||
+    cleanReserveBuckets.tian_shan !== undefined;
 
   const cleanBody = stripUndefined({
     ownerId: user.uid,
     id: safeId,
     savedAt: safeSavedAt,
-    reserveId: file.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline',
+    reserveId:
+      file.reserveId === 'tian_shan'
+        ? 'tian_shan'
+        : file.reserveId === 'glacier_basin'
+          ? 'glacier_basin'
+          : 'timberline',
     locationName: (String(file.locationName || '').trim() || 'Timberline Reserve').slice(0, 80),
     biome: safeBiome,
     insideHome: Boolean(file.insideHome),
@@ -404,16 +414,28 @@ export async function listCloudSaveFiles(user: User): Promise<SavedGameFile[]> {
           id: d.id,
           savedAt: d.savedAt,
           reserveId:
-            d.reserveId === 'glacier_basin'
-              ? 'glacier_basin'
-              : d.reserveId === 'timberline'
-                ? 'timberline'
-                : String(d.houseName || '').includes('Arctic') ||
-                    String(d.houseName || '').includes('Nordic') ||
-                    String(d.houseName || '').includes('Klondike') ||
-                    String(d.houseName || '').includes('Glacier Crest')
-                  ? 'glacier_basin'
-                  : 'timberline',
+            d.reserveId === 'tian_shan'
+              ? 'tian_shan'
+              : d.reserveId === 'glacier_basin'
+                ? 'glacier_basin'
+                : d.reserveId === 'timberline'
+                  ? 'timberline'
+                  : String(d.houseName || '').includes('Arctic') ||
+                      String(d.houseName || '').includes('Nordic') ||
+                      String(d.houseName || '').includes('Klondike') ||
+                      String(d.houseName || '').includes('Glacier Crest')
+                    ? 'glacier_basin'
+                    : String(d.houseName || '').includes('Nomad') ||
+                        String(d.houseName || '').includes('Yurt') ||
+                        String(d.houseName || '').includes('Pavilion') ||
+                        String(d.houseName || '').includes('Celestial') ||
+                        String(d.houseName || '').includes('Jade') ||
+                        String(d.houseName || '').includes('Safari Canvas') ||
+                        String(d.houseName || '').includes('Rondavel') ||
+                        String(d.houseName || '').includes('Veranda Bungalow') ||
+                        String(d.houseName || '').includes('Kopje-Stone')
+                      ? 'tian_shan'
+                      : 'timberline',
           locationName: d.locationName,
           biome: d.biome,
           insideHome: Boolean(d.insideHome),
@@ -447,6 +469,9 @@ export async function listCloudSaveFiles(user: User): Promise<SavedGameFile[]> {
                     : {}),
                   ...(d.reserveBuckets.glacier_basin
                     ? { glacier_basin: d.reserveBuckets.glacier_basin as ReserveBucketState }
+                    : {}),
+                  ...(d.reserveBuckets.tian_shan
+                    ? { tian_shan: d.reserveBuckets.tian_shan as ReserveBucketState }
                     : {}),
                 },
               }

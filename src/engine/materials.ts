@@ -145,6 +145,37 @@ export interface MaterialLibrary {
   yukonOakFoliage: THREE.MeshStandardMaterial;
   yukonDarkOakBark: THREE.MeshStandardMaterial;
   yukonDarkOakFoliage: THREE.MeshStandardMaterial;
+  tianShanSpruceBark: THREE.MeshStandardMaterial;
+  tianShanSpruceFoliage: THREE.MeshStandardMaterial;
+  wildPeachBark: THREE.MeshStandardMaterial;
+  wildPeachFoliage: THREE.MeshStandardMaterial;
+  bambooCulmMat: THREE.MeshStandardMaterial;
+  bambooFoliageMat: THREE.MeshStandardMaterial;
+  goldenGinkgoBark: THREE.MeshStandardMaterial;
+  goldenGinkgoFoliage: THREE.MeshStandardMaterial;
+  asianRedLacquer: THREE.MeshStandardMaterial;
+  asianGoldTrim: THREE.MeshPhysicalMaterial;
+  asianRoofTile: THREE.MeshStandardMaterial;
+  feltYurtMat: THREE.MeshStandardMaterial;
+  carvedJade: THREE.MeshPhysicalMaterial;
+  snowLeopardFur: THREE.MeshStandardMaterial;
+  redPandaFur: THREE.MeshStandardMaterial;
+  moonBearFur: THREE.MeshStandardMaterial;
+  monalFeather: THREE.MeshPhysicalMaterial;
+  asianHornMat: THREE.MeshStandardMaterial;
+  gemsbokFur: THREE.MeshStandardMaterial;
+  capeBuffaloFur: THREE.MeshStandardMaterial;
+  alpineCedarBark: THREE.MeshStandardMaterial;
+  alpineCedarFoliage: THREE.MeshStandardMaterial;
+  alpineLarchFoliage: THREE.MeshStandardMaterial;
+  alpineHemlockFoliage: THREE.MeshStandardMaterial;
+  whitebarkPineMat: THREE.MeshStandardMaterial;
+  cinnamonBearFur: THREE.MeshStandardMaterial;
+  grizzlyFur: THREE.MeshStandardMaterial;
+  wolfFur: THREE.MeshStandardMaterial;
+  silverFoxFur: THREE.MeshStandardMaterial;
+  cougarFur: THREE.MeshStandardMaterial;
+  duckPlumage: THREE.MeshPhysicalMaterial;
   setReserveMode: (reserveId: ReserveId) => void;
   setShaderRanges: (grassFadeStart: number, grassFadeEnd: number, foliageCullDist: number) => void;
   updateShaders: (elapsed: number, windX: number, windZ: number, playerX?: number, playerZ?: number) => void;
@@ -684,7 +715,82 @@ export function createMaterialLibrary(
         float macro = sin(vWorldPosition.x * 0.014) * cos(vWorldPosition.z * 0.013) * 0.14;
         floorCol *= (0.95 + macro);
 
-        if (uIsYukon > 0.5) {
+        if (uIsYukon > 2.5) {
+          // Thunderhead Peaks 4 Mountain Biomes around Giant Central Lake:
+          // West (x <= -|z|): hilly_treed | North (z < -|x|): snowy_treed | East (x >= |z|): hilly_barren | South (z > |x|): snowy_barren
+          float ax = abs(vWorldPosition.x);
+          float az = abs(vWorldPosition.z);
+          float diagDiffA = vWorldPosition.x - vWorldPosition.z;
+          float diagSum = vWorldPosition.x + vWorldPosition.z;
+
+          float westMask = (1.0 - smoothstep(-55.0, 55.0, diagSum)) * (1.0 - smoothstep(-55.0, 55.0, vWorldPosition.x - vWorldPosition.z));
+          float northMask = (1.0 - smoothstep(-55.0, 55.0, diagSum)) * smoothstep(-55.0, 55.0, vWorldPosition.x - vWorldPosition.z);
+          float eastMask = smoothstep(-55.0, 55.0, diagSum) * smoothstep(-55.0, 55.0, diagDiffA);
+          float southMask = smoothstep(-55.0, 55.0, diagSum) * (1.0 - smoothstep(-55.0, 55.0, diagDiffA));
+          float wSum = max(0.0001, westMask + northMask + eastMask + southMask);
+          westMask /= wSum;
+          northMask /= wSum;
+          eastMask /= wSum;
+          southMask /= wSum;
+
+          float cliffSlope = smoothstep(0.88, 0.50, upDot);
+          float altRock = smoothstep(22.0, 52.0, vWorldPosition.y);
+          float strata = sin(vWorldPosition.y * 1.45 + rockCol.r * 3.8 + vWorldPosition.x * 0.025) * 0.5 + 0.5;
+          vec3 alpineGranite = mix(rockCol * vec3(0.46, 0.48, 0.53), rockCol * vec3(0.92, 0.89, 0.84), strata * 0.65);
+          vec3 rustTalus = mix(alpineGranite, rockCol * vec3(0.74, 0.56, 0.42), smoothstep(0.45, 0.9, sin(vWorldPosition.x * 0.02 - vWorldPosition.z * 0.018) * 0.5 + 0.5) * 0.45);
+          vec3 deepSnow = mix(vec3(0.84, 0.91, 0.98), vec3(0.97, 0.99, 1.0), smoothstep(0.3, 0.8, rockCol.r));
+          vec3 glacierIce = mix(vec3(0.64, 0.83, 0.97), deepSnow, 0.52);
+
+          // 1. Hilly Timberlands: rich conifer turf + mossy scree + jagged granite faces
+          vec3 hillyTreedCol = mix(floorCol * vec3(0.66, 0.92, 0.48), alpineGranite, clamp(max(cliffSlope, altRock * 0.72), 0.0, 0.92));
+          hillyTreedCol = mix(hillyTreedCol, deepSnow, smoothstep(56.0, 78.0, vWorldPosition.y) * smoothstep(0.55, 0.82, upDot));
+
+          // 2. Snowy Boreal Ridges: snow-draped pine floor + dark boreal soil patches + snowy crags
+          float borePatch = smoothstep(0.42, 0.78, sin(vWorldPosition.x * 0.045) * cos(vWorldPosition.z * 0.045) * 0.5 + 0.5);
+          vec3 borealBase = mix(deepSnow, floorCol * vec3(0.58, 0.66, 0.52), borePatch * 0.32 * smoothstep(0.75, 0.95, upDot) * (1.0 - smoothstep(18.0, 42.0, vWorldPosition.y)));
+          vec3 snowyTreedCol = mix(borealBase, alpineGranite, cliffSlope * 0.82);
+
+          // 3. Barren Rocky Crags: pure exposed alpine granite, rust talus & dry gravel (zero green grass)
+          vec3 hillyBarrenCol = mix(rustTalus * 0.92, alpineGranite, clamp(cliffSlope * 0.85 + altRock * 0.4, 0.0, 1.0));
+
+          // 4. Glacier Spires: pure blinding high-alpine snowfields, glacial ice veins & dark slate cliff walls
+          vec3 snowyBarrenCol = mix(glacierIce, alpineGranite * 0.82, smoothstep(0.74, 0.42, upDot));
+
+          vec3 thBase =
+            hillyTreedCol * westMask +
+            snowyTreedCol * northMask +
+            hillyBarrenCol * eastMask +
+            snowyBarrenCol * southMask;
+
+          vec3 shorelineShingle = mix(rockCol * vec3(0.54, 0.57, 0.60), vec3(0.72, 0.82, 0.90), northMask * 0.5 + southMask * 0.75);
+          thBase = mix(thBase, shorelineShingle, wetMask * 0.82);
+          diffuseColor.rgb *= thBase * 1.42;
+        } else if (uIsYukon > 1.5) {
+          // Tian Shan Highlands: Continuous Mainland Bamboo Groves (Central/West), Golden Steppe (South/East), and Celestial Peaks (North)
+          float mtnBiome = 1.0 - smoothstep(-195.0, -105.0, vWorldPosition.z);
+          float steppeZ = smoothstep(135.0, 225.0, vWorldPosition.z);
+          float steppeX = smoothstep(100.0, 190.0, vWorldPosition.x) * smoothstep(-185.0, -105.0, vWorldPosition.z);
+          float steppeBiome = clamp(steppeZ + steppeX, 0.0, 1.0) * (1.0 - mtnBiome);
+          float bambooBiome = clamp(1.0 - mtnBiome - steppeBiome, 0.0, 1.0);
+
+          vec3 peakSnow = vec3(0.96, 0.98, 1.0);
+          vec3 peakRock = rockCol * vec3(0.48, 0.50, 0.56);
+          vec3 celestialPeak = mix(peakRock, peakSnow, smoothstep(26.0, 46.0, vWorldPosition.y) * smoothstep(0.45, 0.82, upDot));
+
+          vec3 bambooEarth = floorCol * vec3(0.68, 0.96, 0.54);
+          vec3 goldenSteppe = floorCol * vec3(1.22, 1.04, 0.46);
+
+          vec3 tianShanBase = mix(goldenSteppe, bambooEarth, bambooBiome);
+          tianShanBase = mix(tianShanBase, celestialPeak, mtnBiome);
+
+          float cliffFactor = smoothstep(0.82, 0.48, upDot);
+          tianShanBase = mix(tianShanBase, peakRock * 1.15, cliffFactor * 0.88);
+
+          vec3 riverBank = rockCol * vec3(0.74, 0.68, 0.56);
+          tianShanBase = mix(tianShanBase, riverBank, wetMask * 0.72);
+
+          diffuseColor.rgb *= tianShanBase * 1.38;
+        } else if (uIsYukon > 0.5) {
           // Yukon Divide Deep Subarctic Snowscape: Crisp Wind-Sculpted Snowdrifts, Frosted Basalt Crags & Glacial Ice Veins (zero green grass)
           float glacierBiome = 1.0 - smoothstep(-205.0, -125.0, vWorldPosition.z);
           float tundraZ = smoothstep(125.0, 215.0, vWorldPosition.z);
@@ -1349,6 +1455,292 @@ export function createMaterialLibrary(
   });
   applyFoliageWind(yukonDarkOakFoliage, 12.0, 0.14);
 
+  // Tian Shan Asian Exclusive Materials
+  // 1. Tien Shan Spruce (Schrenk's Spruce)
+  const tianShanSpruceBark = new THREE.MeshStandardMaterial({
+    map: barkTex,
+    normalMap: barkNormalTex,
+    color: 0x42342c,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const tianShanSpruceTex = makeFrostedConiferTex(['#193930', '#204a3e', '#2c5d4f', '#3b7060'], 0.95, false);
+  const tianShanSpruceFoliage = new THREE.MeshStandardMaterial({
+    map: tianShanSpruceTex,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    roughness: 0.75,
+    metalness: 0.02,
+  });
+  applyFoliageWind(tianShanSpruceFoliage, 16.0, 0.18);
+
+  // 2. Wild Peach / Cherry Blossom
+  const wildPeachBark = new THREE.MeshStandardMaterial({
+    map: birchBarkTex,
+    color: 0x543c32,
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  const makePeachBlossomTex = (): THREE.CanvasTexture => {
+    const [pc, pCtx] = makeCanvas(512);
+    pCtx.clearRect(0, 0, 512, 512);
+    drawBranchStem(pCtx, 256, 490, 256, 140, 10, 3);
+    drawBranchStem(pCtx, 256, 380, 110, 230, 6, 2);
+    drawBranchStem(pCtx, 256, 370, 400, 240, 6, 2);
+    const petals = ['#f472b6', '#fca5a5', '#fbcfe8', '#fda4af', '#fff1f2'];
+    for (let i = 0; i < 220; i++) {
+      const cx = 70 + Math.random() * 372;
+      const cy = 50 + Math.random() * 380;
+      if (Math.hypot((cx - 256) / 195, (cy - 240) / 185) > 1.0) continue;
+      pCtx.fillStyle = petals[Math.floor(Math.random() * petals.length)];
+      pCtx.beginPath();
+      pCtx.arc(cx, cy, 7 + Math.random() * 9, 0, Math.PI * 2);
+      pCtx.fill();
+    }
+    const tex = finalizeTexture(pc, maxAniso, true, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    textures.push(tex);
+    return tex;
+  };
+  const wildPeachFoliage = new THREE.MeshStandardMaterial({
+    map: makePeachBlossomTex(),
+    alphaTest: 0.32,
+    side: THREE.DoubleSide,
+    roughness: 0.8,
+    metalness: 0.02,
+  });
+  applyFoliageWind(wildPeachFoliage, 13.0, 0.22);
+
+  // 3. Highland Giant Bamboo
+  const bambooCulmMat = new THREE.MeshStandardMaterial({
+    color: 0x588142,
+    roughness: 0.42,
+    metalness: 0.08,
+  });
+  const makeBambooFanTex = (): THREE.CanvasTexture => {
+    const [bc, bCtx] = makeCanvas(512);
+    bCtx.clearRect(0, 0, 512, 512);
+    bCtx.fillStyle = '#4d7c0f';
+    const drawLeaf = (x0: number, y0: number, len: number, w: number, ang: number) => {
+      bCtx.save();
+      bCtx.translate(x0, y0);
+      bCtx.rotate(ang);
+      bCtx.beginPath();
+      bCtx.moveTo(0, 0);
+      bCtx.quadraticCurveTo(len * 0.4, -w * 0.5, len, 0);
+      bCtx.quadraticCurveTo(len * 0.4, w * 0.5, 0, 0);
+      bCtx.fill();
+      bCtx.restore();
+    };
+    for (let i = 0; i < 35; i++) {
+      const ang = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.8;
+      drawLeaf(256 + (Math.random() - 0.5) * 120, 360 + (Math.random() - 0.5) * 80, 110 + Math.random() * 60, 16 + Math.random() * 8, ang);
+    }
+    const tex = finalizeTexture(bc, maxAniso, true, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    textures.push(tex);
+    return tex;
+  };
+  const bambooFoliageMat = new THREE.MeshStandardMaterial({
+    map: makeBambooFanTex(),
+    alphaTest: 0.32,
+    side: THREE.DoubleSide,
+    roughness: 0.65,
+    metalness: 0.05,
+  });
+  applyFoliageWind(bambooFoliageMat, 15.0, 0.26);
+
+  // 4. Ancient Golden Ginkgo
+  const goldenGinkgoBark = new THREE.MeshStandardMaterial({
+    map: oakBarkTex,
+    color: 0x6e594a,
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+  const makeGinkgoFoliageTex = (): THREE.CanvasTexture => {
+    const [gc, gCtx] = makeCanvas(512);
+    gCtx.clearRect(0, 0, 512, 512);
+    drawBranchStem(gCtx, 256, 490, 256, 140, 10, 3);
+    drawBranchStem(gCtx, 256, 380, 120, 240, 6, 2);
+    drawBranchStem(gCtx, 256, 370, 390, 240, 6, 2);
+    const yellows = ['#eab308', '#facc15', '#fde047', '#ca8a04', '#fef08a'];
+    for (let i = 0; i < 240; i++) {
+      const cx = 80 + Math.random() * 352;
+      const cy = 60 + Math.random() * 360;
+      if (Math.hypot((cx - 256) / 190, (cy - 240) / 180) > 1.0) continue;
+      gCtx.fillStyle = yellows[Math.floor(Math.random() * yellows.length)];
+      gCtx.beginPath();
+      gCtx.arc(cx, cy, 9 + Math.random() * 8, 0, Math.PI, false);
+      gCtx.fill();
+    }
+    const tex = finalizeTexture(gc, maxAniso, true, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    textures.push(tex);
+    return tex;
+  };
+  const goldenGinkgoFoliage = new THREE.MeshStandardMaterial({
+    map: makeGinkgoFoliageTex(),
+    alphaTest: 0.32,
+    side: THREE.DoubleSide,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+  applyFoliageWind(goldenGinkgoFoliage, 12.0, 0.18);
+
+  // Asian Camp & Building Materials
+  const asianRedLacquer = new THREE.MeshStandardMaterial({
+    color: 0x9b1c1c, // Vermilion lacquer
+    roughness: 0.28,
+    metalness: 0.18,
+  });
+  const asianGoldTrim = new THREE.MeshPhysicalMaterial({
+    color: 0xd97706, // Gilded bronze/gold
+    metalness: 0.88,
+    roughness: 0.25,
+    reflectivity: 0.9,
+    clearcoat: 0.4,
+  });
+  const asianRoofTile = new THREE.MeshStandardMaterial({
+    color: 0x334155, // Glazed slate-grey tile
+    roughness: 0.45,
+    metalness: 0.12,
+  });
+  const feltYurtMat = new THREE.MeshStandardMaterial({
+    color: 0xf1f0ea, // Nomadic wool felt
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  const carvedJade = new THREE.MeshPhysicalMaterial({
+    color: 0x059669,
+    roughness: 0.15,
+    transmission: 0.35,
+    thickness: 0.5,
+    ior: 1.6,
+  });
+
+  // Asian Animal Materials
+  const snowLeopardFur = new THREE.MeshStandardMaterial({
+    color: 0xd6d3d1,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const redPandaFur = new THREE.MeshStandardMaterial({
+    color: 0xb45309,
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  const moonBearFur = new THREE.MeshStandardMaterial({
+    color: 0x18181b,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const monalFeather = new THREE.MeshPhysicalMaterial({
+    color: 0x0284c7,
+    roughness: 0.22,
+    metalness: 0.75,
+    iridescence: 0.85,
+    iridescenceIOR: 1.3,
+  });
+  const asianHornMat = new THREE.MeshStandardMaterial({
+    color: 0xd4c29a,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  const gemsbokFur = new THREE.MeshStandardMaterial({
+    color: 0xc2a882,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  const capeBuffaloFur = new THREE.MeshStandardMaterial({
+    color: 0x1a1715,
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+
+  // Thunderhead Peaks Alpine Tree & Wildlife Materials (8 Tree Archetypes & 16 Species)
+  const alpineCedarBark = new THREE.MeshStandardMaterial({
+    map: barkTex,
+    normalMap: barkNormalTex,
+    color: 0x7c4f38,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const alpineCedarFoliage = new THREE.MeshStandardMaterial({
+    map: pineBoughTex,
+    color: 0x98c28a,
+    alphaTest: 0.34,
+    side: THREE.DoubleSide,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  applyFoliageWind(alpineCedarFoliage, 15.0, 0.16);
+
+  const alpineLarchFoliage = new THREE.MeshStandardMaterial({
+    map: spruceTex,
+    color: 0xe6b84c,
+    alphaTest: 0.32,
+    side: THREE.DoubleSide,
+    roughness: 0.8,
+    metalness: 0.02,
+  });
+  applyFoliageWind(alpineLarchFoliage, 14.0, 0.22);
+
+  const alpineHemlockFoliage = new THREE.MeshStandardMaterial({
+    map: spruceTex,
+    color: 0x7aa487,
+    alphaTest: 0.32,
+    side: THREE.DoubleSide,
+    roughness: 0.84,
+    metalness: 0.02,
+  });
+  applyFoliageWind(alpineHemlockFoliage, 16.0, 0.18);
+
+  const whitebarkPineMat = new THREE.MeshStandardMaterial({
+    map: birchBarkTex,
+    color: 0xb7b1a6,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+
+  const cinnamonBearFur = new THREE.MeshStandardMaterial({
+    map: bearFurTex,
+    color: 0x9c5531,
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+  const grizzlyFur = new THREE.MeshStandardMaterial({
+    map: bearFurTex,
+    color: 0x6b5848,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const wolfFur = new THREE.MeshStandardMaterial({
+    map: elkFurTex,
+    color: 0x8e9399,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const silverFoxFur = new THREE.MeshStandardMaterial({
+    color: 0x4b515c,
+    roughness: 0.85,
+    metalness: 0.03,
+  });
+  const cougarFur = new THREE.MeshStandardMaterial({
+    color: 0xb88b5a,
+    roughness: 0.84,
+    metalness: 0.02,
+  });
+  const duckPlumage = new THREE.MeshPhysicalMaterial({
+    color: 0x166534,
+    roughness: 0.25,
+    metalness: 0.65,
+    iridescence: 0.78,
+    iridescenceIOR: 1.32,
+  });
+
   const allMaterials = [
     terrain,
     pineBark,
@@ -1401,6 +1793,37 @@ export function createMaterialLibrary(
     yukonOakFoliage,
     yukonDarkOakBark,
     yukonDarkOakFoliage,
+    tianShanSpruceBark,
+    tianShanSpruceFoliage,
+    wildPeachBark,
+    wildPeachFoliage,
+    bambooCulmMat,
+    bambooFoliageMat,
+    goldenGinkgoBark,
+    goldenGinkgoFoliage,
+    asianRedLacquer,
+    asianGoldTrim,
+    asianRoofTile,
+    feltYurtMat,
+    carvedJade,
+    snowLeopardFur,
+    redPandaFur,
+    moonBearFur,
+    monalFeather,
+    asianHornMat,
+    gemsbokFur,
+    capeBuffaloFur,
+    alpineCedarBark,
+    alpineCedarFoliage,
+    alpineLarchFoliage,
+    alpineHemlockFoliage,
+    whitebarkPineMat,
+    cinnamonBearFur,
+    grizzlyFur,
+    wolfFur,
+    silverFoxFur,
+    cougarFur,
+    duckPlumage,
   ];
 
   const reflectiveMats = new Set<THREE.Material>([
@@ -1410,6 +1833,10 @@ export function createMaterialLibrary(
     scopeGlass,
     brassAccent,
     galvanizedZinc,
+    asianGoldTrim,
+    carvedJade,
+    monalFeather,
+    duckPlumage,
   ]);
   for (const m of allMaterials) {
     if (!reflectiveMats.has(m) && 'envMapIntensity' in m) {
@@ -1470,10 +1897,51 @@ export function createMaterialLibrary(
     yukonOakFoliage,
     yukonDarkOakBark,
     yukonDarkOakFoliage,
+    tianShanSpruceBark,
+    tianShanSpruceFoliage,
+    wildPeachBark,
+    wildPeachFoliage,
+    bambooCulmMat,
+    bambooFoliageMat,
+    goldenGinkgoBark,
+    goldenGinkgoFoliage,
+    asianRedLacquer,
+    asianGoldTrim,
+    asianRoofTile,
+    feltYurtMat,
+    carvedJade,
+    snowLeopardFur,
+    redPandaFur,
+    moonBearFur,
+    monalFeather,
+    asianHornMat,
+    gemsbokFur,
+    capeBuffaloFur,
+    alpineCedarBark,
+    alpineCedarFoliage,
+    alpineLarchFoliage,
+    alpineHemlockFoliage,
+    whitebarkPineMat,
+    cinnamonBearFur,
+    grizzlyFur,
+    wolfFur,
+    silverFoxFur,
+    cougarFur,
+    duckPlumage,
     setReserveMode: (reserveId: ReserveId) => {
       const isYukon = reserveId === 'glacier_basin';
-      terrainUniforms.uIsYukon.value = isYukon ? 1.0 : 0.0;
-      water.color.setHex(isYukon ? 0x0f2d3c : 0x1b3c41);
+      const isTianShan = reserveId === 'tian_shan';
+      const isThunderhead = reserveId === 'thunderhead_peaks';
+      terrainUniforms.uIsYukon.value = isThunderhead
+        ? 3.0
+        : isTianShan
+          ? 2.0
+          : isYukon
+            ? 1.0
+            : 0.0;
+      water.color.setHex(
+        isThunderhead ? 0x0e384b : isYukon ? 0x0f2d3c : isTianShan ? 0x14403a : 0x1b3c41
+      );
       pineFoliage.color.setHex(0xffffff);
       spruceFoliage.color.setHex(0xffffff);
       birchFoliage.color.setHex(0xffffff);

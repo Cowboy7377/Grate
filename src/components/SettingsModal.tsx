@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import {
+  AnimalSpawnDensity,
   ControlScheme,
   ControlSettings,
   GraphicsQuality,
@@ -34,6 +35,7 @@ import {
   TimeOfDay,
 } from '../types/game';
 import { PWAInstallButton } from './OfflineBadge';
+import { TouchLayoutCustomizerModal } from './TouchLayoutCustomizerModal';
 
 interface SettingsModalProps {
   open: boolean;
@@ -47,7 +49,6 @@ interface SettingsModalProps {
   cloudSaveIds: string[];
   deviceLayout: DeviceLayoutInfo;
   onUpdateSettings: (next: ControlSettings) => void;
-  onChangeTimeOfDay: (tod: TimeOfDay) => void;
   onEnableGyro: () => void;
   onRecenterGyro: () => void;
   onSaveGame: () => void;
@@ -101,22 +102,22 @@ const GRAPHICS_PRESETS: Array<{
 }> = [
   {
     id: 'ultra_smooth',
-    title: 'Ultra Smooth',
-    tag: 'Max FPS',
-    desc: 'Lighter close shadows, compact view range, gentle snowfall & lower resolution scale for zero lag.',
-    icon: <Zap className="h-4 w-4 text-[#6AB8E8]" />,
+    title: 'Performance',
+    tag: '60 FPS Ultra-Smooth',
+    desc: 'Optimized rendering & streamlined vegetation density for maximum frame rate on mobile & laptop.',
+    icon: <Gauge className="h-4 w-4 text-[#D49B35]" />,
   },
   {
     id: 'balanced',
     title: 'Balanced',
-    tag: 'Recommended',
-    desc: 'Crisp shadows, solid draw distance & clear wilderness foliage with steady FPS protection.',
-    icon: <Gauge className="h-4 w-4 text-[#D49B35]" />,
+    tag: 'High Fidelity',
+    desc: 'Full terrain lighting, wildlife shadows, and atmospheric trees with rock-solid frame rates.',
+    icon: <Sparkles className="h-4 w-4 text-[#D49B35]" />,
   },
   {
     id: 'high',
-    title: 'High',
-    tag: 'Max Detail',
+    title: 'Cinematic Ultra',
+    tag: 'Max Visuals',
     desc: 'Extended alpine horizon, soft high-res shadows, full snowfall density & sharpest rendering.',
     icon: <Sparkles className="h-4 w-4 text-[#D49B35]" />,
   },
@@ -145,7 +146,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   cloudSaveIds,
   deviceLayout,
   onUpdateSettings,
-  onChangeTimeOfDay,
   onEnableGyro,
   onRecenterGyro,
   onSaveGame,
@@ -159,97 +159,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSignOutCloud,
   onClose,
 }) => {
-  const [confirmRestart, setConfirmRestart] = useState(false);
   const [continueBrowserOpen, setContinueBrowserOpen] = useState(false);
-  const [pendingLoadFile, setPendingLoadFile] = useState<SavedGameFile | null>(null);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
-  const importInputRef = useRef<HTMLInputElement>(null);
+  const [touchCustomizerOpen, setTouchCustomizerOpen] = useState(false);
 
-  const cloudIdSet = new Set(cloudSaveIds);
-  const isPhone = deviceLayout.isPhone;
-
-  const handleImportChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        const imported = onImportSaveFile(reader.result);
-        if (imported) {
-          setContinueBrowserOpen(true);
-          setPendingLoadFile(imported);
-        }
-      }
-    };
-    reader.readAsText(file);
-  };
-
-  const cloudBar = (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/10 bg-[#17241C] px-3.5 py-2.5 text-xs">
-      <div className="flex items-center gap-2.5 min-w-0">
-        {cloudEmail ? (
-          <Cloud className="h-4 w-4 shrink-0 text-emerald-400" />
-        ) : (
-          <CloudOff className="h-4 w-4 shrink-0 text-[#9BB09F]" />
-        )}
-        <div className="min-w-0">
-          {cloudEmail ? (
-            <>
-              <div className="truncate font-semibold text-[#F2EFE9]">
-                Cloud Backup Active ({cloudEmail})
-              </div>
-              <div className="text-[11px] text-emerald-400">
-                {cloudSyncStatus === 'syncing'
-                  ? 'Syncing save files...'
-                  : cloudSyncStatus === 'error'
-                    ? 'Saved locally — cloud will retry when online'
-                    : 'Free Cloud Saves synced across closing & reopening'}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="font-semibold text-[#F2EFE9]">
-                100% Free Cloud Backup (Google Sign-In)
-              </div>
-              <div className="text-[11px] text-[#9BB09F]">
-                Saves are stored in local IndexedDB — sign in free to also keep them permanently in the cloud.
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {cloudEmail ? (
-        <button
-          type="button"
-          onClick={onSignOutCloud}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-[#111B15] px-3 py-1.5 text-[11px] font-medium text-[#9BB09F] hover:text-white"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          <span>Sign Out</span>
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={onSignInCloud}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#D49B35]/50 bg-[#D49B35]/20 px-3 py-1.5 text-[11px] font-semibold text-[#D49B35] hover:bg-[#D49B35]/30"
-        >
-          <LogIn className="h-3.5 w-3.5" />
-          <span>Sign In Free</span>
-        </button>
-      )}
-    </div>
-  );
-
-  useEffect(() => {
-    if (!open) {
-      setConfirmRestart(false);
-      setContinueBrowserOpen(false);
-      setPendingLoadFile(null);
-      setSavedNotice(false);
-    }
-  }, [open]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!open) return null;
 
@@ -257,474 +174,341 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onUpdateSettings({ ...settings, [key]: val });
   };
 
-  const handleSaveClick = () => {
-    onSaveGame();
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 2400);
-  };
+  const spawnDensity: AnimalSpawnDensity = settings.spawnDensity ?? 'normal';
+
+  const cloudBar = (
+    <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/10 bg-[#17241C] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D49B35]/20 text-[#D49B35]">
+          <Cloud className="h-5 w-5" />
+        </div>
+        <div>
+          <div className="text-xs font-semibold text-[#F2EFE9]">
+            {cloudEmail ? `Signed in as ${cloudEmail}` : 'Cloud Save Sync'}
+          </div>
+          <div className="text-[11px] text-[#9BB09F]">
+            {cloudSyncStatus === 'synced' && 'Cloud saves up to date'}
+            {cloudSyncStatus === 'syncing' && 'Syncing with cloud...'}
+            {cloudSyncStatus === 'error' && 'Sync connection offline / error'}
+            {cloudSyncStatus === 'signed_out' && 'Sign in to back up your hunting career across devices'}
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        {cloudEmail ? (
+          <button
+            type="button"
+            onClick={onSignOutCloud}
+            className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0D1410] px-3.5 py-2 text-xs font-medium text-[#F2EFE9] hover:border-white/30"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign Out</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onSignInCloud}
+            className="flex items-center gap-1.5 rounded-lg bg-[#D49B35] px-4 py-2 text-xs font-semibold text-[#0D1410] hover:bg-[#e0a840]"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            <span>Sign In / Cloud Backup</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   return (
-    <div
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-black/75 ${
-        isPhone ? 'p-2' : 'p-4'
-      }`}
-    >
-      <div
-        className={`w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/15 bg-[#111B15] text-[#F2EFE9] shadow-2xl ${
-          isPhone ? 'max-h-[94dvh] p-3.5' : 'max-h-[92vh] p-6'
-        }`}
-      >
-        {/* Header */}
-        <div
-          className={`flex items-center justify-between border-b border-white/10 ${
-            isPhone ? 'pb-2.5' : 'pb-4'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {continueBrowserOpen && (
-              <button
-                type="button"
-                onClick={() => {
-                  setContinueBrowserOpen(false);
-                  setPendingLoadFile(null);
-                }}
-                className={`flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white ${
-                  isPhone ? 'h-8 w-8' : 'h-9 w-9'
-                }`}
-                aria-label="Back to Options"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            )}
-            <div className="min-w-0">
-              <h2
-                className={`font-display font-semibold tracking-wide truncate ${
-                  isPhone ? 'text-lg' : 'text-2xl'
-                }`}
-              >
-                {continueBrowserOpen ? 'Saved Expedition Files' : 'Field Controls & Options'}
-              </h2>
-              <p className={`text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
-                {continueBrowserOpen
-                  ? 'Select a file to restore all reserves, lodges, guns, coins & gear.'
-                  : 'Switch controls, HUD layout, save/download full backups, or continue.'}
-              </p>
-            </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+      {touchCustomizerOpen && (
+        <TouchLayoutCustomizerModal
+          open={touchCustomizerOpen}
+          onClose={() => setTouchCustomizerOpen(false)}
+        />
+      )}
+
+      <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col rounded-3xl border border-white/15 bg-[#0D1410] p-6 text-[#F2EFE9] shadow-2xl sm:p-8 overflow-y-auto">
+        {/* Top Header */}
+        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+          <div>
+            <h2 className="font-display text-xl font-bold tracking-wide text-[#F2EFE9]">
+              {continueBrowserOpen ? 'Continue / Saved Games' : 'Hunting Settings & Career'}
+            </h2>
+            <p className="text-xs text-[#9BB09F]">
+              {continueBrowserOpen
+                ? 'Load or export career save files stored in browser local storage.'
+                : 'Configure control scheme, graphics quality, spawn density & cloud sync.'}
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className={`flex shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white ${
-              isPhone ? 'h-8 w-8' : 'h-10 w-10'
-            }`}
-            aria-label="Close settings"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#17241C] text-[#9BB09F] hover:text-white"
           >
-            <X className={isPhone ? 'h-4 w-4' : 'h-5 w-5'} />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* ================================================================ */}
-        {/* ZELDA TOTK-STYLE SAVE FILES BROWSER VIEW                          */}
-        {/* ================================================================ */}
         {continueBrowserOpen ? (
-          <div className="mt-5">
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImportChange}
-              className="hidden"
-            />
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-[#9BB09F]">
-                Stored in durable IndexedDB{cloudEmail ? ' + Free Cloud Account' : ''}.
-              </div>
+          <div className="mt-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => importInputRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#17241C] px-3 py-1.5 text-xs font-medium text-[#F2EFE9] hover:border-[#D49B35]/50"
+                onClick={() => setContinueBrowserOpen(false)}
+                className="flex items-center gap-1.5 text-xs font-medium text-[#D49B35] hover:underline"
               >
-                <Upload className="h-3.5 w-3.5 text-[#D49B35]" />
-                <span>Import .json Backup</span>
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to Settings</span>
               </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#17241C] px-3 py-2 text-xs font-medium text-[#F2EFE9] hover:border-white/30"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Import .json</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                      const text = ev.target?.result as string;
+                      if (text) {
+                        const imported = onImportSaveFile(text);
+                        if (imported) {
+                          setImportError(null);
+                        } else {
+                          setImportError('Invalid save file format.');
+                        }
+                      }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
             </div>
-            {cloudBar}
-            {pendingLoadFile && (
-              <div className="mb-4 mt-4 rounded-xl border border-[#D49B35] bg-[#19261E] p-4 shadow-xl">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3">
-                    {pendingLoadFile.screenshotDataUrl ? (
-                      <img
-                        src={pendingLoadFile.screenshotDataUrl}
-                        alt={pendingLoadFile.locationName}
-                        className="h-14 w-24 shrink-0 rounded-lg border border-white/15 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-[#0D1410] text-xs text-[#9BB09F]">
-                        No Photo
-                      </div>
-                    )}
-                    <div>
-                      <div className="font-display text-base font-semibold text-[#F2EFE9]">
-                        Open this save file?
-                      </div>
-                      <div className="mt-0.5 text-xs text-[#9BB09F]">
-                        <span>{formatSaveTimestamp(pendingLoadFile.savedAt)}</span>
-                        <span className="mx-1.5">·</span>
-                        <span>
-                          {pendingLoadFile.reserveId === 'glacier_basin'
-                            ? 'Yukon Divide'
-                            : 'Timberline Reserve'}
-                        </span>
-                        <span className="mx-1.5">·</span>
-                        <span>{pendingLoadFile.locationName}</span>
-                        <span className="mx-1.5">·</span>
-                        <span className="font-mono-tabular text-[#D49B35]">
-                          {pendingLoadFile.coins}{' '}
-                          {pendingLoadFile.reserveId === 'glacier_basin' ? 'YN' : 'DC'}
-                        </span>
-                      </div>
-                      {pendingLoadFile.reserveBuckets?.timberline &&
-                        pendingLoadFile.reserveBuckets?.glacier_basin && (
-                        <div className="mt-1 font-mono-tabular text-[11px] text-emerald-300/90">
-                          Timberline Lv{pendingLoadFile.reserveBuckets.timberline.houseLevel} ({pendingLoadFile.reserveBuckets.timberline.coins} DC) · Yukon Lv{pendingLoadFile.reserveBuckets.glacier_basin.houseLevel} ({pendingLoadFile.reserveBuckets.glacier_basin.coins} YN)
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setPendingLoadFile(null)}
-                      className="rounded-lg border border-white/15 bg-[#111B15] px-4 py-2 text-xs font-medium text-[#9BB09F] hover:text-white"
-                    >
-                      No
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onLoadSaveFile(pendingLoadFile);
-                        setPendingLoadFile(null);
-                        setContinueBrowserOpen(false);
-                        onClose();
-                      }}
-                      className="rounded-lg bg-[#D49B35] px-4 py-2 text-xs font-semibold text-[#0D1410] hover:bg-[#e1a842]"
-                    >
-                      Yes, Load File
-                    </button>
-                  </div>
-                </div>
+
+            {importError && (
+              <div className="rounded-xl border border-[#C84B31] bg-[#C84B31]/15 p-3 text-xs text-[#E87A64]">
+                {importError}
               </div>
             )}
 
-            {saveFiles.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-white/10 bg-[#17241C] p-8 text-center">
-                <FolderOpen className="mx-auto h-8 w-8 text-[#9BB09F]" />
-                <p className="mt-3 font-display text-lg font-semibold text-[#F2EFE9]">
-                  No Saved Files Yet
-                </p>
-                <p className="mt-1 text-xs text-[#9BB09F]">
-                  Press Save in Options when you finish hunting to store your coins, gear, and
-                  snapshot here.
-                </p>
-              </div>
-            ) : (
-              <div className="mt-4 flex flex-col gap-3">
-                {saveFiles.map((file) => {
-                  const isSelected = pendingLoadFile?.id === file.id;
-                  return (
-                    <div
-                      key={file.id}
-                      className={`group flex items-stretch gap-3 rounded-xl border p-3 transition-colors ${
-                        isSelected
-                          ? 'border-[#D49B35] bg-[#D49B35]/12'
-                          : 'border-white/10 bg-[#17241C] hover:border-white/30'
-                      }`}
-                    >
+            <div className="flex flex-col gap-2.5 max-h-[50vh] overflow-y-auto pr-1">
+              {saveFiles.length === 0 ? (
+                <div className="py-10 text-center text-xs text-[#9BB09F]">
+                  No saved files found in browser storage. Click "Save Game" to create a save point.
+                </div>
+              ) : (
+                saveFiles.map((sf) => (
+                  <div
+                    key={sf.id}
+                    className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#17241C] p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-display text-sm font-bold text-[#F2EFE9] capitalize">
+                          {sf.reserveId.replace('_', ' ')} Reserve
+                        </span>
+                        <span className="rounded bg-[#D49B35]/20 px-2 py-0.5 text-[10px] font-semibold text-[#D49B35]">
+                          Level {sf.houseLevel} Lodge
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs text-[#9BB09F]">
+                        Saved: {formatSaveTimestamp(sf.savedAt)} · Coins: {sf.coins} DC
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setPendingLoadFile(file)}
-                        className="flex flex-1 items-center gap-3.5 text-left"
+                        onClick={() => {
+                          onLoadSaveFile(sf);
+                          setContinueBrowserOpen(false);
+                          onClose();
+                        }}
+                        className="rounded-xl bg-[#D49B35] px-4 py-2 text-xs font-bold text-[#0D1410] hover:bg-[#e0a840]"
                       >
-                        {file.screenshotDataUrl ? (
-                          <img
-                            src={file.screenshotDataUrl}
-                            alt={file.locationName}
-                            className={`shrink-0 rounded-lg border border-white/15 object-cover ${
-                              isPhone ? 'h-16 w-24' : 'h-20 w-36'
-                            }`}
-                          />
-                        ) : (
-                          <div
-                            className={`flex shrink-0 flex-col items-center justify-center rounded-lg border border-white/15 bg-gradient-to-br from-[#132219] to-[#0B120E] text-[11px] text-[#9BB09F] ${
-                              isPhone ? 'h-16 w-24' : 'h-20 w-36'
-                            }`}
-                          >
-                            <MapPin className="mb-1 h-4 w-4 text-[#D49B35]" />
-                            <span className="truncate max-w-full px-1">{file.locationName}</span>
-                          </div>
-                        )}
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#D49B35]">
-                            <span className="font-mono-tabular font-semibold">
-                              {formatSaveTimestamp(file.savedAt)}
-                            </span>
-                            <span className="text-white/25">·</span>
-                            <span className="text-[#9BB09F]">
-                              {file.reserveId === 'glacier_basin' ? 'Yukon Divide' : 'Timberline'}
-                            </span>
-                            <span className="text-white/25">·</span>
-                            <span className="text-[#F2EFE9] font-medium">{file.locationName}</span>
-                            {cloudIdSet.has(file.id) && (
-                              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                                <Cloud className="h-2.5 w-2.5" />
-                                Cloud
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-1 truncate font-display text-base font-semibold text-[#F2EFE9]">
-                            {file.houseName} (Lv {file.houseLevel}) · {file.weaponName}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#9BB09F] font-mono-tabular">
-                            <span className="text-[#D49B35]">
-                              {file.coins} {file.reserveId === 'glacier_basin' ? 'YN' : 'DC'}
-                            </span>
-                            <span className="text-white/25">·</span>
-                            <span>{file.unlockedCallsCount} Calls</span>
-                            <span className="text-white/25">·</span>
-                            <span>{file.ownedVehiclesCount} Vehicles</span>
-                            <span className="text-white/25">·</span>
-                            <span>{file.trophies.length} Trophies</span>
-                            {file.reserveBuckets?.timberline && file.reserveBuckets?.glacier_basin && (
-                              <>
-                                <span className="text-white/25">·</span>
-                                <span className="text-emerald-300/90">
-                                  Tim Lv{file.reserveBuckets.timberline.houseLevel} ({file.reserveBuckets.timberline.coins} DC) · Yuk Lv{file.reserveBuckets.glacier_basin.houseLevel} ({file.reserveBuckets.glacier_basin.coins} YN)
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
+                        Load Save
                       </button>
-
-                      <div className="flex flex-col justify-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onExportSaveFile(file);
-                          }}
-                          aria-label="Download backup json file"
-                          title="Download .json Backup"
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#111B15] text-[#9BB09F] hover:border-[#D49B35] hover:text-[#D49B35]"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (pendingLoadFile?.id === file.id) setPendingLoadFile(null);
-                            onDeleteSaveFile(file.id);
-                          }}
-                          aria-label="Delete save file"
-                          title="Delete Save File"
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#111B15] text-[#9BB09F] hover:border-[#C84B31] hover:text-[#C84B31]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onExportSaveFile(sf)}
+                        className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#0D1410] px-3 py-2 text-xs font-medium text-[#F2EFE9] hover:border-white/30"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Export</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSaveFile(sf.id)}
+                        className="flex items-center justify-center rounded-xl border border-[#C84B31]/40 bg-[#C84B31]/10 p-2 text-[#E87A64] hover:bg-[#C84B31]/25"
+                        title="Delete save"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="mt-5 flex justify-end border-t border-white/10 pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setContinueBrowserOpen(false);
-                  setPendingLoadFile(null);
-                }}
-                className="rounded-xl border border-white/15 bg-[#17241C] px-4 py-2 text-xs font-medium text-[#F2EFE9] hover:border-white/30"
-              >
-                Back to Options
-              </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         ) : (
           <>
-            {/* Screen & HUD Layout (Auto Phone vs iPad/Desktop) */}
-            <section className={isPhone ? 'mt-3.5' : 'mt-5'}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
-                  Screen &amp; HUD Layout
-                </h3>
-                <span className="text-[11px] text-[#9BB09F]">
-                  Detected: {deviceLayout.autoDetectedPhone ? 'Phone (Small Screen)' : 'iPad / Computer'}
-                </span>
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'auto', label: 'Auto Detect', sub: deviceLayout.autoDetectedPhone ? 'Using Phone' : 'Using Standard' },
-                    { id: 'phone', label: 'Phone Mode', sub: 'Mini Buttons' },
-                    { id: 'standard', label: 'iPad / PC', sub: 'Standard HUD' },
-                  ] as Array<{ id: HudLayoutPreference; label: string; sub: string }>
-                ).map((opt) => {
-                  const active = (settings.hudLayout ?? 'auto') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => set('hudLayout', opt.id)}
-                      className={`flex flex-col items-start rounded-xl border text-left transition-colors ${
-                        isPhone ? 'px-2.5 py-2' : 'px-3 py-2.5'
-                      } ${
-                        active
-                          ? 'border-[#D49B35] bg-[#D49B35]/15'
-                          : 'border-white/10 bg-[#17241C] hover:border-white/25'
-                      }`}
-                    >
-                      <span className={`font-display font-semibold text-[#F2EFE9] ${isPhone ? 'text-xs' : 'text-sm'}`}>
-                        {opt.label}
-                      </span>
-                      <span className="text-[10px] text-[#9BB09F]">{opt.sub}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* 3 Changeable Controls */}
-            <section className={`border-t border-white/10 ${isPhone ? 'mt-3.5 pt-3.5' : 'mt-5 pt-5'}`}>
-              <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
-                Control Mode (3 Changeable Presets)
+            {/* Control Scheme Selector */}
+            <section className="mt-5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9BB09F]">
+                Control Scheme
               </h3>
-              <div className={`mt-2 grid sm:grid-cols-3 ${isPhone ? 'gap-2' : 'gap-3'}`}>
-                {CONTROL_SCHEMES.map((item) => {
-                  const active = settings.scheme === item.id;
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                {CONTROL_SCHEMES.map((sch) => {
+                  const active = settings.scheme === sch.id;
                   return (
                     <button
-                      key={item.id}
+                      key={sch.id}
                       type="button"
-                      onClick={() => set('scheme', item.id)}
-                      className={`flex flex-col items-start rounded-xl border text-left transition-colors ${
-                        isPhone ? 'p-2.5' : 'p-3.5'
-                      } ${
+                      onClick={() => set('scheme', sch.id)}
+                      className={`flex flex-col text-left rounded-2xl border p-4 transition-all ${
                         active
-                          ? 'border-[#D49B35] bg-[#D49B35]/15'
+                          ? 'border-[#D49B35] bg-[#D49B35]/15 shadow-lg'
                           : 'border-white/10 bg-[#17241C] hover:border-white/25'
                       }`}
                     >
-                      <div className="flex w-full items-center justify-between">
-                        {item.icon}
-                        <span className="text-[11px] font-medium text-[#D49B35]">{item.tag}</span>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 font-display text-sm font-bold text-[#F2EFE9]">
+                          {sch.icon}
+                          {sch.title}
+                        </div>
+                        {active && <Check className="h-4 w-4 text-[#D49B35]" />}
                       </div>
-                      <span className={`mt-1.5 font-display font-semibold text-[#F2EFE9] ${isPhone ? 'text-sm' : 'text-base'}`}>
-                        {item.title}
-                      </span>
-                      <span className={`mt-1 leading-relaxed text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
-                        {item.desc}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Graphics Quality & Smoothness */}
-            <section className={`border-t border-white/10 ${isPhone ? 'mt-3.5 pt-3.5' : 'mt-5 pt-5'}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
-                  Graphics Quality &amp; Smoothness
-                </h3>
-                {!isPhone && (
-                  <span className="text-[11px] text-[#9BB09F]">
-                    Quick-switch Balanced / Ultra Smooth anytime on the top HUD bar
-                  </span>
-                )}
-              </div>
-              <div className={`mt-2 grid sm:grid-cols-3 ${isPhone ? 'gap-2' : 'gap-3'}`}>
-                {GRAPHICS_PRESETS.map((item) => {
-                  const active = (settings.graphicsQuality ?? 'balanced') === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => set('graphicsQuality', item.id)}
-                      className={`flex flex-col items-start rounded-xl border text-left transition-colors ${
-                        isPhone ? 'p-2.5' : 'p-3.5'
-                      } ${
-                        active
-                          ? item.id === 'ultra_smooth'
-                            ? 'border-[#6AB8E8] bg-[#6AB8E8]/15'
-                            : 'border-[#D49B35] bg-[#D49B35]/15'
-                          : 'border-white/10 bg-[#17241C] hover:border-white/25'
-                      }`}
-                    >
-                      <div className="flex w-full items-center justify-between">
-                        {item.icon}
-                        <span
-                          className={`text-[11px] font-medium ${
-                            item.id === 'ultra_smooth' ? 'text-[#6AB8E8]' : 'text-[#D49B35]'
-                          }`}
-                        >
-                          {item.tag}
-                        </span>
-                      </div>
-                      <span className={`mt-1.5 font-display font-semibold text-[#F2EFE9] ${isPhone ? 'text-sm' : 'text-base'}`}>
-                        {item.title}
-                      </span>
-                      <span className={`mt-1 leading-relaxed text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
-                        {item.desc}
-                      </span>
+                      <div className="mt-1 text-[11px] font-medium text-[#D49B35]">{sch.tag}</div>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-[#9BB09F]">{sch.desc}</p>
                     </button>
                   );
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => set('autoResolutionScale', !(settings.autoResolutionScale ?? true))}
-                className="mt-2.5 flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#17241C] px-3.5 py-2 text-left text-xs hover:border-white/25"
-              >
-                <div>
-                  <div className="font-medium text-[#F2EFE9]">FPS-Adaptive Resolution Scaling</div>
-                  <div className="text-[11px] text-[#9BB09F]">
-                    Slightly lowers render resolution scale during heavy scenes to keep FPS smooth.
+              {(settings.scheme === 'touch' || settings.scheme === 'both') && (
+                <div className="mt-3 flex items-center justify-between rounded-xl border border-[#D49B35]/40 bg-[#D49B35]/10 px-4 py-3">
+                  <div>
+                    <div className="text-xs font-bold text-[#F2EFE9]">Touch Screen Layout & Button Sizing</div>
+                    <div className="text-[11px] text-[#9BB09F]">
+                      Reposition joysticks, jump, sprint, and fire buttons anywhere on screen (Minecraft-style).
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setTouchCustomizerOpen(true)}
+                    className="flex items-center gap-1.5 rounded-xl bg-[#D49B35] px-4 py-2 text-xs font-bold text-[#0D1410] hover:bg-[#e0a840]"
+                  >
+                    <Smartphone className="h-4 w-4" />
+                    <span>Customize Screen</span>
+                  </button>
                 </div>
-                <span className="ml-3 shrink-0 font-semibold text-[#D49B35]">
-                  {settings.autoResolutionScale ?? true ? 'On' : 'Off'}
-                </span>
-              </button>
+              )}
             </section>
 
-            {/* Save Files, Continue & 2-Step Complete Restart */}
-            <section className={`border-t border-white/10 ${isPhone ? 'mt-3.5 pt-3.5' : 'mt-5 pt-5'}`}>
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
-                  Career Save Files, Backup &amp; Restart
-                </h3>
-                {savedNotice && (
-                  <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400">
-                    <Check className="h-3.5 w-3.5" />
-                    Saved to file!
-                  </span>
-                )}
+            {/* Graphics Quality */}
+            <section className="mt-5 border-t border-white/10 pt-5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9BB09F]">
+                Graphics Quality & Performance
+              </h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                {GRAPHICS_PRESETS.map((gp) => {
+                  const active = settings.graphicsQuality === gp.id;
+                  return (
+                    <button
+                      key={gp.id}
+                      type="button"
+                      onClick={() => set('graphicsQuality', gp.id)}
+                      className={`flex flex-col text-left rounded-2xl border p-4 transition-all ${
+                        active
+                          ? 'border-[#D49B35] bg-[#D49B35]/15 shadow-lg'
+                          : 'border-white/10 bg-[#17241C] hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 font-display text-sm font-bold text-[#F2EFE9]">
+                          {gp.icon}
+                          {gp.title}
+                        </div>
+                        {active && <Check className="h-4 w-4 text-[#D49B35]" />}
+                      </div>
+                      <div className="mt-1 text-[11px] font-medium text-[#D49B35]">{gp.tag}</div>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-[#9BB09F]">{gp.desc}</p>
+                    </button>
+                  );
+                })}
               </div>
+            </section>
 
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+            {/* Animal Spawn Density Toggle */}
+            <section className="mt-5 border-t border-white/10 pt-5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9BB09F]">
+                Animal Spawning Density
+              </h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <button
                   type="button"
-                  onClick={handleSaveClick}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-950/40 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/45 transition-colors whitespace-nowrap"
+                  onClick={() => set('spawnDensity', 'normal')}
+                  className={`flex flex-col text-left rounded-2xl border p-4 transition-all ${
+                    spawnDensity === 'normal'
+                      ? 'border-[#D49B35] bg-[#D49B35]/15 shadow-lg'
+                      : 'border-white/10 bg-[#17241C] hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-sm font-bold text-[#F2EFE9]">Normal Spawning</span>
+                    {spawnDensity === 'normal' && <Check className="h-4 w-4 text-[#D49B35]" />}
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#9BB09F]">
+                    Standard wildlife populations across all biomes and reserves.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => set('spawnDensity', 'hard')}
+                  className={`flex flex-col text-left rounded-2xl border p-4 transition-all ${
+                    spawnDensity === 'hard'
+                      ? 'border-[#D49B35] bg-[#D49B35]/15 shadow-lg'
+                      : 'border-white/10 bg-[#17241C] hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-sm font-bold text-[#F2EFE9]">Hard Spawning (Fewer Animals)</span>
+                    {spawnDensity === 'hard' && <Check className="h-4 w-4 text-[#D49B35]" />}
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#9BB09F]">
+                    Significantly lower animal density for an extreme challenging realistic hunt.
+                  </p>
+                </button>
+              </div>
+            </section>
+
+            {/* Career Save Actions */}
+            <section className="mt-5 border-t border-white/10 pt-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSaveGame();
+                    setSavedNotice(true);
+                    window.setTimeout(() => setSavedNotice(false), 2400);
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#D49B35] px-4 py-2.5 text-xs font-bold text-[#0D1410] hover:bg-[#e0a840] transition-colors whitespace-nowrap"
                 >
                   <Save className="h-4 w-4" />
-                  <span>Save to File</span>
+                  <span>{savedNotice ? 'Game Saved!' : 'Save Game State'}</span>
                 </button>
 
                 {onSaveAndDownload && (
@@ -735,7 +519,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setSavedNotice(true);
                       window.setTimeout(() => setSavedNotice(false), 2400);
                     }}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-[#6AB8E8]/50 bg-[#6AB8E8]/15 px-3.5 py-2.5 text-xs font-semibold text-[#9FD5F7] hover:bg-[#6AB8E8]/25 transition-colors whitespace-nowrap"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-[#6AB8E8]/50 bg-[#6AB8E8]/15 px-3.5 py-2.5 text-xs font-semibold text-[#9FD5F7] transition-colors hover:bg-[#6AB8E8]/25 whitespace-nowrap"
                   >
                     <Download className="h-4 w-4" />
                     <span>Save &amp; Download (.json)</span>
@@ -891,25 +675,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </section>
 
-            {/* Time of Day + Gyro + Install */}
+            {/* Time of Day Info (Read-Only per user request) + Gyro + Install */}
             <section className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Sun className="mr-1 h-4 w-4 text-[#D49B35]" />
-                {(['dawn', 'golden', 'dusk', 'night'] as TimeOfDay[]).map((tod) => (
-                  <button
-                    key={tod}
-                    type="button"
-                    onClick={() => onChangeTimeOfDay(tod)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
-                      timeOfDay === tod
-                        ? 'bg-[#D49B35] text-[#0D1410]'
-                        : 'border border-white/10 bg-[#17241C] text-[#9BB09F] hover:text-white'
-                    }`}
-                  >
-                    {tod}
-                  </button>
-                ))}
-                <span className="ml-1 text-[11px] text-[#9BB09F]">(5m Day / 5m Night)</span>
+              <div className="flex items-center gap-2">
+                <Sun className="h-4 w-4 text-[#D49B35]" />
+                <span className="text-xs font-semibold text-[#F2EFE9] capitalize">
+                  Current Time: {timeOfDay}
+                </span>
+                <span className="text-[11px] text-[#9BB09F]">(5m Day / 5m Night cycle)</span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

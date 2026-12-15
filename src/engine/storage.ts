@@ -1,4 +1,5 @@
 import {
+  AnimalSpawnDensity,
   ControlSettings,
   DeskState,
   HousePerksState,
@@ -9,12 +10,14 @@ import {
   SavedGameFile,
   SpeciesId,
   TimeOfDay,
+  TouchCustomLayout,
   TrophyEntry,
   VehicleSpecId,
 } from '../types/game';
 import { generateInitialContracts } from './shopNpcData';
 
 const SETTINGS_KEY = 'timberline_control_settings_v1';
+const TOUCH_LAYOUT_KEY = 'timberline_touch_custom_layout_v1';
 const TROPHIES_KEY = 'timberline_trophies_v1';
 const ENV_KEY = 'timberline_env_pref_v1';
 const SAVE_KEY = 'timberline_hunter_career_v2';
@@ -35,6 +38,7 @@ export interface HunterCareerSave {
   activeReserveId?: ReserveId;
   coins: number;
   houseLevel: number;
+  thunderheadUnlocked?: boolean;
   hotbar: (InventoryItem | null)[];
   chestItems: InventoryItem[];
   placedMounts: PlacedMount[];
@@ -165,10 +169,13 @@ export function getLastManualResetAt(): number {
 export function defaultCareerSave(): HunterCareerSave {
   const timberlineBucket = createDefaultReserveBucket('timberline');
   const yukonBucket = createDefaultReserveBucket('glacier_basin');
+  const tianShanBucket = createDefaultReserveBucket('tian_shan');
+  const thunderheadBucket = createDefaultReserveBucket('thunderhead_peaks');
   return {
     activeReserveId: 'timberline',
     coins: timberlineBucket.coins,
     houseLevel: timberlineBucket.houseLevel,
+    thunderheadUnlocked: false,
     hotbar: [
       {
         uid: 'starter_rifle_1',
@@ -194,6 +201,8 @@ export function defaultCareerSave(): HunterCareerSave {
     reserveBuckets: {
       timberline: timberlineBucket,
       glacier_basin: yukonBucket,
+      tian_shan: tianShanBucket,
+      thunderhead_peaks: thunderheadBucket,
     },
   };
 }
@@ -206,7 +215,11 @@ export function loadCareerSave(): HunterCareerSave {
     const parsed = JSON.parse(raw) as Partial<HunterCareerSave>;
     const def = defaultCareerSave();
     const activeReserveId: ReserveId =
-      parsed.activeReserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+      parsed.activeReserveId === 'glacier_basin'
+        ? 'glacier_basin'
+        : parsed.activeReserveId === 'tian_shan'
+          ? 'tian_shan'
+          : 'timberline';
     const discovered = Array.isArray(parsed.discoveredOutposts)
       ? Array.from(new Set(['base_camp', ...parsed.discoveredOutposts]))
       : ['base_camp'];
@@ -247,7 +260,23 @@ export function loadCareerSave(): HunterCareerSave {
         }
       : createDefaultReserveBucket('glacier_basin');
 
-    const activeBucket = activeReserveId === 'glacier_basin' ? yukonBucket : timberlineBucket;
+    const existingTianShan = parsed.reserveBuckets?.tian_shan;
+    const tianShanBucket: ReserveBucketState = existingTianShan
+      ? {
+          ...createDefaultReserveBucket('tian_shan'),
+          ...existingTianShan,
+          discoveredOutposts: Array.from(
+            new Set(['base_camp', ...(existingTianShan.discoveredOutposts ?? [])])
+          ),
+        }
+      : createDefaultReserveBucket('tian_shan');
+
+    const activeBucket =
+      activeReserveId === 'tian_shan'
+        ? tianShanBucket
+        : activeReserveId === 'glacier_basin'
+          ? yukonBucket
+          : timberlineBucket;
 
     return {
       activeReserveId,
@@ -265,6 +294,7 @@ export function loadCareerSave(): HunterCareerSave {
       reserveBuckets: {
         timberline: timberlineBucket,
         glacier_basin: yukonBucket,
+        tian_shan: tianShanBucket,
       },
     };
   } catch {
@@ -287,10 +317,13 @@ export function resetActiveCareerStorage(targetReserveId: ReserveId = 'timberlin
     localStorage.setItem(SAVE_KEY, JSON.stringify(def));
     localStorage.removeItem(TROPHIES_KEY);
     localStorage.removeItem(reserveScopedKey(TROPHIES_KEY, 'glacier_basin'));
+    localStorage.removeItem(reserveScopedKey(TROPHIES_KEY, 'tian_shan'));
     localStorage.removeItem(DESK_KEY);
     localStorage.removeItem(reserveScopedKey(DESK_KEY, 'glacier_basin'));
+    localStorage.removeItem(reserveScopedKey(DESK_KEY, 'tian_shan'));
     localStorage.removeItem(PERKS_KEY);
     localStorage.removeItem(reserveScopedKey(PERKS_KEY, 'glacier_basin'));
+    localStorage.removeItem(reserveScopedKey(PERKS_KEY, 'tian_shan'));
     localStorage.setItem(ENV_KEY, 'golden');
     localStorage.setItem(MANUAL_RESET_AT_KEY, String(Date.now()));
   } catch {
@@ -396,7 +429,11 @@ function normalizeImportedSaveObject(raw: Partial<SavedGameFile>): SavedGameFile
   }
 
   const reserveId: ReserveId =
-    raw.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+    raw.reserveId === 'glacier_basin'
+      ? 'glacier_basin'
+      : raw.reserveId === 'tian_shan'
+        ? 'tian_shan'
+        : 'timberline';
   const houseLevel = Math.max(
     1,
     Math.min(4, raw.career.houseLevel ?? raw.houseLevel ?? 1)
@@ -414,7 +451,7 @@ function normalizeImportedSaveObject(raw: Partial<SavedGameFile>): SavedGameFile
   const trophies = Array.isArray(raw.trophies) ? raw.trophies : [];
   const taxidermyOrders = Array.isArray(raw.taxidermyOrders) ? raw.taxidermyOrders : [];
 
-  const normBucket = (resId: 'timberline' | 'glacier_basin'): ReserveBucketState => {
+  const normBucket = (resId: 'timberline' | 'glacier_basin' | 'tian_shan'): ReserveBucketState => {
     const def = createDefaultReserveBucket(resId);
     const b = raw.reserveBuckets?.[resId];
     if (b) {
@@ -477,7 +514,13 @@ function normalizeImportedSaveObject(raw: Partial<SavedGameFile>): SavedGameFile
 
   const timberlineBucket = normBucket('timberline');
   const yukonBucket = normBucket('glacier_basin');
-  const activeBucket = reserveId === 'glacier_basin' ? yukonBucket : timberlineBucket;
+  const tianShanBucket = normBucket('tian_shan');
+  const activeBucket =
+    reserveId === 'tian_shan'
+      ? tianShanBucket
+      : reserveId === 'glacier_basin'
+        ? yukonBucket
+        : timberlineBucket;
 
   return {
     ...(raw as SavedGameFile),
@@ -502,6 +545,7 @@ function normalizeImportedSaveObject(raw: Partial<SavedGameFile>): SavedGameFile
     reserveBuckets: {
       timberline: timberlineBucket,
       glacier_basin: yukonBucket,
+      tian_shan: tianShanBucket,
     },
   };
 }
@@ -513,8 +557,18 @@ export function exportSaveFileDownload(file: SavedGameFile): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const dateStr = new Date(normalized.savedAt).toISOString().slice(0, 10);
-  const resTag = normalized.reserveId === 'glacier_basin' ? 'yukon' : 'timberline';
-  const curUnit = normalized.reserveId === 'glacier_basin' ? 'yn' : 'dc';
+  const resTag =
+    normalized.reserveId === 'tian_shan'
+      ? 'tianshan'
+      : normalized.reserveId === 'glacier_basin'
+        ? 'yukon'
+        : 'timberline';
+  const curUnit =
+    normalized.reserveId === 'tian_shan'
+      ? 'ss'
+      : normalized.reserveId === 'glacier_basin'
+        ? 'yn'
+        : 'dc';
   a.href = url;
   a.download = `${resTag}-full-save-${dateStr}-${normalized.coins}${curUnit}.json`;
   document.body.appendChild(a);
@@ -566,6 +620,19 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   graphicsQuality: 'balanced',
   autoResolutionScale: true,
   hudLayout: 'auto',
+  spawnDensity: 'normal',
+};
+
+export const DEFAULT_TOUCH_LAYOUT: TouchCustomLayout = {
+  joystick: { x: 14, y: 76, scale: 1.0 },
+  crouch: { x: 26, y: 74, scale: 1.0 },
+  sprint: { x: 33, y: 74, scale: 1.0 },
+  jump: { x: 40, y: 74, scale: 1.0 },
+  call: { x: 29, y: 86, scale: 1.0 },
+  cycleCall: { x: 39, y: 86, scale: 1.0 },
+  scope: { x: 74, y: 76, scale: 1.0 },
+  reload: { x: 84, y: 76, scale: 1.0 },
+  fire: { x: 86, y: 62, scale: 1.0 },
 };
 
 export function loadControlSettings(): ControlSettings {
@@ -585,11 +652,14 @@ export function loadControlSettings(): ControlSettings {
       parsed.hudLayout === 'standard'
         ? parsed.hudLayout
         : DEFAULT_CONTROL_SETTINGS.hudLayout;
+    const validSpawnDensity: AnimalSpawnDensity =
+      parsed.spawnDensity === 'hard' ? 'hard' : 'normal';
     return {
       ...DEFAULT_CONTROL_SETTINGS,
       ...parsed,
       graphicsQuality: validQuality,
       hudLayout: validHudLayout,
+      spawnDensity: validSpawnDensity,
       autoResolutionScale:
         typeof parsed.autoResolutionScale === 'boolean'
           ? parsed.autoResolutionScale
@@ -605,6 +675,28 @@ export function saveControlSettings(settings: ControlSettings): void {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // Ignore storage quota errors in private mode
+  }
+}
+
+export function loadTouchCustomLayout(): TouchCustomLayout {
+  try {
+    const raw = localStorage.getItem(TOUCH_LAYOUT_KEY);
+    if (!raw) return { ...DEFAULT_TOUCH_LAYOUT };
+    const parsed = JSON.parse(raw) as Partial<TouchCustomLayout>;
+    return {
+      ...DEFAULT_TOUCH_LAYOUT,
+      ...parsed,
+    } as TouchCustomLayout;
+  } catch {
+    return { ...DEFAULT_TOUCH_LAYOUT };
+  }
+}
+
+export function saveTouchCustomLayout(layout: TouchCustomLayout): void {
+  try {
+    localStorage.setItem(TOUCH_LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    // Ignore storage quota in private mode
   }
 }
 
@@ -640,6 +732,7 @@ export function clearTrophies(reserveId?: ReserveId): void {
     } else {
       localStorage.removeItem(TROPHIES_KEY);
       localStorage.removeItem(reserveScopedKey(TROPHIES_KEY, 'glacier_basin'));
+      localStorage.removeItem(reserveScopedKey(TROPHIES_KEY, 'tian_shan'));
     }
   } catch {
     // Ignore
@@ -666,24 +759,33 @@ export function saveTimeOfDay(tod: TimeOfDay): void {
 
 export function defaultDeskState(reserveId: ReserveId = 'timberline'): DeskState {
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
   return {
     contracts: generateInitialContracts(reserveId),
     notes: [
-      isYukon
-        ? {
-            id: 'note_welcome_yukon',
-            title: 'Yukon Divide Expedition Brief',
-            body: 'Timberline firearms suffer severe subzero bore stiffness here. Earn Yukon Nuggets from moose, muskox, and waterfowl contracts to outfit cryo-grade Yukon steel, snowcats, and a northern cabin.',
-            tag: 'Yukon Log',
+      isTianShan
+          ? {
+            id: 'note_welcome_tian_shan',
+            title: 'Safari Camp & Bamboo Groves Log',
+            body: 'Northern rifles from Timberline and Yukon lose 60% damage and fail vital shots here. Earn Silk Shillings from Cape Buffalo, Gemsbok, Marco Polo Argali, Ibex, and game birds to outfit native Safari Armory firearms, overland vehicles, and upgrade your camp from a Canvas Bush Tent to a Kopje-Stone Safari Manor.',
+            tag: 'Safari Log',
             updatedAt: Date.now(),
           }
-        : {
-            id: 'note_welcome',
-            title: 'Timberline Valley Field Notes',
-            body: 'Track into wind along the creek bend at dawn for elk and waterfowl. High alpine ridges hold Dall & Bighorn sheep for +25% payout.',
-            tag: 'Reserve Log',
-            updatedAt: Date.now(),
-          },
+        : isYukon
+          ? {
+              id: 'note_welcome_yukon',
+              title: 'Yukon Divide Expedition Brief',
+              body: 'Outside firearms suffer severe subzero bore stiffness and vital shot failure here. Earn Yukon Nuggets from moose, muskox, and waterfowl contracts to outfit cryo-grade Yukon steel, snowcats, and a northern cabin.',
+              tag: 'Yukon Log',
+              updatedAt: Date.now(),
+            }
+          : {
+              id: 'note_welcome',
+              title: 'Timberline Valley Field Notes',
+              body: 'Track into wind along the creek bend at dawn for elk and waterfowl. High alpine ridges hold Dall & Bighorn sheep for +25% payout.',
+              tag: 'Reserve Log',
+              updatedAt: Date.now(),
+            },
     ],
     contractsCompletedTotal: 0,
     contractsRefreshSec: 300,

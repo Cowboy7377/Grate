@@ -57,6 +57,7 @@ function buildTopographicBaseCanvas(reserveId: ReserveId): HTMLCanvasElement {
   const img = ctx.createImageData(MAP_RES, MAP_RES);
   const heights = new Float32Array(MAP_RES * MAP_RES);
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
 
   const half = MAP_SPAN / 2;
   for (let py = 0; py < MAP_RES; py++) {
@@ -87,6 +88,10 @@ function buildTopographicBaseCanvas(reserveId: ReserveId): HTMLCanvasElement {
           r = Math.round(92 - depthT * 26);
           g = Math.round(190 - depthT * 32);
           b = Math.round(242 - depthT * 24);
+        } else if (isTianShan) {
+          r = Math.round(58 - depthT * 18);
+          g = Math.round(166 - depthT * 26);
+          b = Math.round(154 - depthT * 20);
         } else {
           r = Math.round(78 - depthT * 20);
           g = Math.round(180 - depthT * 26);
@@ -113,6 +118,28 @@ function buildTopographicBaseCanvas(reserveId: ReserveId): HTMLCanvasElement {
           r = Math.round(186 + t * 56);
           g = Math.round(202 + t * 48);
           b = Math.round(216 + t * 38);
+        }
+      } else if (isTianShan) {
+        if (biome === 'plains' && h < 34) {
+          const t = Math.min(1, h / 22);
+          r = Math.round(196 + t * 28);
+          g = Math.round(168 + t * 24);
+          b = Math.round(92 + t * 20);
+        } else if (biome === 'mountains') {
+          const t = Math.min(1, Math.max(0, (h - 14) / 56));
+          r = Math.round(138 + t * 102);
+          g = Math.round(148 + t * 96);
+          b = Math.round(152 + t * 94);
+        } else if (h < 18) {
+          const t = Math.max(0, (h - 2) / 16);
+          r = Math.round(62 + t * 28);
+          g = Math.round(136 + t * 32);
+          b = Math.round(88 + t * 22);
+        } else {
+          const t = Math.min(1, (h - 18) / 48);
+          r = Math.round(122 + t * 88);
+          g = Math.round(156 + t * 68);
+          b = Math.round(108 + t * 86);
         }
       } else if (biome === 'plains' && h < 34) {
         const t = Math.min(1, h / 22);
@@ -147,6 +174,10 @@ function buildTopographicBaseCanvas(reserveId: ReserveId): HTMLCanvasElement {
           r = Math.round(r + (238 - r) * shoreT * 0.45);
           g = Math.round(g + (248 - g) * shoreT * 0.45);
           b = Math.round(b + (255 - b) * shoreT * 0.45);
+        } else if (isTianShan) {
+          r = Math.round(r + (214 - r) * shoreT * 0.35);
+          g = Math.round(g + (198 - g) * shoreT * 0.35);
+          b = Math.round(b + (152 - b) * shoreT * 0.35);
         } else {
           r = Math.round(r + (216 - r) * shoreT * 0.35);
           g = Math.round(g + (206 - g) * shoreT * 0.35);
@@ -185,7 +216,11 @@ function buildTopographicBaseCanvas(reserveId: ReserveId): HTMLCanvasElement {
   // Playable Valley Perimeter Ring (680m radius)
   const [cx, cy] = worldToMap(0, 0, MAP_RES);
   const radiusPx = (PLAYABLE_RADIUS / MAP_SPAN) * MAP_RES;
-  ctx.strokeStyle = isYukon ? 'rgba(127, 179, 213, 0.65)' : 'rgba(212, 155, 53, 0.62)';
+  ctx.strokeStyle = isYukon
+    ? 'rgba(127, 179, 213, 0.65)'
+    : isTianShan
+      ? 'rgba(58, 157, 106, 0.72)'
+      : 'rgba(212, 155, 53, 0.62)';
   ctx.lineWidth = 1.6;
   ctx.setLineDash([6, 5]);
   ctx.beginPath();
@@ -204,7 +239,7 @@ function buildTopographicBaseCanvas(reserveId: ReserveId): HTMLCanvasElement {
     ctx.moveTo(bsx, bsy);
     ctx.lineTo(bex, bey);
     ctx.stroke();
-    ctx.strokeStyle = isYukon ? '#7FB3D5' : '#d49b35';
+    ctx.strokeStyle = isYukon ? '#7FB3D5' : isTianShan ? '#3A9D6A' : '#d49b35';
     ctx.lineWidth = 2.2;
     ctx.setLineDash([3, 2]);
     ctx.beginPath();
@@ -348,8 +383,8 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
       '#FFFDF7'
     );
     const [plX, plY] = worldToMap(
-      activeReserveId === 'glacier_basin' ? 205 : 240,
-      activeReserveId === 'glacier_basin' ? 470 : 460,
+      activeReserveId === 'glacier_basin' ? 205 : activeReserveId === 'tian_shan' ? 215 : 240,
+      activeReserveId === 'glacier_basin' ? 470 : activeReserveId === 'tian_shan' ? 450 : 460,
       MAP_RES
     );
     drawLabel(
@@ -522,8 +557,10 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                 <p className="text-xs text-[#9BB09F]">
                   {activeReserveId === 'glacier_basin'
                     ? 'Tundra Lakes Base Camp, Organic Lakes & River, 3 Biomes & 4 Fast-Travel Waypoints'
-                    : 'Center Island, Lake & River, 3 Biomes & 4 Fast-Travel Waypoints'}{' '}
-                  · Click a waypoint & press Travel
+                    : activeReserveId === 'tian_shan'
+                      ? 'Bamboo Groves Base Camp, Main River & Crossing Tributary, 3 Biomes & 4 Fast-Travel Waypoints'
+                      : 'Center Island, Lake & River, 3 Biomes & 4 Fast-Travel Waypoints'}{' '}
+                  · Click a waypoint &amp; press Travel
                 </p>
               )}
             </div>
@@ -771,7 +808,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   <Globe2 className="h-4 w-4" />
                   <span>World Reserves Directory</span>
                 </span>
-                <span>4 Regions →</span>
+                <span>{WORLD_RESERVES.length} Regions →</span>
               </button>
             </div>
           </div>
@@ -779,7 +816,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
           <div className="flex-1 overflow-y-auto p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-[#9BB09F]">
-                Charter flights carry your equipped hotbar guns between reserves while keeping each reserve&apos;s coins/nuggets, lodge, mounts, vehicles, and calls separate.
+                Charter flights carry your equipped hotbar weapons between reserves while keeping each reserve&apos;s currency (Dawn Coins / Yukon Nuggets / Silk Shillings), lodge, mounts, vehicles, and calls separate.
               </p>
               <button
                 type="button"

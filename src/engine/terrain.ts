@@ -1,33 +1,39 @@
 import * as THREE from 'three';
 import { BiomeId, ReserveId } from '../types/game';
 import { MaterialLibrary } from './materials';
+import { THUNDERHEAD_WATCHTOWERS } from './watchtowersData';
 
-// Expanded >12x world scale (2,600m x 2,600m total = 6.76 km^2, 680m playable radius)
+// Standard reserve scale (2,600m x 2,600m total = 6.76 km^2, 680m playable radius)
+// Thunderhead Peaks is 4x playable area (5,200m x 5,200m total = 27.04 km^2, 1360m playable radius)
 export const WORLD_SIZE = 2600;
 export const TERRAIN_SEGMENTS = 240;
 export const PLAYABLE_RADIUS = 680;
+export const THUNDERHEAD_WORLD_SIZE = 5200;
+export const THUNDERHEAD_TERRAIN_SEGMENTS = 320;
+export const THUNDERHEAD_PLAYABLE_RADIUS = 1360;
+
 export const CREEK_WATER_LEVEL = -1.35;
 export const DOCK_DECK_Y = CREEK_WATER_LEVEL + 0.72; // -0.63m pier plank center
 export const DOCK_SURFACE_Y = DOCK_DECK_Y + 0.09; // -0.54m walkable top deck surface
 
-// Base Camp sits on Center Island at (0, 0) in Timberline Reserve,
-// and on the Tundra Lakes mainland shore at (175, 245) in Yukon Divide.
+// Watchtower structural constants shared with watchtowers.ts
+export const WATCHTOWER_DECK_HEIGHT = 9.2;
+export const WATCHTOWER_DECK_HALF = 3.0;
+
+// Base Camp coordinates per reserve
 export const CAMP_X = 0;
 export const CAMP_Z = 0;
 export const YUKON_CAMP_X = 175;
 export const YUKON_CAMP_Z = 245;
+export const TIAN_SHAN_CAMP_X = -32;
+export const TIAN_SHAN_CAMP_Z = 50;
+// Thunderhead Peaks Base Camp sits on the West Mainland Coast overlooking Giant Central Lake (+X)
+export const THUNDERHEAD_CAMP_X = -265;
+export const THUNDERHEAD_CAMP_Z = 0;
 export const CAMP_ELEVATION = 2.6;
 export const CENTER_ISLAND_RADIUS = 29;
 export const CENTER_LAKE_OUTER = 82;
-
-export function getCampCoords(
-  reserveId: ReserveId = activeTerrainReserveId
-): { x: number; z: number; elev: number } {
-  if (reserveId === 'glacier_basin') {
-    return { x: YUKON_CAMP_X, z: YUKON_CAMP_Z, elev: CAMP_ELEVATION };
-  }
-  return { x: CAMP_X, z: CAMP_Z, elev: CAMP_ELEVATION };
-}
+export const THUNDERHEAD_LAKE_RADIUS = 246;
 
 let activeTerrainReserveId: ReserveId = 'timberline';
 
@@ -37,6 +43,33 @@ export function setActiveTerrainReserve(id: ReserveId): void {
 
 export function getActiveTerrainReserve(): ReserveId {
   return activeTerrainReserveId;
+}
+
+export function getWorldSize(reserveId: ReserveId = activeTerrainReserveId): number {
+  return reserveId === 'thunderhead_peaks' ? THUNDERHEAD_WORLD_SIZE : WORLD_SIZE;
+}
+
+export function getTerrainSegments(reserveId: ReserveId = activeTerrainReserveId): number {
+  return reserveId === 'thunderhead_peaks' ? THUNDERHEAD_TERRAIN_SEGMENTS : TERRAIN_SEGMENTS;
+}
+
+export function getPlayableRadius(reserveId: ReserveId = activeTerrainReserveId): number {
+  return reserveId === 'thunderhead_peaks' ? THUNDERHEAD_PLAYABLE_RADIUS : PLAYABLE_RADIUS;
+}
+
+export function getCampCoords(
+  reserveId: ReserveId = activeTerrainReserveId
+): { x: number; z: number; elev: number } {
+  if (reserveId === 'thunderhead_peaks') {
+    return { x: THUNDERHEAD_CAMP_X, z: THUNDERHEAD_CAMP_Z, elev: CAMP_ELEVATION };
+  }
+  if (reserveId === 'glacier_basin') {
+    return { x: YUKON_CAMP_X, z: YUKON_CAMP_Z, elev: CAMP_ELEVATION };
+  }
+  if (reserveId === 'tian_shan') {
+    return { x: TIAN_SHAN_CAMP_X, z: TIAN_SHAN_CAMP_Z, elev: CAMP_ELEVATION };
+  }
+  return { x: CAMP_X, z: CAMP_Z, elev: CAMP_ELEVATION };
 }
 
 export const TIMBERLINE_OUTPOST_PADS: Array<{ id: string; x: number; z: number; elev: number }> = [
@@ -51,25 +84,53 @@ export const YUKON_OUTPOST_PADS: Array<{ id: string; x: number; z: number; elev:
   { id: 'mountain_camp', x: -98, z: -340, elev: 16.5 },
 ];
 
-// Backward-compatible export for helpers referencing current reserve pads
+export const TIAN_SHAN_OUTPOST_PADS: Array<{ id: string; x: number; z: number; elev: number }> = [
+  { id: 'plains_camp', x: 350, z: 245, elev: 5.6 },
+  { id: 'forest_camp', x: -312, z: 48, elev: 4.8 },
+  { id: 'mountain_camp', x: -110, z: -350, elev: 19.5 },
+];
+
+export const THUNDERHEAD_OUTPOST_PADS: Array<{ id: string; x: number; z: number; elev: number }> = [
+  { id: 'th_hilly_treed', x: -640, z: 40, elev: 15.0 },
+  { id: 'th_snowy_treed', x: -30, z: -700, elev: 18.5 },
+  { id: 'th_hilly_barren', x: 650, z: 35, elev: 17.5 },
+  { id: 'th_snowy_barren', x: -20, z: 720, elev: 20.5 },
+];
+
 export function getOutpostPadCoords(
   reserveId: ReserveId = activeTerrainReserveId
 ): Array<{ id: string; x: number; z: number; elev: number }> {
+  if (reserveId === 'thunderhead_peaks') return THUNDERHEAD_OUTPOST_PADS;
+  if (reserveId === 'tian_shan') return TIAN_SHAN_OUTPOST_PADS;
   return reserveId === 'glacier_basin' ? YUKON_OUTPOST_PADS : TIMBERLINE_OUTPOST_PADS;
 }
 
 export const OUTPOST_PAD_COORDS = TIMBERLINE_OUTPOST_PADS;
 
 /**
- * Splits each reserve into 3 clear geographical biomes:
- * - Timberline: mountains (North), plains (South/East), forest (Central/West)
- * - Yukon Divide (glacier_basin): Glacier Peaks (mountains), Tundra Lakes (plains), Black Spruce Taiga (forest)
+ * Splits each reserve into clear geographical biomes:
+ * - Thunderhead Peaks: 4 mountain biomes radiating around Giant Central Lake:
+ *   - West (x <= -|z|): 'hilly_treed' (Hilly Timberlands — includes Coastal Base Camp)
+ *   - North (z < -|x|): 'snowy_treed' (Snowy Boreal Ridges)
+ *   - East (x >= |z|): 'hilly_barren' (Barren Rocky Crags)
+ *   - South (z > |x|): 'snowy_barren' (Glacier Spires)
  */
 export function getBiomeAt(
   x: number,
   z: number,
   reserveId: ReserveId = activeTerrainReserveId
 ): BiomeId {
+  if (reserveId === 'thunderhead_peaks') {
+    if (x <= -Math.abs(z)) return 'hilly_treed';
+    if (z < -Math.abs(x)) return 'snowy_treed';
+    if (x >= Math.abs(z)) return 'hilly_barren';
+    return 'snowy_barren';
+  }
+  if (reserveId === 'tian_shan') {
+    if (z < -145) return 'mountains';
+    if (z > 175 || (x > 135 && z >= -145)) return 'plains';
+    return 'forest';
+  }
   if (reserveId === 'glacier_basin') {
     if (z < -155) return 'mountains';
     if (z > 165 || (x > 130 && z >= -155)) return 'plains';
@@ -135,6 +196,12 @@ export function creekCenterXAt(
   z: number,
   reserveId: ReserveId = activeTerrainReserveId
 ): number {
+  if (reserveId === 'thunderhead_peaks') {
+    return 0;
+  }
+  if (reserveId === 'tian_shan') {
+    return Math.sin(z * 0.0068) * 85 + Math.cos(z * 0.0031) * 40 - 55;
+  }
   if (reserveId === 'glacier_basin') {
     return Math.cos(z * 0.0072) * 108 + Math.sin(z * 0.0038) * 34 - 22;
   }
@@ -142,20 +209,68 @@ export function creekCenterXAt(
 }
 
 /**
- * Centerline of Yukon Divide's natural Western Glacial Tributary flowing through the Taiga
- * beneath the Black Spruce Suspension Rope Bridge (-316, 42 -> -372, -28) without circular rings.
+ * Computes lateral distance from Thunderhead Peaks' 3 river valleys radiating from the Giant Central Lake:
+ * - NW River (x < 0, z < 0, diagonal (-1, -1)) between hilly_treed & snowy_treed
+ * - NE River (x > 0, z < 0, diagonal (+1, -1)) between snowy_treed & hilly_barren
+ * - SE River (x > 0, z > 0, diagonal (+1, +1)) between hilly_barren & snowy_barren
+ * Note: SW quadrant (x < 0, z > 0) intentionally has NO river so hilly_treed & snowy_barren join cleanly!
  */
+export function thunderheadNearestRiverDistance(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  if (r < 215 || r > 1340) return 9999;
+
+  const invSqrt2 = Math.SQRT1_2;
+  let minDist = 9999;
+
+  // Bridge centers sit at (-320,-320), (320,-320), (320,320) -> along-ray s ≈ 452.5m
+  const bridgeEase = (s: number) => Math.exp(-Math.pow((s - 452.5) / 55, 2));
+
+  // NW River: ray (-1, -1)/sqrt(2), perpendicular (-1, 1)/sqrt(2)
+  if (x < 60 && z < 60) {
+    const s = (-x - z) * invSqrt2;
+    if (s > 210) {
+      const wobble =
+        Math.sin(s * 0.0115 + 0.4) * 18 * (1 - bridgeEase(s) * 0.96);
+      const lat = Math.abs((-x + z) * invSqrt2 - wobble);
+      if (lat < minDist) minDist = lat;
+    }
+  }
+
+  // NE River: ray (+1, -1)/sqrt(2), perpendicular (+1, +1)/sqrt(2)
+  if (x > -60 && z < 60) {
+    const s = (x - z) * invSqrt2;
+    if (s > 210) {
+      const wobble =
+        Math.sin(s * 0.0108 - 0.7) * 19 * (1 - bridgeEase(s) * 0.96);
+      const lat = Math.abs((x + z) * invSqrt2 - wobble);
+      if (lat < minDist) minDist = lat;
+    }
+  }
+
+  // SE River: ray (+1, +1)/sqrt(2), perpendicular (-1, +1)/sqrt(2)
+  if (x > -60 && z > -60) {
+    const s = (x + z) * invSqrt2;
+    if (s > 210) {
+      const wobble =
+        Math.cos(s * 0.0112 + 0.3) * 17 * (1 - bridgeEase(s) * 0.96);
+      const lat = Math.abs((-x + z) * invSqrt2 - wobble);
+      if (lat < minDist) minDist = lat;
+    }
+  }
+
+  return minDist;
+}
+
 function yukonWestTributaryZAt(x: number): number {
   const dx = x + 344;
-  // Smooth diagonal bend passing squarely through (-344, 7) beneath the rope bridge span
   return -dx * 0.85 + 7 + Math.sin(dx * 0.015) * 20;
 }
 
-/**
- * Deterministic multi-harmonic alpine meadow pocket field in Timberline's stony hills (0..1).
- * Shared identically with terrain GLSL and environment prop placement so green grass benches,
- * clustered alpine trees, and rocky rims align 1:1.
- */
+function tianShanWestTributaryXAt(z: number): number {
+  const dz = z - 48;
+  return -381 + Math.sin(dz * 0.0115) * 32 + (Math.cos(dz * 0.0062) - 1) * 14;
+}
+
 export function mountainGreenPocketFactor(x: number, z: number): number {
   const w1 =
     Math.sin(x * 0.032 + z * 0.025 + 1.1) * Math.cos(x * 0.021 - z * 0.036 - 0.7);
@@ -183,7 +298,6 @@ function timberlineGroundHeightAt(x: number, z: number): number {
     ridged2D(x * 0.0068 + 2.2, z * 0.0068 - 1.5, 4) * 35 +
     ridged2D(x * 0.019 - 4.1, z * 0.019 + 2.7, 3) * 10.5 +
     8.5;
-  // Subtle geological rock strata ledges + flatter sheltered green pocket benches
   const rockLedge = Math.sin(rawCrag * 0.48) * 1.15;
   const pocket = mountainGreenPocketFactor(x, z);
   const benchCenter = Math.round(rawCrag / 9.5) * 9.5;
@@ -208,7 +322,9 @@ function timberlineGroundHeightAt(x: number, z: number): number {
   }
 
   let h =
-    (valleyMacro * (1 - plainsClamp * 0.45) + ridgeDraws * (1 - plainsClamp * 0.38) + microUndulation) -
+    valleyMacro * (1 - plainsClamp * 0.45) +
+    ridgeDraws * (1 - plainsClamp * 0.38) +
+    microUndulation -
     creekCut +
     mtnRidges +
     mountainRim;
@@ -237,9 +353,6 @@ function timberlineGroundHeightAt(x: number, z: number): number {
   return h;
 }
 
-/**
- * Rotated/warped elliptical organic basin distance (<= 1.0 inside lake core)
- */
 function organicLobeField(
   x: number,
   z: number,
@@ -259,12 +372,6 @@ function organicLobeField(
   return Math.exp(-(r * r) * 1.15);
 }
 
-/**
- * Yukon Divide (glacier_basin) Subarctic Heightfield:
- * - Base Camp on realistic Mainland shore in Tundra Lakes at (175, 245) right beside open water
- * - Organic domain-warped Tundra Lakes & meandering Glacial River + Taiga tributary (zero fake ring islands!)
- * - Towering serrated Glacier Peaks along the North & Perimeter Rim
- */
 function yukonGroundHeightAt(x: number, z: number): number {
   const dist = Math.hypot(x, z);
 
@@ -277,42 +384,35 @@ function yukonGroundHeightAt(x: number, z: number): number {
     THREE.MathUtils.smoothstep(x, 85, 200) * THREE.MathUtils.smoothstep(z, -200, -90) * 0.68;
   const tundraClamp = Math.min(1, tundraT);
 
-  // Towering serrated Glacier Peaks in north
   const glacierT = THREE.MathUtils.smoothstep(-z, 120, 250);
   const glacierPeaks = glacierT * (ridged2D(x * 0.0074 - 5.1, z * 0.0074 + 3.4, 4) * 46 + 14);
 
-  // Main meandering Glacial River cutting south-to-north
   const creekCenterX = creekCenterXAt(z, 'glacier_basin') + fbm2D(x * 0.011, z * 0.011, 2) * 9;
   const distToCreek = Math.abs(x - creekCenterX);
   const creekStrength = (1 - glacierT * 0.72) * (1 - tundraClamp * 0.22);
   const creekCut = Math.exp(-(distToCreek * distToCreek) / (2 * 23 * 23)) * 8.6 * creekStrength;
 
-  // Natural Western Taiga River Tributary passing cleanly beneath Black Spruce Suspension Rope Bridge
   const tribMask =
     THREE.MathUtils.smoothstep(x, -510, -430) *
     (1 - THREE.MathUtils.smoothstep(x, -210, -135));
   const tribZ = yukonWestTributaryZAt(x) + fbm2D(x * 0.014 + 3.1, z * 0.014 - 2.4, 2) * 7.5;
-  const distToTrib = Math.abs(z - tribZ) * 0.75; // perpendicular distance approx along 40deg bend
+  const distToTrib = Math.abs(z - tribZ) * 0.75;
   const tribCut =
     Math.exp(-(distToTrib * distToTrib) / (2 * 18.5 * 18.5)) * 8.8 * tribMask;
 
-  // Domain-warped organic Tundra Lakes (zero perfect rings!)
   const warpX = x + fbm2D(x * 0.0075 + 2.8, z * 0.0075 - 5.3, 2) * 26;
   const warpZ = z + fbm2D(x * 0.0075 - 6.1, z * 0.0075 + 4.4, 2) * 26;
 
-  // 1) Great Tundra Tarn right along the East shoreline of Tundra Lakes Base Camp (175, 245)
   const campEastLake =
     organicLobeField(warpX, warpZ, 260, 248, 56, 46, 0.35) +
     organicLobeField(warpX, warpZ, 304, 306, 52, 40, -0.45) * 0.92 +
     organicLobeField(warpX, warpZ, 286, 178, 44, 38, 0.55) * 0.85 +
     organicLobeField(warpX, warpZ, 232, 326, 40, 32, -0.22) * 0.78;
 
-  // 2) North-East Mirror Tarn (carved organically north of Tundra Tarn Outpost)
   const northTundraLake =
     organicLobeField(warpX, warpZ, 352, 68, 52, 38, -0.4) +
     organicLobeField(warpX, warpZ, 412, 108, 42, 34, 0.35) * 0.9;
 
-  // 3) South-West Tundra Marsh Tarn connecting toward the Glacial River
   const southTundraLake =
     organicLobeField(warpX, warpZ, 78, 392, 54, 36, 0.28) +
     organicLobeField(warpX, warpZ, 128, 428, 40, 32, -0.5) * 0.85;
@@ -321,7 +421,6 @@ function yukonGroundHeightAt(x: number, z: number): number {
   const lakeStrength = THREE.MathUtils.smoothstep(lakeField, 0.34, 0.76);
   const lakeCut = lakeStrength * 8.4;
 
-  // Outer Perimeter Glacier Rim
   let mountainRim = 0;
   if (dist > PLAYABLE_RADIUS - 36) {
     const t = Math.min(1.9, (dist - (PLAYABLE_RADIUS - 36)) / 350);
@@ -340,12 +439,10 @@ function yukonGroundHeightAt(x: number, z: number): number {
     glacierPeaks +
     mountainRim;
 
-  // Relocated Mainland Base Camp in Tundra Lakes (175, 245) — natural lakeside peninsula with ZERO surrounding moat ring!
   const lx = x - YUKON_CAMP_X;
   const lz = z - YUKON_CAMP_Z;
   const dCamp = Math.hypot(lx, lz);
   if (dCamp < 68) {
-    // Keep camp shoreline peninsula dry on West/North/South while sloping smoothly into Great Tundra Tarn on East (+X)
     const inHarborChannel = lx > 21.5 && Math.abs(lz) < 34;
     if (dCamp <= 23.2 && lx <= 23.5) {
       return CAMP_ELEVATION;
@@ -362,7 +459,6 @@ function yukonGroundHeightAt(x: number, z: number): number {
     }
   }
 
-  // Smooth elevated pads for the 3 Biome Outposts (Black Spruce Depot sits safely on natural riverbank!)
   for (let i = 0; i < YUKON_OUTPOST_PADS.length; i++) {
     const pad = YUKON_OUTPOST_PADS[i];
     const dPad = Math.hypot(x - pad.x, z - pad.z);
@@ -375,24 +471,243 @@ function yukonGroundHeightAt(x: number, z: number): number {
   return h;
 }
 
+function tianShanGroundHeightAt(x: number, z: number): number {
+  const dist = Math.hypot(x, z);
+
+  const macroSteppe = fbm2D(x * 0.0031 + 4.2, z * 0.0031 - 1.8, 4) * 14.8;
+  const terraceDraws = fbm2D(x * 0.0125 - 2.8, z * 0.0125 + 3.9, 3) * 3.4;
+  const microSilk = fbm2D(x * 0.045 + 1.2, z * 0.045 - 0.9, 2) * 0.55;
+
+  const steppeT =
+    THREE.MathUtils.smoothstep(z, 120, 230) * 0.65 +
+    THREE.MathUtils.smoothstep(x, 85, 200) * THREE.MathUtils.smoothstep(z, -210, -100) * 0.65;
+  const steppeClamp = Math.min(1, steppeT);
+
+  const mtnT = THREE.MathUtils.smoothstep(-z, 125, 260);
+  const mtnClamp = Math.min(1, mtnT);
+
+  const rawPeaks =
+    ridged2D(x * 0.0062 + 5.1, z * 0.0062 - 3.4, 5) * 44 +
+    ridged2D(x * 0.018 - 1.7, z * 0.018 + 2.3, 3) * 14.5 +
+    12.0;
+  const terraceStep = Math.sin(rawPeaks * 0.38) * 1.6;
+  const peaksHeight = mtnClamp * (rawPeaks + terraceStep);
+
+  const riverCenterX = creekCenterXAt(z, 'tian_shan') + fbm2D(x * 0.011, z * 0.011, 2) * 7.5;
+  const distToRiver = Math.abs(x - riverCenterX);
+  const riverStrength = 1 - mtnClamp * 0.72;
+  const riverCut = Math.exp(-(distToRiver * distToRiver) / (2 * 22 * 22)) * 8.6 * riverStrength;
+
+  const bridgeEase = Math.exp(-((x + 381) * (x + 381) + (z - 48) * (z - 48)) / (2 * 38 * 38));
+  const tribWobble = fbm2D(x * 0.014 + 2.3, z * 0.014 - 1.9, 2) * 6.5 * (1 - bridgeEase * 0.9);
+  const tribMask =
+    THREE.MathUtils.smoothstep(z, -225, -130) *
+    (1 - THREE.MathUtils.smoothstep(z, 315, 435));
+  const tribX = tianShanWestTributaryXAt(z) + tribWobble;
+  const distToTrib = Math.abs(x - tribX);
+  const tribCut = Math.exp(-(distToTrib * distToTrib) / (2 * 16.5 * 16.5)) * 8.6 * tribMask;
+
+  let mountainRim = 0;
+  if (dist > PLAYABLE_RADIUS - 36) {
+    const t = Math.min(1.9, (dist - (PLAYABLE_RADIUS - 36)) / 350);
+    const ridge = ridged2D(x * 0.0044 + 6.1, z * 0.0044 - 7.5, 5);
+    const crags = ridged2D(x * 0.015, z * 0.015, 3) * 30;
+    mountainRim = Math.pow(t, 1.55) * (82 + ridge * 160) + t * crags;
+  }
+
+  let h =
+    macroSteppe * (1 - steppeClamp * 0.42) +
+    terraceDraws * (1 - steppeClamp * 0.34) +
+    microSilk -
+    riverCut -
+    tribCut +
+    peaksHeight +
+    mountainRim;
+
+  if (distToRiver < 22 && mtnClamp < 0.45) {
+    const riverBedT = (1 - THREE.MathUtils.smoothstep(distToRiver, 9, 22)) * (1 - mtnClamp / 0.45);
+    h = THREE.MathUtils.lerp(h, Math.min(h, -3.45), riverBedT);
+  }
+  if (distToTrib < 19 && tribMask > 0.05) {
+    const tribBedT = (1 - THREE.MathUtils.smoothstep(distToTrib, 7.5, 19)) * tribMask;
+    h = THREE.MathUtils.lerp(h, Math.min(h, -3.45), tribBedT);
+  }
+
+  const lx = x - TIAN_SHAN_CAMP_X;
+  const lz = z - TIAN_SHAN_CAMP_Z;
+  const dCamp = Math.hypot(lx, lz);
+  if (dCamp < 68) {
+    const inHarborChannel = lx > 21.5 && Math.abs(lz) < 32;
+    if (dCamp <= 23.2 && lx <= 23.5) {
+      return CAMP_ELEVATION;
+    }
+    if (inHarborChannel && lx <= 56) {
+      const tWater = THREE.MathUtils.smoothstep(lx, 23.5, 34.5);
+      const tFadeLat = THREE.MathUtils.smoothstep(Math.abs(lz), 16, 32);
+      const bankH = THREE.MathUtils.lerp(CAMP_ELEVATION, -3.65, tWater);
+      h = THREE.MathUtils.lerp(bankH, Math.min(h, bankH), tFadeLat);
+    } else if (dCamp < 44 && lx <= 24) {
+      const tLand = THREE.MathUtils.smoothstep(dCamp, 23.2, 44);
+      const mainlandTarget = Math.max(1.85, h);
+      h = THREE.MathUtils.lerp(CAMP_ELEVATION, mainlandTarget, tLand);
+    }
+  }
+
+  for (let i = 0; i < TIAN_SHAN_OUTPOST_PADS.length; i++) {
+    const pad = TIAN_SHAN_OUTPOST_PADS[i];
+    const dPad = Math.hypot(x - pad.x, z - pad.z);
+    if (dPad < 32) {
+      const blend = THREE.MathUtils.smoothstep(dPad, 15, 32);
+      h = THREE.MathUtils.lerp(pad.elev, h, blend);
+    }
+  }
+
+  return h;
+}
+
+/**
+ * Computes raw un-flattened alpine heightfield for Thunderhead Peaks (4x playable scale, steep crags).
+ */
+function thunderheadRawAlpineHeightAt(x: number, z: number): number {
+  const dist = Math.hypot(x, z);
+
+  // Broad mountain range ribs + sharp alpine ridges + jagged granite talus
+  const macroHills = fbm2D(x * 0.0018 + 3.4, z * 0.0018 - 6.1, 4) * 28.0;
+  const steepRidges = ridged2D(x * 0.0044 - 2.7, z * 0.0044 + 4.3, 5) * 62.0;
+  const fineCrags = ridged2D(x * 0.0125 + 1.1, z * 0.0125 - 3.5, 3) * 18.5;
+  const talusMicro = fbm2D(x * 0.038 - 0.9, z * 0.038 + 2.2, 2) * 1.6;
+
+  // Barren quadrants (East hilly_barren & South snowy_barren) tower slightly steeper/rockier
+  const barrenWeight = THREE.MathUtils.smoothstep(x - z * 0.05, -140, 180) * 0.55 +
+    THREE.MathUtils.smoothstep(z - x * 0.05, -140, 180) * 0.55;
+  const radialRamp = THREE.MathUtils.smoothstep(dist, 240, 920);
+  const mountainBody =
+    (macroHills + 16.0) +
+    radialRamp * (steepRidges * (0.78 + barrenWeight * 0.34) + fineCrags * (0.65 + barrenWeight * 0.4)) +
+    talusMicro;
+
+  // Giant Central Lake (r ~ 246m, organic shoreline ripple outside West Coast harbor)
+  const shoreWarp = fbm2D(x * 0.012 + 5.2, z * 0.012 - 2.1, 2) * 16.0;
+  const effectiveLakeDist = dist + shoreWarp;
+  let h = mountainBody;
+
+  if (effectiveLakeDist < THUNDERHEAD_LAKE_RADIUS + 46) {
+    if (effectiveLakeDist < THUNDERHEAD_LAKE_RADIUS - 18) {
+      h = -5.2;
+    } else {
+      const tShore = THREE.MathUtils.smoothstep(
+        effectiveLakeDist,
+        THUNDERHEAD_LAKE_RADIUS - 18,
+        THUNDERHEAD_LAKE_RADIUS + 46
+      );
+      h = THREE.MathUtils.lerp(-5.2, Math.max(2.0, mountainBody), tShore);
+    }
+  }
+
+  // Three outward-flowing Rivers (NW, NE, SE) connecting Giant Central Lake across the mountain valleys
+  const riverDist = thunderheadNearestRiverDistance(x, z);
+  if (riverDist < 42 && dist >= THUNDERHEAD_LAKE_RADIUS - 20) {
+    const canyonCut = Math.exp(-(riverDist * riverDist) / (2 * 20 * 20)) * (mountainBody + 14.0);
+    h -= canyonCut;
+    if (riverDist < 19.5) {
+      const channelT = 1 - THREE.MathUtils.smoothstep(riverDist, 10, 19.5);
+      h = THREE.MathUtils.lerp(h, Math.min(h, -3.7), channelT);
+    }
+  }
+
+  // Towering outer Sovereign Alpine Rim beyond playable boundary (r = 1360)
+  if (dist > THUNDERHEAD_PLAYABLE_RADIUS - 48) {
+    const t = Math.min(2.1, (dist - (THUNDERHEAD_PLAYABLE_RADIUS - 48)) / 520);
+    const rimRidge = ridged2D(x * 0.0032 + 7.1, z * 0.0032 - 5.4, 5);
+    const rimCrag = ridged2D(x * 0.011, z * 0.011, 3) * 48;
+    h += Math.pow(t, 1.5) * (145 + rimRidge * 240) + t * rimCrag;
+  }
+
+  return h;
+}
+
+// Compute watchtower plateau heights once lazily without circular terrain recursion
+const WATCHTOWER_BASE_Y_CACHE = new Map<string, number>();
+
+export function getWatchtowerGroundY(watchtowerId: string): number {
+  const cached = WATCHTOWER_BASE_Y_CACHE.get(watchtowerId);
+  if (cached !== undefined) return cached;
+  const wt = THUNDERHEAD_WATCHTOWERS.find((w) => w.id === watchtowerId);
+  if (!wt) return 12;
+  const base = Math.max(5.5, thunderheadRawAlpineHeightAt(wt.x, wt.z));
+  WATCHTOWER_BASE_Y_CACHE.set(watchtowerId, base);
+  return base;
+}
+
+function thunderheadGroundHeightAt(x: number, z: number): number {
+  let h = thunderheadRawAlpineHeightAt(x, z);
+
+  // Coastal Mainland Base Camp at (-265, 0) — dry continental coast on West, harbor opening East (+X) into Giant Central Lake
+  const lx = x - THUNDERHEAD_CAMP_X;
+  const lz = z - THUNDERHEAD_CAMP_Z;
+  const dCamp = Math.hypot(lx, lz);
+  if (dCamp < 72) {
+    const inHarborChannel = lx > 21.5 && Math.abs(lz) < 34;
+    if (dCamp <= 23.2 && lx <= 23.5) {
+      return CAMP_ELEVATION;
+    }
+    if (inHarborChannel && lx <= 58) {
+      const tWater = THREE.MathUtils.smoothstep(lx, 23.2, 34.5);
+      const tFadeLat = THREE.MathUtils.smoothstep(Math.abs(lz), 16, 34);
+      const bankH = THREE.MathUtils.lerp(CAMP_ELEVATION, -3.75, tWater);
+      h = THREE.MathUtils.lerp(bankH, Math.min(h, bankH), tFadeLat);
+    } else if (dCamp < 52 && lx <= 24.5) {
+      const tLand = THREE.MathUtils.smoothstep(dCamp, 23.2, 52);
+      const mainlandTarget = Math.max(2.6, h);
+      h = THREE.MathUtils.lerp(CAMP_ELEVATION, mainlandTarget, tLand);
+    }
+  }
+
+  // Smooth elevated stone pads for all 4 Thunderhead Biome Outposts
+  for (let i = 0; i < THUNDERHEAD_OUTPOST_PADS.length; i++) {
+    const pad = THUNDERHEAD_OUTPOST_PADS[i];
+    const dPad = Math.hypot(x - pad.x, z - pad.z);
+    if (dPad < 36) {
+      const blend = THREE.MathUtils.smoothstep(dPad, 16, 36);
+      h = THREE.MathUtils.lerp(pad.elev, h, blend);
+    }
+  }
+
+  // Smooth flat foundation plateaus for all 8 Thunderhead Watchtowers
+  for (let i = 0; i < THUNDERHEAD_WATCHTOWERS.length; i++) {
+    const wt = THUNDERHEAD_WATCHTOWERS[i];
+    const dWt = Math.hypot(x - wt.x, z - wt.z);
+    if (dWt < 22) {
+      const wtElev = getWatchtowerGroundY(wt.id);
+      const blend = THREE.MathUtils.smoothstep(dWt, 10.5, 22);
+      h = THREE.MathUtils.lerp(wtElev, h, blend);
+    }
+  }
+
+  return h;
+}
+
 export function analyticalGroundHeightAt(
   x: number,
   z: number,
   reserveId: ReserveId = activeTerrainReserveId
 ): number {
+  if (reserveId === 'thunderhead_peaks') return thunderheadGroundHeightAt(x, z);
+  if (reserveId === 'tian_shan') return tianShanGroundHeightAt(x, z);
   return reserveId === 'glacier_basin' ? yukonGroundHeightAt(x, z) : timberlineGroundHeightAt(x, z);
 }
 
 // ===========================================================================
-// HIGH-SPEED PRE-BAKED HEIGHTFIELD CACHES (O(1) Bilinear Lookup at Runtime!)
+// HIGH-SPEED PRE-BAKED HEIGHTFIELD CACHES (Per-Reserve O(1) Bilinear Lookup!)
 // ===========================================================================
-const FINE_GRID_HALF = 780;
-const FINE_GRID_RES = 624; // 2.5m exact spacing over [-780, +780]
-const FINE_GRID_STEP = (FINE_GRID_HALF * 2) / FINE_GRID_RES;
-
 interface TerrainCache {
   fine: Float32Array;
   mesh: Float32Array;
+  fineHalf: number;
+  fineRes: number;
+  fineStep: number;
+  worldSize: number;
+  segments: number;
 }
 
 const terrainCaches = new Map<ReserveId, TerrainCache>();
@@ -401,31 +716,38 @@ function getTerrainCache(reserveId: ReserveId): TerrainCache {
   let cache = terrainCaches.get(reserveId);
   if (cache) return cache;
 
-  const fineSize = FINE_GRID_RES + 1;
+  const isThunderhead = reserveId === 'thunderhead_peaks';
+  const fineHalf = isThunderhead ? 1480 : 780;
+  const fineRes = isThunderhead ? 740 : 624; // 4.0m exact spacing for Thunderhead, 2.5m for standard reserves
+  const fineStep = (fineHalf * 2) / fineRes;
+  const worldSize = getWorldSize(reserveId);
+  const segments = getTerrainSegments(reserveId);
+
+  const fineSize = fineRes + 1;
   const fine = new Float32Array(fineSize * fineSize);
-  for (let iz = 0; iz <= FINE_GRID_RES; iz++) {
-    const wz = -FINE_GRID_HALF + iz * FINE_GRID_STEP;
+  for (let iz = 0; iz <= fineRes; iz++) {
+    const wz = -fineHalf + iz * fineStep;
     const rowOff = iz * fineSize;
-    for (let ix = 0; ix <= FINE_GRID_RES; ix++) {
-      const wx = -FINE_GRID_HALF + ix * FINE_GRID_STEP;
+    for (let ix = 0; ix <= fineRes; ix++) {
+      const wx = -fineHalf + ix * fineStep;
       fine[rowOff + ix] = analyticalGroundHeightAt(wx, wz, reserveId);
     }
   }
 
-  const meshSize = TERRAIN_SEGMENTS + 1;
+  const meshSize = segments + 1;
   const mesh = new Float32Array(meshSize * meshSize);
-  const half = WORLD_SIZE * 0.5;
-  const step = WORLD_SIZE / TERRAIN_SEGMENTS;
-  for (let iz = 0; iz <= TERRAIN_SEGMENTS; iz++) {
+  const half = worldSize * 0.5;
+  const step = worldSize / segments;
+  for (let iz = 0; iz <= segments; iz++) {
     const wz = -half + iz * step;
     const rowOff = iz * meshSize;
-    for (let ix = 0; ix <= TERRAIN_SEGMENTS; ix++) {
+    for (let ix = 0; ix <= segments; ix++) {
       const wx = -half + ix * step;
       mesh[rowOff + ix] = analyticalGroundHeightAt(wx, wz, reserveId);
     }
   }
 
-  cache = { fine, mesh };
+  cache = { fine, mesh, fineHalf, fineRes, fineStep, worldSize, segments };
   terrainCaches.set(reserveId, cache);
   return cache;
 }
@@ -438,25 +760,24 @@ export function groundHeightAt(
   const camp = getCampCoords(reserveId);
   const dxCamp = x - camp.x;
   const dzCamp = z - camp.z;
-  if (dxCamp * dxCamp + dzCamp * dzCamp <= 529) {
-    // Exact flat 2.6m inside Base Camp plateau (radius <= 23m)
+  if (dxCamp * dxCamp + dzCamp * dzCamp <= 529 && dxCamp <= 23.2) {
     return CAMP_ELEVATION;
   }
 
+  const cache = getTerrainCache(reserveId);
   if (
-    x >= -FINE_GRID_HALF &&
-    x < FINE_GRID_HALF &&
-    z >= -FINE_GRID_HALF &&
-    z < FINE_GRID_HALF
+    x >= -cache.fineHalf &&
+    x < cache.fineHalf &&
+    z >= -cache.fineHalf &&
+    z < cache.fineHalf
   ) {
-    const cache = getTerrainCache(reserveId);
-    const gx = (x + FINE_GRID_HALF) / FINE_GRID_STEP;
-    const gz = (z + FINE_GRID_HALF) / FINE_GRID_STEP;
+    const gx = (x + cache.fineHalf) / cache.fineStep;
+    const gz = (z + cache.fineHalf) / cache.fineStep;
     const ix = Math.floor(gx);
     const iz = Math.floor(gz);
     const u = gx - ix;
     const v = gz - iz;
-    const stride = FINE_GRID_RES + 1;
+    const stride = cache.fineRes + 1;
     const idx = iz * stride + ix;
     const h00 = cache.fine[idx];
     const h10 = cache.fine[idx + 1];
@@ -480,16 +801,16 @@ export function renderedTerrainHeightAt(
   reserveId: ReserveId = activeTerrainReserveId
 ): number {
   const cache = getTerrainCache(reserveId);
-  const half = WORLD_SIZE * 0.5;
-  const step = WORLD_SIZE / TERRAIN_SEGMENTS;
-  const gx = THREE.MathUtils.clamp((x + half) / step, 0, TERRAIN_SEGMENTS - 0.0001);
-  const gz = THREE.MathUtils.clamp((z + half) / step, 0, TERRAIN_SEGMENTS - 0.0001);
+  const half = cache.worldSize * 0.5;
+  const step = cache.worldSize / cache.segments;
+  const gx = THREE.MathUtils.clamp((x + half) / step, 0, cache.segments - 0.0001);
+  const gz = THREE.MathUtils.clamp((z + half) / step, 0, cache.segments - 0.0001);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
   const u = gx - ix;
   const v = gz - iz;
 
-  const stride = TERRAIN_SEGMENTS + 1;
+  const stride = cache.segments + 1;
   const idx = iz * stride + ix;
   const h00 = cache.mesh[idx];
   const h10 = cache.mesh[idx + 1];
@@ -551,7 +872,8 @@ function buildBridgeSpec(
   endZ: number,
   reserveId: ReserveId,
   signTitle: string,
-  signSubtitle: string
+  signSubtitle: string,
+  sagMeters = 1.15
 ): RopeBridgeSpec {
   const dx = endX - startX;
   const dz = endZ - startZ;
@@ -569,7 +891,7 @@ function buildBridgeSpec(
     endY,
     length: len,
     halfWidth: 2.45,
-    sagMeters: 1.15,
+    sagMeters,
     ux,
     uz,
     rx: -uz,
@@ -588,6 +910,19 @@ export const TIMBERLINE_ROPE_BRIDGE = buildBridgeSpec(
   'MAINLAND BRIDGE',
   'VEHICLES & TRAIL ACCESS'
 );
+
+// Starter Island South Bridge connecting Timberline Base Camp Island (r=22.5) to Golden Plains Mainland (r=96.0)
+export const TIMBERLINE_STARTER_BRIDGE = buildBridgeSpec(
+  2.0,
+  22.5,
+  2.0,
+  96.0,
+  'timberline',
+  'STARTER ISLAND BRIDGE',
+  'MAINLAND TRAIL & ATVS',
+  0.85
+);
+
 export const YUKON_ROPE_BRIDGE = buildBridgeSpec(
   -316.0,
   42.0,
@@ -606,15 +941,63 @@ export const YUKON_TUNDRA_ROPE_BRIDGE = buildBridgeSpec(
   'TUNDRA TARN BRIDGE',
   'SNOWCATS · HAULERS · FOOT'
 );
+export const TIAN_SHAN_JADE_ROPE_BRIDGE = buildBridgeSpec(
+  -338.0,
+  48.0,
+  -424.0,
+  48.0,
+  'tian_shan',
+  'BAMBOO CROSSING BRIDGE',
+  'SAFARI ROVERS · VEHICLES · FOOT'
+);
+
+// 3 River Bridges crossing NW, NE, and SE rivers in Thunderhead Peaks
+// (SW biome border connects Hilly Timberlands <-> Glacier Spires overland without a river!)
+export const THUNDERHEAD_NW_BRIDGE = buildBridgeSpec(
+  -351.0,
+  -289.0,
+  -289.0,
+  -351.0,
+  'thunderhead_peaks',
+  'TIMBER-BOREAL CROSSING',
+  'ROCKBOUNCERS · TRUCKS · FOOT',
+  0.95
+);
+export const THUNDERHEAD_NE_BRIDGE = buildBridgeSpec(
+  289.0,
+  -351.0,
+  351.0,
+  -289.0,
+  'thunderhead_peaks',
+  'FROST-CRAG CROSSING',
+  'ROCKBOUNCERS · TRUCKS · FOOT',
+  0.95
+);
+export const THUNDERHEAD_SE_BRIDGE = buildBridgeSpec(
+  351.0,
+  289.0,
+  289.0,
+  351.0,
+  'thunderhead_peaks',
+  'GORGE-GLACIER CROSSING',
+  'ROCKBOUNCERS · TRUCKS · FOOT',
+  0.95
+);
 
 export const FOREST_ROPE_BRIDGE = TIMBERLINE_ROPE_BRIDGE;
 
 export function getActiveBridgeSpecs(
   reserveId: ReserveId = activeTerrainReserveId
 ): RopeBridgeSpec[] {
+  if (reserveId === 'thunderhead_peaks') {
+    return [THUNDERHEAD_NW_BRIDGE, THUNDERHEAD_NE_BRIDGE, THUNDERHEAD_SE_BRIDGE];
+  }
+  if (reserveId === 'tian_shan') {
+    return [TIAN_SHAN_JADE_ROPE_BRIDGE];
+  }
   return reserveId === 'glacier_basin'
     ? [YUKON_ROPE_BRIDGE, YUKON_TUNDRA_ROPE_BRIDGE]
-    : [TIMBERLINE_ROPE_BRIDGE];
+    : [TIMBERLINE_STARTER_BRIDGE, TIMBERLINE_ROPE_BRIDGE];
 }
 
 export function getActiveBridgeSpec(reserveId: ReserveId = activeTerrainReserveId): RopeBridgeSpec {
@@ -691,13 +1074,68 @@ export function isPointNearForestBridge(
 }
 
 /**
- * Combined walkable ground height (Base Camp Boat Dock & Active Rope Bridge take priority over water underneath!)
+ * Multi-floor walkable height on Thunderhead Peaks Watchtowers (ground floor Butcher Station vs steep staircase & upper window deck).
+ */
+export function watchtowerWalkableHeightAt(
+  x: number,
+  z: number,
+  reserveId: ReserveId = activeTerrainReserveId,
+  currentY?: number
+): number | null {
+  if (reserveId !== 'thunderhead_peaks') return null;
+
+  for (let i = 0; i < THUNDERHEAD_WATCHTOWERS.length; i++) {
+    const wt = THUNDERHEAD_WATCHTOWERS[i];
+    const dx = x - wt.x;
+    const dz = z - wt.z;
+    if (dx * dx + dz * dz > 130) continue;
+
+    const c = Math.cos(wt.heading);
+    const s = Math.sin(wt.heading);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+
+    const baseY = getWatchtowerGroundY(wt.id);
+    const deckY = baseY + WATCHTOWER_DECK_HEIGHT;
+
+    // 1. Steep Exterior Staircase along East side (lx in [2.15, 3.85], lz from +8.0 at ground to -1.2 at upper landing)
+    if (lx >= 2.15 && lx <= 3.85 && lz >= -2.5 && lz <= 8.2) {
+      const t = THREE.MathUtils.clamp((8.0 - lz) / 9.2, 0, 1);
+      const stairY = baseY + t * WATCHTOWER_DECK_HEIGHT;
+      if (currentY === undefined || currentY >= stairY - 2.4) {
+        return stairY;
+      }
+    }
+
+    // 2. Upper Landing & Panoramic Observation Cabin Deck (6m x 6m)
+    const onCabinDeck = Math.abs(lx) <= WATCHTOWER_DECK_HALF + 0.15 && Math.abs(lz) <= WATCHTOWER_DECK_HALF + 0.15;
+    const onTopLanding = lx >= 1.9 && lx <= 3.9 && lz >= -2.8 && lz <= -0.35;
+    if (onCabinDeck || onTopLanding) {
+      // Allow player to walk cleanly at ground level underneath if they haven't climbed the stairs!
+      if (currentY !== undefined && currentY >= deckY - 2.6) {
+        return deckY;
+      }
+      if (currentY === undefined) {
+        return baseY;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Combined walkable ground height (Watchtower upper decks & stairs, Base Camp Boat Dock, and Rope Bridges).
  */
 export function walkableHeightAt(
   x: number,
   z: number,
-  reserveId: ReserveId = activeTerrainReserveId
+  reserveId: ReserveId = activeTerrainReserveId,
+  currentY?: number
 ): { y: number; onDock: boolean } {
+  const towerY = watchtowerWalkableHeightAt(x, z, reserveId, currentY);
+  if (towerY !== null) {
+    return { y: towerY, onDock: true };
+  }
   const gy = renderedTerrainHeightAt(x, z, reserveId);
   const dockY = dockDeckHeightAt(x, z, reserveId);
   if (dockY !== null && dockY >= gy - 0.08) {
@@ -763,7 +1201,12 @@ export function createTerrain(
   dispose: () => void;
 } {
   const cache = getTerrainCache(reserveId);
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
+  const geo = new THREE.PlaneGeometry(
+    cache.worldSize,
+    cache.worldSize,
+    cache.segments,
+    cache.segments
+  );
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
@@ -776,7 +1219,8 @@ export function createTerrain(
   terrainMesh.receiveShadow = true;
   terrainMesh.name = 'terrain';
 
-  const waterGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 54, 54);
+  const waterSegs = reserveId === 'thunderhead_peaks' ? 76 : 54;
+  const waterGeo = new THREE.PlaneGeometry(cache.worldSize, cache.worldSize, waterSegs, waterSegs);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMesh = new THREE.Mesh(waterGeo, materials.water);
   waterMesh.position.y = CREEK_WATER_LEVEL;

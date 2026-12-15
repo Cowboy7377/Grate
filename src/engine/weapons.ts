@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Stance, WeaponCategory } from '../types/game';
+import { ReserveId, Stance, WeaponCategory } from '../types/game';
 import { MaterialLibrary } from './materials';
 
 export interface WeaponViewModel {
@@ -9,7 +9,7 @@ export interface WeaponViewModel {
     tier: number,
     hasScope: boolean,
     scopeId?: string | null,
-    isYukonOrigin?: boolean
+    weaponOrigin?: ReserveId | 'global' | boolean
   ) => void;
   triggerRecoil: (category: WeaponCategory) => void;
   update: (
@@ -69,6 +69,38 @@ export function createWeaponViewModel(
     metalness: 0.25,
     clearcoat: 1.0,
   });
+  const tianShanLacquerMat = new THREE.MeshStandardMaterial({ color: 0x6b221a, roughness: 0.38, metalness: 0.12 });
+  const damascusSteelMat = new THREE.MeshPhysicalMaterial({
+    color: 0x3b444b,
+    roughness: 0.22,
+    metalness: 0.94,
+    clearcoat: 0.42,
+  });
+  const jadeOpticMat = new THREE.MeshPhysicalMaterial({
+    color: 0x059669,
+    roughness: 0.06,
+    metalness: 0.28,
+    clearcoat: 1.0,
+  });
+  const thCarbonMat = new THREE.MeshStandardMaterial({ color: 0x1e2429, roughness: 0.34, metalness: 0.36 });
+  const thTitaniumMat = new THREE.MeshPhysicalMaterial({
+    color: 0xb6bec6,
+    roughness: 0.16,
+    metalness: 0.96,
+    clearcoat: 0.55,
+  });
+  const thGoldAccentMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd9a83c,
+    roughness: 0.2,
+    metalness: 0.92,
+    clearcoat: 0.45,
+  });
+  const thAlpineOpticMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd97706,
+    roughness: 0.05,
+    metalness: 0.32,
+    clearcoat: 1.0,
+  });
   disposables.push(
     rubberMat,
     matteFinishMat,
@@ -79,7 +111,14 @@ export function createWeaponViewModel(
     pocketBoneMat,
     frostLaminateMat,
     cryoSteelMat,
-    cryoOpticMat
+    cryoOpticMat,
+    tianShanLacquerMat,
+    damascusSteelMat,
+    jadeOpticMat,
+    thCarbonMat,
+    thTitaniumMat,
+    thGoldAccentMat,
+    thAlpineOpticMat
   );
 
   // =========================================================================
@@ -848,6 +887,59 @@ export function createWeaponViewModel(
   saberGroup.rotation.set(-0.48, 0.08, 0.14);
   disposables.push(saberBladeGeo, fullerGeo, knuckleBowGeo, dragoonBranchGeo, saberGripGeo, saberPommelGeo);
 
+  // =========================================================================
+  // 7. LONG-RANGE FIELD BINOCULARS (20x–60x ROOF-PRISM SPOTTING GLASS)
+  // =========================================================================
+  const binocularsGroup = new THREE.Group();
+  binocularsGroup.visible = false;
+  root.add(binocularsGroup);
+
+  const binoTubeGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.019, 0),
+      new THREE.Vector2(0.02, 0.05),
+      new THREE.Vector2(0.022, 0.08),
+      new THREE.Vector2(0.027, 0.14),
+      new THREE.Vector2(0.028, 0.185),
+      new THREE.Vector2(0.024, 0.185),
+      new THREE.Vector2(0.021, 0.16),
+      new THREE.Vector2(0, 0.16),
+    ],
+    16
+  );
+  binoTubeGeo.rotateX(-Math.PI / 2);
+  const binoObjLensGeo = new THREE.CircleGeometry(0.023, 16);
+  const binoEyeLensGeo = new THREE.CircleGeometry(0.015, 14);
+  const binoBridgeGeo = new THREE.BoxGeometry(0.056, 0.016, 0.042);
+  const binoWheelGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.028, 14);
+  binoWheelGeo.rotateX(Math.PI / 2);
+  const binoStrapLugGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.014, 8);
+  binoStrapLugGeo.rotateZ(Math.PI / 2);
+
+  for (const side of [-1, 1]) {
+    const barrel = new THREE.Mesh(binoTubeGeo, rubberMat);
+    barrel.position.set(side * 0.031, 0, 0.06);
+    const collar = new THREE.Mesh(ringGeo, thGoldAccentMat);
+    collar.scale.set(1.42, 1.42, 0.7);
+    collar.position.set(side * 0.031, 0, -0.105);
+    const objLens = new THREE.Mesh(binoObjLensGeo, thAlpineOpticMat);
+    objLens.position.set(side * 0.031, 0, -0.125);
+    objLens.rotation.y = Math.PI;
+    const eyeLens = new THREE.Mesh(binoEyeLensGeo, cryoOpticMat);
+    eyeLens.position.set(side * 0.031, 0, 0.062);
+    const lug = new THREE.Mesh(binoStrapLugGeo, materials.brassAccent);
+    lug.position.set(side * 0.06, 0, 0.01);
+    binocularsGroup.add(barrel, collar, objLens, eyeLens, lug);
+  }
+  const binoBridge = new THREE.Mesh(binoBridgeGeo, matteFinishMat);
+  binoBridge.position.set(0, 0.004, -0.02);
+  const binoWheel = new THREE.Mesh(binoWheelGeo, thGoldAccentMat);
+  binoWheel.position.set(0, 0.016, -0.015);
+  binocularsGroup.add(binoBridge, binoWheel);
+  binocularsGroup.rotation.set(0.08, -0.06, 0);
+  disposables.push(binoTubeGeo, binoObjLensGeo, binoEyeLensGeo, binoBridgeGeo, binoWheelGeo, binoStrapLugGeo);
+
   root.position.set(0.22, -0.21, -0.4);
   camera.add(root);
 
@@ -859,7 +951,17 @@ export function createWeaponViewModel(
 
   return {
     root,
-    setActiveWeapon: (category, tier, hasScope, scopeId, isYukonOrigin = false) => {
+    setActiveWeapon: (category, tier, hasScope, scopeId, weaponOrigin = false) => {
+      const origin: ReserveId | 'global' =
+        weaponOrigin === true
+          ? 'glacier_basin'
+          : weaponOrigin === false
+            ? 'timberline'
+            : weaponOrigin;
+      const isYukonOrigin = origin === 'glacier_basin';
+      const isTianShanOrigin = origin === 'tian_shan';
+      const isThunderheadOrigin = origin === 'thunderhead_peaks';
+
       activeCat = category;
       rifleGroup.visible = category === 'rifle';
       shotgunGroup.visible = category === 'shotgun';
@@ -867,28 +969,51 @@ export function createWeaponViewModel(
       knifeGroup.visible = category === 'knife';
       daggerGroup.visible = category === 'dagger';
       saberGroup.visible = category === 'saber';
+      binocularsGroup.visible = category === 'binoculars';
 
       // Select exact bespoke rifle model by tier
       carbineVariant.visible = category === 'rifle' && tier <= 1;
       boltVariant.visible = category === 'rifle' && tier === 2;
       alpineVariant.visible = category === 'rifle' && tier >= 3;
 
-      // Apply Yukon Cryo-Grade finish (frost laminate stock + brushed cryo stainless barrel) vs Timberline finishes
-      carbineStockMesh.material = isYukonOrigin ? frostLaminateMat : materials.rifleStock;
-      carbineBarrel.material = isYukonOrigin ? cryoSteelMat : materials.rifleSteel;
-      boltStockMesh.material = isYukonOrigin ? frostLaminateMat : darkWalnutMat;
-      rifleBarrel.material = isYukonOrigin ? cryoSteelMat : matteFinishMat;
-      alpineStockMesh.material = isYukonOrigin ? frostLaminateMat : alpineOliveMat;
-      alpineBarrel.material = isYukonOrigin ? cryoSteelMat : matteFinishMat;
-      pumpStockMesh.material = isYukonOrigin ? frostLaminateMat : rubberMat;
-      pumpTopBarrel.material = isYukonOrigin ? cryoSteelMat : matteFinishMat;
-      ouStockMesh.material = isYukonOrigin ? frostLaminateMat : materials.rifleStock;
-      ouTopBarrel.material = isYukonOrigin ? cryoSteelMat : materials.rifleSteel;
-      ouBotBarrel.material = isYukonOrigin ? cryoSteelMat : materials.rifleSteel;
+      const pickStock = (fallbackMat: THREE.Material) =>
+        isThunderheadOrigin
+          ? thCarbonMat
+          : isYukonOrigin
+            ? frostLaminateMat
+            : isTianShanOrigin
+              ? tianShanLacquerMat
+              : fallbackMat;
+      const pickBarrel = (fallbackMat: THREE.Material) =>
+        isThunderheadOrigin
+          ? tier >= 3
+            ? thGoldAccentMat
+            : thTitaniumMat
+          : isYukonOrigin
+            ? cryoSteelMat
+            : isTianShanOrigin
+              ? damascusSteelMat
+              : fallbackMat;
+
+      (carbineStockMesh.material as any) = pickStock(materials.rifleStock);
+      (carbineBarrel.material as any) = pickBarrel(materials.rifleSteel);
+      (boltStockMesh.material as any) = pickStock(darkWalnutMat);
+      (rifleBarrel.material as any) = pickBarrel(matteFinishMat);
+      (alpineStockMesh.material as any) = pickStock(alpineOliveMat);
+      (alpineBarrel.material as any) = pickBarrel(matteFinishMat);
+      (pumpStockMesh.material as any) = pickStock(rubberMat);
+      (pumpTopBarrel.material as any) = pickBarrel(matteFinishMat);
+      (ouStockMesh.material as any) = pickStock(materials.rifleStock);
+      (ouTopBarrel.material as any) = pickBarrel(materials.rifleSteel);
+      (ouBotBarrel.material as any) = isThunderheadOrigin ? thGoldAccentMat : pickBarrel(materials.rifleSteel);
 
       // Select exact bespoke shotgun & revolver model by tier
-      pumpShotgunVariant.visible = category === 'shotgun' && tier <= 1;
-      ouShotgunVariant.visible = category === 'shotgun' && tier >= 2;
+      pumpShotgunVariant.visible = category === 'shotgun' && tier <= 2;
+      ouShotgunVariant.visible = category === 'shotgun' && tier >= 2 && (tier >= 3 || !isThunderheadOrigin);
+      if (category === 'shotgun' && isThunderheadOrigin && tier === 2) {
+        pumpShotgunVariant.visible = true;
+        ouShotgunVariant.visible = false;
+      }
       trailRevolverVariant.visible = category === 'pistol' && tier <= 1;
       grizzlyMagnumVariant.visible = category === 'pistol' && tier >= 2;
 
@@ -907,31 +1032,55 @@ export function createWeaponViewModel(
       } else {
         scopeAttachGroup.position.set(0, tier >= 3 ? 0.004 : 0, 0);
         const lenScale =
-          scopeId === 'scope_glacier_6_24x'
-            ? 1.24
-            : scopeId === 'scope_8_16x'
-              ? 1.18
-              : scopeId === 'scope_cryo_3_9x'
-                ? 1.04
-                : scopeId === 'scope_4_8x'
-                  ? 1.0
-                  : 0.82;
+          scopeId === 'scope_th_12_40x'
+            ? 1.36
+            : scopeId === 'scope_glacier_6_24x' || scopeId === 'scope_celestial_6_24x' || scopeId === 'scope_th_6_24x'
+              ? 1.24
+              : scopeId === 'scope_8_16x'
+                ? 1.18
+                : scopeId === 'scope_cryo_3_9x' || scopeId === 'scope_tian_shan_3_9x'
+                  ? 1.04
+                  : scopeId === 'scope_4_8x'
+                    ? 1.0
+                    : 0.82;
         const radScale =
-          scopeId === 'scope_glacier_6_24x'
-            ? 1.12
-            : scopeId === 'scope_8_16x'
-              ? 1.08
-              : 0.96;
+          scopeId === 'scope_th_12_40x'
+            ? 1.18
+            : scopeId === 'scope_glacier_6_24x' || scopeId === 'scope_celestial_6_24x' || scopeId === 'scope_th_6_24x'
+              ? 1.12
+              : scopeId === 'scope_8_16x'
+                ? 1.08
+                : 0.96;
         scopeAttachGroup.scale.set(radScale, radScale, lenScale);
       }
       const isCryoScope = scopeId === 'scope_cryo_3_9x' || scopeId === 'scope_glacier_6_24x';
-      scopeTube.material = isCryoScope
-        ? cryoSteelMat
-        : scopeId === 'scope_8_16x'
-          ? matteFinishMat
-          : materials.rifleSteel;
-      frontLens.material = isCryoScope ? cryoOpticMat : materials.scopeGlass;
-      rearLens.material = isCryoScope ? cryoOpticMat : materials.scopeGlass;
+      const isJadeScope = scopeId === 'scope_tian_shan_3_9x' || scopeId === 'scope_celestial_6_24x';
+      const isThScope = scopeId === 'scope_th_6_24x' || scopeId === 'scope_th_12_40x';
+      scopeTube.material = isThScope
+        ? scopeId === 'scope_th_12_40x'
+          ? thGoldAccentMat
+          : thTitaniumMat
+        : isCryoScope
+          ? cryoSteelMat
+          : isJadeScope
+            ? damascusSteelMat
+            : scopeId === 'scope_8_16x'
+              ? matteFinishMat
+              : materials.rifleSteel;
+      frontLens.material = isThScope
+        ? thAlpineOpticMat
+        : isCryoScope
+          ? cryoOpticMat
+          : isJadeScope
+            ? jadeOpticMat
+            : materials.scopeGlass;
+      rearLens.material = isThScope
+        ? thAlpineOpticMat
+        : isCryoScope
+          ? cryoOpticMat
+          : isJadeScope
+            ? jadeOpticMat
+            : materials.scopeGlass;
     },
     triggerRecoil: (category) => {
       if (category === 'knife' || category === 'dagger' || category === 'saber') {
@@ -967,19 +1116,23 @@ export function createWeaponViewModel(
         meleeSwingProgress = Math.max(0, meleeSwingProgress - dt / meleeSwingDur);
       }
 
-      const bobFreq = isInWater ? 3.8 : isSprinting ? 11.4 : stance === 'prone' ? 5.2 : 7.2;
-      const bobAmp = isInWater ? 0.85 : isSprinting ? 1.45 : stance === 'prone' ? 0.55 : 1.0;
+      const isSwimmingCrawl = isInWater && isSprinting && moveSpeedRatio > 0.15;
+      const bobFreq = isSwimmingCrawl ? 8.2 : isInWater ? 3.8 : isSprinting ? 11.4 : stance === 'prone' ? 5.2 : 7.2;
+      const bobAmp = isSwimmingCrawl ? 1.7 : isInWater ? 0.85 : isSprinting ? 1.45 : stance === 'prone' ? 0.55 : 1.0;
       const walkBobX = Math.cos(elapsed * bobFreq) * 0.0085 * moveSpeedRatio * bobAmp;
       const walkBobY = Math.abs(Math.sin(elapsed * bobFreq)) * 0.0125 * moveSpeedRatio * bobAmp;
 
       // Sprint barrel cant across chest + energetic arm pump
       const sprintBlend = isSprinting && moveSpeedRatio > 0.15 ? 1 : 0;
-      const sprintOffX = sprintBlend * (isMelee ? -0.025 : -0.045);
-      const sprintOffY = sprintBlend * -0.028;
+      const swimStrokeX = isSwimmingCrawl ? Math.sin(elapsed * 7.6) * 0.065 : 0;
+      const swimStrokeY = isSwimmingCrawl ? -0.055 + Math.cos(elapsed * 7.6) * 0.025 : 0;
+      const swimStrokeRotZ = isSwimmingCrawl ? Math.sin(elapsed * 7.6) * 0.24 : 0;
+      const sprintOffX = sprintBlend * (isMelee ? -0.025 : -0.045) + swimStrokeX;
+      const sprintOffY = sprintBlend * -0.028 + swimStrokeY;
       const sprintOffZ = sprintBlend * 0.024;
-      const sprintRotX = sprintBlend * (isMelee ? -0.14 : -0.09);
+      const sprintRotX = sprintBlend * (isMelee ? -0.14 : -0.09) + (isSwimmingCrawl ? -0.22 : 0);
       const sprintRotY = sprintBlend * (isMelee ? 0.24 : 0.38);
-      const sprintRotZ = sprintBlend * (isMelee ? -0.22 : -0.16);
+      const sprintRotZ = sprintBlend * (isMelee ? -0.22 : -0.16) + swimStrokeRotZ;
 
       // Jump / fall inertia lag & cushioned landing dip
       const airOffY = THREE.MathUtils.clamp(-airVelY * 0.008, -0.055, 0.045) - landDip * 0.42;
@@ -990,9 +1143,9 @@ export function createWeaponViewModel(
       const waterRotZ = isInWater ? Math.cos(elapsed * 3.1) * 0.055 : 0;
       const stanceOffY = stance === 'prone' ? 0.014 : stance === 'crouch' ? -0.006 : 0;
 
-      const baseX = activeCat === 'pistol' ? 0.19 : isMelee ? 0.24 : 0.22;
-      const baseY = activeCat === 'pistol' ? -0.18 : activeCat === 'saber' ? -0.22 : isMelee ? -0.19 : -0.21;
-      const baseZ = activeCat === 'pistol' ? -0.34 : isMelee ? -0.36 : -0.4;
+      const baseX = activeCat === 'binoculars' ? 0.18 : activeCat === 'pistol' ? 0.19 : isMelee ? 0.24 : 0.22;
+      const baseY = activeCat === 'binoculars' ? -0.17 : activeCat === 'pistol' ? -0.18 : activeCat === 'saber' ? -0.22 : isMelee ? -0.19 : -0.21;
+      const baseZ = activeCat === 'binoculars' ? -0.32 : activeCat === 'pistol' ? -0.34 : isMelee ? -0.36 : -0.4;
 
       let swingOffX = 0;
       let swingOffY = 0;

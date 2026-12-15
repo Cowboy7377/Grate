@@ -73,6 +73,8 @@ export function buildForestRopeBridge(
   bridgeSpec?: RopeBridgeSpec
 ): THREE.Group {
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
+  const isThunderhead = reserveId === 'thunderhead_peaks';
   const spec = bridgeSpec ?? getActiveBridgeSpec(reserveId);
   const {
     startX,
@@ -95,31 +97,49 @@ export function buildForestRopeBridge(
     startZ + ls * uz - lx * ux,
   ];
 
-  // Hemp rope material (frosted braided cordage in Yukon, natural manila in Timberline)
-  const hempTex = makeTwistedHempTexture(isYukon);
+  // Hemp rope material (steel-core frosted cable in Yukon/Thunderhead, natural manila in Timberline/Tian Shan)
+  const hempTex = makeTwistedHempTexture(isYukon || isThunderhead);
   const ropeMat = new THREE.MeshStandardMaterial({
     map: hempTex,
-    roughness: isYukon ? 0.88 : 0.92,
-    metalness: 0.02,
+    roughness: isThunderhead ? 0.62 : isYukon ? 0.88 : 0.92,
+    metalness: isThunderhead ? 0.42 : 0.02,
   });
   const plankWoodMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: isYukon ? 0.82 : 0.86,
+    roughness: isYukon || isThunderhead ? 0.82 : 0.86,
     metalness: 0.04,
   });
   const ironBracketMat = new THREE.MeshStandardMaterial({
-    color: isYukon ? 0x7b8892 : 0x26292c,
-    roughness: isYukon ? 0.36 : 0.45,
-    metalness: isYukon ? 0.8 : 0.78,
+    color: isYukon ? 0x7b8892 : isThunderhead ? 0x454d55 : isTianShan ? 0x2a241d : 0x26292c,
+    roughness: isYukon ? 0.36 : isThunderhead ? 0.4 : isTianShan ? 0.52 : 0.45,
+    metalness: isYukon ? 0.8 : isThunderhead ? 0.84 : isTianShan ? 0.72 : 0.78,
   });
   const snowCapMat = new THREE.MeshStandardMaterial({
     color: 0xeaf1f7,
     roughness: 0.74,
     metalness: 0.02,
   });
-  const primaryTimberMat = isYukon ? materials.frostTimber : materials.pineBark;
-  const secondaryTimberMat = isYukon ? materials.birchBark : materials.oakBark;
-  const trimTimberMat = isYukon ? materials.frostTimber : materials.cedarWood;
+  const primaryTimberMat = isYukon
+    ? materials.frostTimber
+    : isThunderhead
+      ? materials.oakBark
+      : isTianShan
+        ? materials.oakBark
+        : materials.pineBark;
+  const secondaryTimberMat = isYukon
+    ? materials.birchBark
+    : isThunderhead
+      ? materials.pineBark
+      : isTianShan
+        ? materials.cedarWood
+        : materials.oakBark;
+  const trimTimberMat = isYukon
+    ? materials.frostTimber
+    : isThunderhead
+      ? materials.cedarWood
+      : isTianShan
+        ? materials.pineBark
+        : materials.cedarWood;
   disposables.push(hempTex, ropeMat, plankWoodMat, ironBracketMat, snowCapMat);
 
   const slopeAtT = (t: number): number => {
@@ -357,9 +377,9 @@ export function buildForestRopeBridge(
       const sign = buildHangingSignboard(
         spec.signTitle,
         spec.signSubtitle,
-        isYukon ? '#1c2b3a' : '#3a2617',
-        isYukon ? '#7fb3d5' : '#d49b35',
-        isYukon ? '#edf4fa' : '#f2efe9',
+        isYukon ? '#1c2b3a' : isThunderhead ? '#24292e' : isTianShan ? '#3e2d1b' : '#3a2617',
+        isYukon ? '#7fb3d5' : isThunderhead ? '#d9a441' : isTianShan ? '#d2a24c' : '#d49b35',
+        isYukon ? '#edf4fa' : isThunderhead ? '#f4f1e8' : isTianShan ? '#f6ebd7' : '#f2efe9',
         materials,
         disposables
       );
@@ -506,7 +526,11 @@ export function buildForestRopeBridge(
   const tmpColor = new THREE.Color();
   const cedarTints = isYukon
     ? [0x6f757a, 0x83898e, 0x62686e, 0xb8c4cc, 0x788086]
-    : [0x8e623d, 0x7b5231, 0x996d46, 0x6f4b2f, 0x855c39];
+    : isThunderhead
+      ? [0x675b50, 0x7c6d5f, 0x564c42, 0x8a7969, 0x706358]
+      : isTianShan
+        ? [0x6e4c2e, 0x825a37, 0x5c3e24, 0x91673f, 0x755233]
+        : [0x8e623d, 0x7b5231, 0x996d46, 0x6f4b2f, 0x855c39];
 
   for (let i = 0; i < plankCount; i++) {
     const t = (i + 0.5) / plankCount;

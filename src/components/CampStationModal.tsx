@@ -111,20 +111,53 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
 
   const reserveId = telemetry.activeReserveId;
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
   const reserveDef = getReserveDefinition(reserveId);
 
   const BASE_CAMP_TABS: Array<{ id: CampStationId; label: string; icon: React.ReactNode }> = [
-    { id: 'butcher', label: isYukon ? 'Ice-House Butcher' : 'Butcher', icon: <Scissors className="h-3.5 w-3.5" /> },
-    { id: 'gunsmith', label: isYukon ? 'Cold-Bore Foundry' : 'Weaponsmith', icon: <Swords className="h-3.5 w-3.5" /> },
-    { id: 'house', label: 'Lodge & Chest', icon: <Package className="h-3.5 w-3.5" /> },
-    { id: 'realestate', label: isYukon ? 'Assay & Lodges' : 'Real Estate', icon: <Home className="h-3.5 w-3.5" /> },
-    { id: 'taxidermist', label: isYukon ? 'Permafrost Studio' : 'Taxidermist', icon: <Sparkles className="h-3.5 w-3.5" /> },
-    { id: 'dock', label: isYukon ? 'Icebreaker Harbor' : 'Boat Dock', icon: <Anchor className="h-3.5 w-3.5" /> },
+    {
+      id: 'butcher',
+      label: isYukon ? 'Ice-House Butcher' : isTianShan ? 'Biltong Smokehouse' : 'Butcher',
+      icon: <Scissors className="h-3.5 w-3.5" />,
+    },
+    {
+      id: 'gunsmith',
+      label: isYukon ? 'Cold-Bore Foundry' : isTianShan ? 'Big-Game Armory' : 'Weaponsmith',
+      icon: <Swords className="h-3.5 w-3.5" />,
+    },
+    {
+      id: 'house',
+      label: isTianShan ? 'Safari Camp & Chest' : 'Lodge & Chest',
+      icon: <Package className="h-3.5 w-3.5" />,
+    },
+    {
+      id: 'realestate',
+      label: isYukon ? 'Assay & Lodges' : isTianShan ? 'Safari Estate' : 'Real Estate',
+      icon: <Home className="h-3.5 w-3.5" />,
+    },
+    {
+      id: 'taxidermist',
+      label: isYukon ? 'Permafrost Studio' : isTianShan ? 'Kopje Taxidermy' : 'Taxidermist',
+      icon: <Sparkles className="h-3.5 w-3.5" />,
+    },
+    {
+      id: 'dock',
+      label: isYukon ? 'Icebreaker Harbor' : isTianShan ? 'River Landing Pier' : 'Boat Dock',
+      icon: <Anchor className="h-3.5 w-3.5" />,
+    },
   ];
 
   const OUTPOST_TABS: Array<{ id: CampStationId; label: string; icon: React.ReactNode }> = [
-    { id: 'vehicle', label: isYukon ? 'Tracked Fleet' : 'Vehicle Outfitter', icon: <Car className="h-3.5 w-3.5" /> },
-    { id: 'trader', label: isYukon ? 'Kallik Calls' : 'Native Trapper', icon: <Feather className="h-3.5 w-3.5" /> },
+    {
+      id: 'vehicle',
+      label: isYukon ? 'Tracked Fleet' : isTianShan ? 'Safari Fleet' : 'Vehicle Outfitter',
+      icon: <Car className="h-3.5 w-3.5" />,
+    },
+    {
+      id: 'trader',
+      label: isYukon ? 'Kallik Calls' : isTianShan ? 'Tracker Calls' : 'Native Trapper',
+      icon: <Feather className="h-3.5 w-3.5" />,
+    },
   ];
 
   const isOutpostStation = station === 'vehicle' || station === 'trader';
@@ -150,8 +183,16 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
   const reserveScopes = getScopesForReserve(reserveId);
   const reserveVehicles = getVehiclesForReserve(reserveId);
   const reserveCalls = getCallsForReserve(reserveId);
-  const smallWaterSpec = isYukon ? VEHICLE_CATALOG.arctic_kayak : VEHICLE_CATALOG.paddle_boat;
-  const rentalBoatSpec = isYukon ? VEHICLE_CATALOG.glacier_skiff : VEHICLE_CATALOG.motor_boat;
+  const smallWaterSpec = isYukon
+    ? VEHICLE_CATALOG.arctic_kayak
+    : isTianShan
+      ? VEHICLE_CATALOG.asian_sampan
+      : VEHICLE_CATALOG.paddle_boat;
+  const rentalBoatSpec = isYukon
+    ? VEHICLE_CATALOG.glacier_skiff
+    : isTianShan
+      ? VEHICLE_CATALOG.jade_jet_boat
+      : VEHICLE_CATALOG.motor_boat;
 
   const ownedWeapons = [
     ...telemetry.hotbar.filter((i): i is NonNullable<typeof i> => Boolean(i && i.kind === 'weapon')),
@@ -382,7 +423,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#17241C]/80 p-4">
                 <div>
                   <h3 className="font-display text-lg font-semibold">
-                    {isYukon ? 'Ice-House Butcher & Frost Trough' : 'Camp Butcher & Meat Locker'}
+                    {isYukon
+                      ? 'Ice-House Butcher & Frost Trough'
+                      : isTianShan
+                        ? 'Biltong Smokehouse & Provisions'
+                        : 'Camp Butcher & Meat Locker'}
                   </h3>
                   <p className="text-xs text-[#9BB09F]">
                     Carry up to 1 Big Game (or 1 {reserveDef.watercraftName}) + 5 Small Game at once, or unload vehicles &amp; boats at camp with [G]. Watercraft cannot be sold.
@@ -456,16 +501,34 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
           {/* 2. WEAPONSMITH / COLD-BORE FOUNDRY */}
           {station === 'gunsmith' && (
             <div className="space-y-6">
-              {isYukon && (
-                <div className="rounded-xl border border-[#7FB3D5]/40 bg-[#0D1B24]/70 p-4 text-xs text-[#E2EEF7]">
-                  <div className="font-semibold uppercase tracking-wide text-[#7FB3D5]">
-                    Subzero Cold-Bore Ballistics Notice
-                  </div>
-                  <p className="mt-1 text-[#9BB09F]">
-                    Carried southern Timberline firearms suffer -38% damage, +45% reload/cycling delay, and wider spread in Yukon Divide subzero air. Forge Cold-Bore Yukon steel &amp; Cryo optics below with Yukon Nuggets ({telemetry.currencyShort}) for full stopping power.
-                  </p>
+              <div
+                className={`rounded-xl border p-4 text-xs ${
+                  isYukon
+                    ? 'border-[#7FB3D5]/40 bg-[#0D1B24]/70 text-[#E2EEF7]'
+                    : isTianShan
+                      ? 'border-[#3A9D6A]/45 bg-[#0D1E17]/75 text-[#E3F5EB]'
+                      : 'border-[#D49B35]/35 bg-[#1C180F]/75 text-[#F2EFE9]'
+                }`}
+              >
+                <div
+                  className={`font-semibold uppercase tracking-wide ${
+                    isYukon ? 'text-[#7FB3D5]' : isTianShan ? 'text-[#4ADE80]' : 'text-[#D49B35]'
+                  }`}
+                >
+                  {isYukon
+                    ? 'Subzero Cold-Bore Ballistics Notice'
+                    : isTianShan
+                      ? 'Thin-Air Highland Ballistics Notice'
+                      : 'Native Reserve Ballistics Notice'}
                 </div>
-              )}
+                <p className="mt-1 text-[#9BB09F]">
+                  {isYukon
+                    ? `Non-native firearms suffer -38% damage, +45% reload delay, wider spread, and failed vital hits in Yukon Divide. Forge Cold-Bore Yukon firearms below with Yukon Nuggets (${telemetry.currencyShort}) for vital penetration.`
+                    : isTianShan
+                      ? `Non-native firearms suffer -60% damage, +45% reload delay, wider dispersion, and failed vital hits here. Outfit native Safari Armory weapons below with Silk Shillings (${telemetry.currencyShort}) for clean vital penetration.`
+                      : `Non-native firearms from Yukon or Tian Shan suffer -38% damage, +45% reload delay, and failed vital hits in Timberline Reserve. Use native Timberline guns (${telemetry.currencyShort}) for clean vital shots.`}
+                </p>
+              </div>
 
               <div>
                 <h3 className="font-display text-lg font-semibold">
@@ -518,7 +581,9 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                 <h3 className="font-display text-lg font-semibold">
                   {isYukon
                     ? 'Cold-Bore Arctic Firearms — Rifles, Shotguns & Sidearms'
-                    : 'Firearms — Rifles, Shotguns & Sidearms'}
+                    : isTianShan
+                      ? 'Savanna Big-Game Firearms — Rifles, Shotguns & Sidearms'
+                      : 'Firearms — Rifles, Shotguns & Sidearms'}
                 </h3>
                 <p className="text-xs text-[#9BB09F]">
                   Higher-priced rifles deliver heavier kinetic stopping power. Shotguns fire multi-pellet spreads for waterfowl, grouse/birds &amp; rushing predators.
@@ -568,7 +633,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
 
               <div>
                 <h3 className="font-display text-lg font-semibold">
-                  {isYukon ? 'Nitrogen-Purged Cryo Optics' : 'Precision Optical Scopes'}
+                  {isYukon
+                    ? 'Nitrogen-Purged Cryo Optics'
+                    : isTianShan
+                      ? 'Jade-Coated Highland Optics'
+                      : 'Precision Optical Scopes'}
                 </h3>
                 <p className="text-xs text-[#9BB09F]">
                   Buy an optical scope for clear long-range magnification &amp; mil-dot wind holdover!
@@ -916,7 +985,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
             <div className="space-y-5">
               <div className="rounded-xl border border-white/10 bg-[#17241C]/80 p-4">
                 <h3 className="font-display text-lg font-semibold">
-                  {isYukon ? 'Permafrost Preservation Studio' : 'Taxidermy Studio'}
+                  {isYukon
+                    ? 'Permafrost Preservation Studio'
+                    : isTianShan
+                      ? 'Kopje Trophy & Curing Rondavel'
+                      : 'Taxidermy Studio'}
                 </h3>
                 <p className="text-xs text-[#9BB09F]">
                   Pay {telemetry.currencyLabel} to turn any carried animal into a permanent trophy mount! After mounting, pick it up and carry it back to your Lodge.
@@ -995,7 +1068,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
             <div className="space-y-4">
               <div className="rounded-xl border border-white/10 bg-[#17241C]/80 p-4">
                 <h3 className="font-display text-lg font-semibold">
-                  {isYukon ? 'Glacial Icebreaker Harbor' : 'Center Island Harbor Dock'}
+                  {isYukon
+                    ? 'Glacial Icebreaker Harbor'
+                    : isTianShan
+                      ? 'Bamboo Groves River Pier'
+                      : 'Center Island Harbor Dock'}
                 </h3>
                 <p className="text-xs text-[#9BB09F]">
                   You cannot drive or board vessels while holding animals in your hands — walk beside any moored vessel with [F] to load cargo first, then board!
@@ -1071,7 +1148,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
             <div className="space-y-4">
               <div className="rounded-xl border border-white/10 bg-[#17241C]/80 p-4">
                 <h3 className="font-display text-lg font-semibold">
-                  {isYukon ? 'Yukon Subarctic Tracked Fleet' : 'Backcountry Land Vehicles'}
+                  {isYukon
+                    ? 'Yukon Subarctic Tracked Fleet'
+                    : isTianShan
+                      ? 'African Safari Overland Fleet'
+                      : 'Backcountry Land Vehicles'}
                 </h3>
                 <p className="text-xs text-[#9BB09F]">
                   Single-time purchase in {reserveDef.name}! Every vehicle carries a free {reserveDef.watercraftName} mounted on its rack — take it off with [V] and drop it in water with [G]/[V] to ferry heavy loads back to Base Camp.
@@ -1132,7 +1213,9 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                   <h3 className="font-display text-lg font-semibold">
                     {isYukon
                       ? 'Kallik Stone — Yukon Species Call Lodge'
-                      : 'Native Trapper Call Trading Post'}
+                      : isTianShan
+                        ? 'Zuberi Moyo — Bamboo Tracker Calls'
+                        : 'Native Trapper Call Trading Post'}
                   </h3>
                   <p className="text-xs text-[#9BB09F]">
                     You begin with 0 animal calls in this reserve. Buy either of these 2 rotating calls using {telemetry.currencyLabel} or by bartering the requested animal carcass!

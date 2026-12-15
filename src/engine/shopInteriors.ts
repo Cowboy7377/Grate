@@ -36,15 +36,24 @@ export interface ShopInteriorSystem {
   dispose: () => void;
 }
 
-function makeBlueprintTexture(isYukon = false): THREE.CanvasTexture {
+function makeBlueprintTexture(
+  mode: 'timberline' | 'yukon' | 'tian_shan' | 'thunderhead' = 'timberline'
+): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = isYukon ? '#142d46' : '#1b3b5a';
+  const isYukon = mode === 'yukon';
+  const isTianShan = mode === 'tian_shan';
+  const isThunderhead = mode === 'thunderhead';
+  ctx.fillStyle = isThunderhead ? '#1f1629' : isTianShan ? '#5e4326' : isYukon ? '#142d46' : '#1b3b5a';
   ctx.fillRect(0, 0, 256, 256);
 
-  ctx.strokeStyle = 'rgba(180, 220, 255, 0.22)';
+  ctx.strokeStyle = isThunderhead
+    ? 'rgba(130, 224, 194, 0.24)'
+    : isTianShan
+      ? 'rgba(245, 213, 150, 0.25)'
+      : 'rgba(180, 220, 255, 0.22)';
   ctx.lineWidth = 1;
   for (let i = 16; i < 256; i += 16) {
     ctx.beginPath();
@@ -55,10 +64,28 @@ function makeBlueprintTexture(isYukon = false): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#e8f4ff';
+  ctx.strokeStyle = isThunderhead ? '#d7f9ea' : isTianShan ? '#f5deb3' : '#e8f4ff';
   ctx.lineWidth = 2.5;
   ctx.strokeRect(20, 20, 216, 216);
-  if (isYukon) {
+  if (isThunderhead) {
+    // 7-Tier Layton Crown Manor Twin Trophy Wings & Cupola
+    ctx.strokeRect(40, 86, 176, 98);
+    ctx.strokeRect(86, 54, 84, 32);
+    ctx.beginPath();
+    ctx.moveTo(40, 86);
+    ctx.lineTo(128, 30);
+    ctx.lineTo(216, 86);
+    ctx.stroke();
+  } else if (isTianShan) {
+    // Circular Rondavel + Veranda Safari Manor Blueprint
+    ctx.beginPath();
+    ctx.arc(128, 118, 52, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(128, 118, 22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeRect(56, 152, 144, 42);
+  } else if (isYukon) {
     // Steep A-frame / Clerestory elevation lines
     ctx.beginPath();
     ctx.moveTo(42, 188);
@@ -75,10 +102,20 @@ function makeBlueprintTexture(isYukon = false): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  ctx.fillStyle = isYukon ? '#7fb3d5' : '#d49b35';
-  ctx.font = 'bold 15px sans-serif';
+  ctx.fillStyle = isThunderhead ? '#6ee7b7' : isTianShan ? '#f3c669' : isYukon ? '#7fb3d5' : '#d49b35';
+  ctx.font = 'bold 14px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(isYukon ? 'YUKON DIVIDE SURVEY PLAN' : 'TIMBERLINE ESTATE PLAN', 128, 224);
+  ctx.fillText(
+    isThunderhead
+      ? 'CROWN MANOR 7-TIER PLAN'
+      : isTianShan
+        ? 'SAFARI ESTATE SURVEY PLAN'
+        : isYukon
+          ? 'YUKON DIVIDE SURVEY PLAN'
+          : 'TIMBERLINE ESTATE PLAN',
+    128,
+    224
+  );
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -86,33 +123,52 @@ function makeBlueprintTexture(isYukon = false): THREE.CanvasTexture {
   return tex;
 }
 
-function makeSurveyTopoTexture(isYukon = false): THREE.CanvasTexture {
+function makeSurveyTopoTexture(
+  mode: 'timberline' | 'yukon' | 'tian_shan' | 'thunderhead' = 'timberline'
+): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = isYukon ? '#dde9f2' : '#dfd0ad';
+  const isYukon = mode === 'yukon';
+  const isTianShan = mode === 'tian_shan';
+  const isThunderhead = mode === 'thunderhead';
+  ctx.fillStyle = isThunderhead ? '#d3dde6' : isTianShan ? '#ebe0c6' : isYukon ? '#dde9f2' : '#dfd0ad';
   ctx.fillRect(0, 0, 256, 256);
 
-  ctx.strokeStyle = isYukon ? '#526e84' : '#6c5032';
+  ctx.strokeStyle = isThunderhead ? '#475569' : isTianShan ? '#7c2d12' : isYukon ? '#526e84' : '#6c5032';
   ctx.lineWidth = 1.8;
   for (let r = 22; r < 110; r += 16) {
     ctx.beginPath();
     ctx.ellipse(128, 128, r * 1.1, r * 0.78, 0.28, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.strokeStyle = isYukon ? '#357ca3' : '#2d687b';
+  ctx.strokeStyle = isThunderhead ? '#0284c7' : isTianShan ? '#059669' : isYukon ? '#357ca3' : '#2d687b';
   ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(86, 8);
-  ctx.quadraticCurveTo(160, 128, 112, 248);
-  ctx.stroke();
-
-  ctx.strokeStyle = isYukon ? '#2b5876' : '#b93829';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(128, 128, 36, 0, Math.PI * 2);
-  ctx.stroke();
+  if (isThunderhead) {
+    // Giant Central Lake + 3 radial rivers
+    ctx.beginPath();
+    ctx.arc(128, 128, 38, 0, Math.PI * 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fill();
+    ctx.stroke();
+    for (const [tx, ty] of [[248, 36], [248, 224], [52, 248]]) {
+      ctx.beginPath();
+      ctx.moveTo(128, 128);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    }
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(86, 8);
+    ctx.quadraticCurveTo(160, 128, 112, 248);
+    ctx.stroke();
+    ctx.strokeStyle = isTianShan ? '#dc2626' : isYukon ? '#2b5876' : '#b93829';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(128, 128, 36, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -182,6 +238,101 @@ function makeWovenFloorRugTexture(accentHex: string): THREE.CanvasTexture {
   return tex;
 }
 
+function makeSafariTerracottaTileTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#8b492b';
+  ctx.fillRect(0, 0, 256, 256);
+  const step = 64;
+  for (let y = 0; y < 256; y += step) {
+    for (let x = 0; x < 256; x += step) {
+      const shade = ((x / step + y / step) % 2 === 0 ? 8 : -8);
+      ctx.fillStyle = `rgb(${139 + shade}, ${73 + Math.round(shade * 0.6)}, ${43 + Math.round(shade * 0.4)})`;
+      ctx.fillRect(x + 3, y + 3, step - 6, step - 6);
+    }
+  }
+  ctx.strokeStyle = '#532c19';
+  ctx.lineWidth = 4;
+  for (let i = 0; i <= 256; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 256);
+    ctx.moveTo(0, i);
+    ctx.lineTo(256, i);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeSafariMakutiThatchTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#8c6b35';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 8) {
+    ctx.fillStyle = y % 16 === 0 ? '#745626' : '#a78447';
+    ctx.fillRect(0, y, 256, 4);
+  }
+  for (let x = 0; x < 256; x += 14) {
+    ctx.strokeStyle = 'rgba(56, 39, 16, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 6, 256);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeSafariKubaRugTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#c8a369';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#332013';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, 232, 232);
+  ctx.strokeStyle = '#7d341a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(24, 24, 208, 208);
+  for (let r = 0; r < 4; r++) {
+    for (let col = 0; col < 4; col++) {
+      const cx = 56 + col * 48;
+      const cy = 56 + r * 48;
+      ctx.fillStyle = (r + col) % 2 === 0 ? '#2b1b10' : '#7b321a';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 16);
+      ctx.lineTo(cx + 16, cy);
+      ctx.lineTo(cx, cy + 16);
+      ctx.lineTo(cx - 16, cy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createShopInteriorSystem(
   scene: THREE.Scene,
   materials: MaterialLibrary,
@@ -199,14 +350,26 @@ export function createShopInteriorSystem(
 
   const stoneTex = makeStoneMasonryTexture('#64615b', '#383530');
   const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.9, metalness: 0.05 });
-  const blueprintTex = makeBlueprintTexture(false);
+  const blueprintTex = makeBlueprintTexture('timberline');
   const blueprintMat = new THREE.MeshStandardMaterial({ map: blueprintTex, roughness: 0.72, metalness: 0.05 });
-  const yukonBlueprintTex = makeBlueprintTexture(true);
+  const yukonBlueprintTex = makeBlueprintTexture('yukon');
   const yukonBlueprintMat = new THREE.MeshStandardMaterial({ map: yukonBlueprintTex, roughness: 0.72, metalness: 0.05 });
-  const topoTex = makeSurveyTopoTexture(false);
+  const tianShanBlueprintTex = makeBlueprintTexture('tian_shan');
+  const tianShanBlueprintMat = new THREE.MeshStandardMaterial({ map: tianShanBlueprintTex, roughness: 0.72, metalness: 0.05 });
+  const thunderheadBlueprintTex = makeBlueprintTexture('thunderhead');
+  const thunderheadBlueprintMat = new THREE.MeshStandardMaterial({
+    map: thunderheadBlueprintTex,
+    roughness: 0.7,
+    metalness: 0.08,
+  });
+  const topoTex = makeSurveyTopoTexture('timberline');
   const topoMat = new THREE.MeshStandardMaterial({ map: topoTex, roughness: 0.85, metalness: 0.0 });
-  const yukonTopoTex = makeSurveyTopoTexture(true);
+  const yukonTopoTex = makeSurveyTopoTexture('yukon');
   const yukonTopoMat = new THREE.MeshStandardMaterial({ map: yukonTopoTex, roughness: 0.85, metalness: 0.0 });
+  const tianShanTopoTex = makeSurveyTopoTexture('tian_shan');
+  const tianShanTopoMat = new THREE.MeshStandardMaterial({ map: tianShanTopoTex, roughness: 0.85, metalness: 0.0 });
+  const thunderheadTopoTex = makeSurveyTopoTexture('thunderhead');
+  const thunderheadTopoMat = new THREE.MeshStandardMaterial({ map: thunderheadTopoTex, roughness: 0.85, metalness: 0.0 });
   const tipiTex = makeTipiInteriorTexture();
   const tipiInteriorMat = new THREE.MeshStandardMaterial({
     map: tipiTex,
@@ -224,12 +387,32 @@ export function createShopInteriorSystem(
   const rugMat = new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92, metalness: 0.0 });
   const arcticRugTex = makeWovenFloorRugTexture('#386e8c');
   const arcticRugMat = new THREE.MeshStandardMaterial({ map: arcticRugTex, roughness: 0.92, metalness: 0.0 });
+  const asianRugTex = makeWovenFloorRugTexture('#7f1d1d');
+  const asianRugMat = new THREE.MeshStandardMaterial({ map: asianRugTex, roughness: 0.92, metalness: 0.0 });
+  const thunderheadRugTex = makeWovenFloorRugTexture('#10b981');
+  const thunderheadRugMat = new THREE.MeshStandardMaterial({ map: thunderheadRugTex, roughness: 0.9, metalness: 0.02 });
+  const sovereignGraniteTex = makeStoneMasonryTexture('#4c5460', '#2a3038');
+  const sovereignGraniteMat = new THREE.MeshStandardMaterial({ map: sovereignGraniteTex, roughness: 0.86, metalness: 0.06 });
+  const walnutTimberMat = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.72, metalness: 0.05 });
+
+  const safariKopjeStoneTex = makeStoneMasonryTexture('#8d7b63', '#524432');
+  const safariKopjeStoneMat = new THREE.MeshStandardMaterial({ map: safariKopjeStoneTex, roughness: 0.92, metalness: 0.04 });
+  const safariTerracottaTex = makeSafariTerracottaTileTexture();
+  const safariTerracottaMat = new THREE.MeshStandardMaterial({ map: safariTerracottaTex, roughness: 0.85, metalness: 0.03 });
+  const safariMakutiTex = makeSafariMakutiThatchTexture();
+  const safariMakutiMat = new THREE.MeshStandardMaterial({ map: safariMakutiTex, roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide });
+  const safariKubaRugTex = makeSafariKubaRugTexture();
+  const safariKubaRugMat = new THREE.MeshStandardMaterial({ map: safariKubaRugTex, roughness: 0.92, metalness: 0.0 });
+  const safariLimewashMat = new THREE.MeshStandardMaterial({ color: 0xe3d2b6, roughness: 0.88, metalness: 0.01, side: THREE.DoubleSide });
+  const safariOchreWallMat = new THREE.MeshStandardMaterial({ color: 0xc28653, roughness: 0.86, metalness: 0.02 });
+  const safariAcaciaMat = new THREE.MeshStandardMaterial({ color: 0x4b331d, roughness: 0.78, metalness: 0.04 });
 
   const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xd8d0bd, roughness: 0.84, metalness: 0.02 });
   const frostWallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8ee, roughness: 0.82, metalness: 0.03 });
   const sageWallMat = new THREE.MeshStandardMaterial({ color: 0x35513f, roughness: 0.8, metalness: 0.04 });
   const arcticNavyMat = new THREE.MeshStandardMaterial({ color: 0x243b4d, roughness: 0.76, metalness: 0.08 });
   const darkSlateMat = new THREE.MeshStandardMaterial({ color: 0x2c2620, roughness: 0.86, metalness: 0.06 });
+  const sovereignObsidianMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.74, metalness: 0.14 });
   const brickMat = new THREE.MeshStandardMaterial({ color: 0x6b3528, roughness: 0.88, metalness: 0.05 });
   const emeraldShadeMat = new THREE.MeshStandardMaterial({ color: 0x1e6043, roughness: 0.35, metalness: 0.1 });
   const copperMat = new THREE.MeshStandardMaterial({ color: 0x8f5638, roughness: 0.42, metalness: 0.72 });
@@ -250,10 +433,18 @@ export function createShopInteriorSystem(
     blueprintMat,
     yukonBlueprintTex,
     yukonBlueprintMat,
+    tianShanBlueprintTex,
+    tianShanBlueprintMat,
+    thunderheadBlueprintTex,
+    thunderheadBlueprintMat,
     topoTex,
     topoMat,
     yukonTopoTex,
     yukonTopoMat,
+    tianShanTopoTex,
+    tianShanTopoMat,
+    thunderheadTopoTex,
+    thunderheadTopoMat,
     tipiTex,
     tipiInteriorMat,
     yukonDomeMat,
@@ -261,11 +452,30 @@ export function createShopInteriorSystem(
     rugMat,
     arcticRugTex,
     arcticRugMat,
+    asianRugTex,
+    asianRugMat,
+    thunderheadRugTex,
+    thunderheadRugMat,
+    sovereignGraniteTex,
+    sovereignGraniteMat,
+    walnutTimberMat,
+    safariKopjeStoneTex,
+    safariKopjeStoneMat,
+    safariTerracottaTex,
+    safariTerracottaMat,
+    safariMakutiTex,
+    safariMakutiMat,
+    safariKubaRugTex,
+    safariKubaRugMat,
+    safariLimewashMat,
+    safariOchreWallMat,
+    safariAcaciaMat,
     creamWallMat,
     frostWallMat,
     sageWallMat,
     arcticNavyMat,
     darkSlateMat,
+    sovereignObsidianMat,
     brickMat,
     emeraldShadeMat,
     copperMat,
@@ -316,7 +526,8 @@ export function createShopInteriorSystem(
     peakH: number,
     wallMat: THREE.Material,
     trimMat: THREE.Material,
-    floorMat: THREE.Material
+    floorMat: THREE.Material,
+    ceilingMat?: THREE.Material
   ) => {
     const hw = w * 0.5;
     const hd = d * 0.5;
@@ -324,7 +535,7 @@ export function createShopInteriorSystem(
     roomHalfD = hd - 0.52;
     doorPos = new THREE.Vector3(0, 0, hd - 0.55);
 
-    // Timber Floor Platform
+    // Floor Platform
     const floorGeo = makeBeveledSlab(w, 0.18, d, 0.015);
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.position.y = -0.09;
@@ -371,7 +582,7 @@ export function createShopInteriorSystem(
     ceilShape.closePath();
     const ceilGeo = new THREE.ExtrudeGeometry(ceilShape, { depth: d + 0.36, bevelEnabled: false });
     ceilGeo.translate(0, 0, -(hd + 0.18));
-    const ceil = new THREE.Mesh(ceilGeo, trimMat);
+    const ceil = new THREE.Mesh(ceilGeo, ceilingMat ?? trimMat);
     roomContent.add(ceil);
 
     const gableFillShape = new THREE.Shape();
@@ -470,28 +681,32 @@ export function createShopInteriorSystem(
 
   const buildGunsmithRoom = () => {
     const isYukon = currentReserveId === 'glacier_basin';
-    const w = 9.2;
-    const d = 8.4;
+    const isTianShan = currentReserveId === 'tian_shan';
+    const isThunderhead = currentReserveId === 'thunderhead_peaks';
+    const w = isThunderhead ? 10.6 : 9.2;
+    const d = isThunderhead ? 9.4 : 8.4;
     const hw = w * 0.5;
     const hd = d * 0.5;
     buildBoxShell(
       w,
       d,
-      3.4,
-      5.1,
-      isYukon ? arcticNavyMat : darkSlateMat,
-      isYukon ? materials.frostTimber : materials.cedarWood,
-      isYukon ? materials.frostTimber : materials.oakBark
+      isThunderhead ? 3.8 : 3.4,
+      isThunderhead ? 5.6 : 5.1,
+      isThunderhead ? sovereignObsidianMat : isYukon ? arcticNavyMat : isTianShan ? safariOchreWallMat : darkSlateMat,
+      isThunderhead ? walnutTimberMat : isYukon ? materials.frostTimber : isTianShan ? safariAcaciaMat : materials.cedarWood,
+      isThunderhead ? sovereignGraniteMat : isYukon ? materials.frostTimber : isTianShan ? safariTerracottaMat : materials.oakBark,
+      isTianShan ? safariMakutiMat : undefined
     );
 
     // Lower stone wainscot dado around armory walls
+    const dadoMat = isThunderhead ? sovereignGraniteMat : isTianShan ? safariKopjeStoneMat : stoneMat;
     const dadoFBGeo = makeBeveledSlab(w - 0.1, 0.85, 0.16, 0.012);
     const dadoLRGeo = makeBeveledSlab(0.16, 0.85, d - 0.1, 0.012);
-    const bDado = new THREE.Mesh(dadoFBGeo, stoneMat);
+    const bDado = new THREE.Mesh(dadoFBGeo, dadoMat);
     bDado.position.set(0, 0.425, -hd + 0.16);
-    const lDado = new THREE.Mesh(dadoLRGeo, stoneMat);
+    const lDado = new THREE.Mesh(dadoLRGeo, dadoMat);
     lDado.position.set(-hw + 0.16, 0.425, 0);
-    const rDado = new THREE.Mesh(dadoLRGeo, stoneMat);
+    const rDado = new THREE.Mesh(dadoLRGeo, dadoMat);
     rDado.position.set(hw - 0.16, 0.425, 0);
     roomContent.add(bDado, lDado, rDado);
     roomDisposables.push(dadoFBGeo, dadoLRGeo);
@@ -626,6 +841,7 @@ export function createShopInteriorSystem(
   };
 
   const buildButcherRoom = () => {
+    const isTianShan = currentReserveId === 'tian_shan';
     const w = 9.2;
     const d = 8.4;
     const hw = w * 0.5;
@@ -635,32 +851,35 @@ export function createShopInteriorSystem(
       d,
       3.35,
       5.0,
-      frostWallMat,
-      materials.frostTimber,
-      stoneMat
+      isTianShan ? safariLimewashMat : frostWallMat,
+      isTianShan ? safariAcaciaMat : materials.frostTimber,
+      isTianShan ? safariTerracottaMat : stoneMat,
+      isTianShan ? safariMakutiMat : undefined
     );
 
-    // Lower Basalt Dado Skirt around Ice-House Walls
+    const wallStoneMat = isTianShan ? safariKopjeStoneMat : stoneMat;
+
+    // Lower Stone Dado Skirt around Walls
     const dadoFBGeo = makeBeveledSlab(w - 0.1, 1.0, 0.16, 0.012);
     const dadoLRGeo = makeBeveledSlab(0.16, 1.0, d - 0.1, 0.012);
-    const bDado = new THREE.Mesh(dadoFBGeo, stoneMat);
+    const bDado = new THREE.Mesh(dadoFBGeo, wallStoneMat);
     bDado.position.set(0, 0.5, -hd + 0.16);
-    const lDado = new THREE.Mesh(dadoLRGeo, stoneMat);
+    const lDado = new THREE.Mesh(dadoLRGeo, wallStoneMat);
     lDado.position.set(-hw + 0.16, 0.5, 0);
-    const rDado = new THREE.Mesh(dadoLRGeo, stoneMat);
+    const rDado = new THREE.Mesh(dadoLRGeo, wallStoneMat);
     rDado.position.set(hw - 0.16, 0.5, 0);
     roomContent.add(bDado, lDado, rDado);
     roomDisposables.push(dadoFBGeo, dadoLRGeo);
 
-    // Arctic Cold-Smoker Stone Firebox in Rear-Left Corner
+    // Smoker Stone Firebox (Yukon Cold-Smoker vs Safari Biltong Curing Hearth)
     const smokerGroup = new THREE.Group();
     smokerGroup.position.set(-hw + 1.05, 0, -hd + 1.15);
     const boxGeo = makeBeveledSlab(1.45, 1.65, 1.15, 0.02);
     const hoodGeo = makeBeveledSlab(1.22, 0.85, 0.95, 0.02);
     const pipeGeo = new THREE.CylinderGeometry(0.18, 0.22, 2.2, 8);
-    const boxMesh = new THREE.Mesh(boxGeo, stoneMat);
+    const boxMesh = new THREE.Mesh(boxGeo, isTianShan ? brickMat : stoneMat);
     boxMesh.position.y = 0.825;
-    const hoodMesh = new THREE.Mesh(hoodGeo, materials.rifleSteel);
+    const hoodMesh = new THREE.Mesh(hoodGeo, isTianShan ? copperMat : materials.rifleSteel);
     hoodMesh.position.y = 2.05;
     const pipeMesh = new THREE.Mesh(pipeGeo, materials.rifleSteel);
     pipeMesh.position.y = 3.45;
@@ -686,7 +905,7 @@ export function createShopInteriorSystem(
     roomDisposables.push(boxGeo, hoodGeo, pipeGeo, hearthGlowGeo, fGeo);
     obstacles.push({ x: -hw + 1.05, z: -hd + 1.15, radius: 1.05 });
 
-    // Overhead Iron Meat Rail + Brass Hooks + Cured Sausage/Venison Links behind Counter
+    // Overhead Meat / Biltong Rail + Brass Hooks + Hanging Cuts behind Counter
     const railCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-1.45, 0, -hd + 0.65),
       new THREE.Vector3(-1.45, 2.72, -hd + 0.65),
@@ -696,7 +915,7 @@ export function createShopInteriorSystem(
     const railGeo = new THREE.TubeGeometry(railCurve, 12, 0.05, 7, false);
     const hookGeo = new THREE.TorusGeometry(0.065, 0.015, 6, 12, Math.PI * 1.4);
     const linkGeo = new THREE.CapsuleGeometry(0.068, 0.34, 5, 8);
-    roomContent.add(new THREE.Mesh(railGeo, materials.rifleSteel));
+    roomContent.add(new THREE.Mesh(railGeo, isTianShan ? safariAcaciaMat : materials.rifleSteel));
     roomDisposables.push(railGeo, hookGeo, linkGeo);
     for (const hx of [-0.75, 0.05, 0.85, 1.65, 2.25]) {
       const hook = new THREE.Mesh(hookGeo, materials.brassAccent);
@@ -707,12 +926,12 @@ export function createShopInteriorSystem(
       roomContent.add(hook, link);
     }
 
-    // End-Grain Maple Butcher Block Counter + Cleaver + Brass Balance Scale
+    // Butcher Block Counter + Cleaver + Brass Balance Scale
     const blockGeo = makeBeveledSlab(3.15, 0.96, 0.96, 0.02);
     const blockTopGeo = makeBeveledSlab(3.25, 0.14, 1.04, 0.015);
-    const blockBase = new THREE.Mesh(blockGeo, materials.frostTimber);
+    const blockBase = new THREE.Mesh(blockGeo, isTianShan ? safariAcaciaMat : materials.frostTimber);
     blockBase.position.set(0.35, 0.48, -1.25);
-    const blockTop = new THREE.Mesh(blockTopGeo, creamWallMat);
+    const blockTop = new THREE.Mesh(blockTopGeo, isTianShan ? safariLimewashMat : creamWallMat);
     blockTop.position.set(0.35, 1.01, -1.25);
     roomContent.add(blockBase, blockTop);
     roomDisposables.push(blockGeo, blockTopGeo);
@@ -747,32 +966,56 @@ export function createShopInteriorSystem(
     roomContent.add(scalePole, scaleBeam, panL, panR);
     roomDisposables.push(scalePoleGeo, scaleBeamGeo, panGeo);
 
-    // Riveted Zinc Ice Chests, Glacial Ice Blocks & Brine Barrels
-    const iceChestGeo = makeBeveledSlab(1.55, 0.78, 0.85, 0.02);
-    const iceChest = new THREE.Mesh(iceChestGeo, materials.galvanizedZinc);
-    iceChest.position.set(hw - 1.1, 0.39, -1.15);
-    const iceBlockGeo = makeBeveledSlab(0.55, 0.42, 0.45, 0.025);
-    const ice1 = new THREE.Mesh(iceBlockGeo, frostedGlassMat);
-    ice1.position.set(hw - 1.1, 0.99, -1.15);
+    if (isTianShan) {
+      // Safari Biltong Prep Table, Woven Spice Baskets & Copper Salt Pots
+      const prepGeo = makeBeveledSlab(1.55, 0.78, 0.85, 0.02);
+      const prep = new THREE.Mesh(prepGeo, safariAcaciaMat);
+      prep.position.set(hw - 1.1, 0.39, -1.15);
+      const basketGeo = new THREE.CylinderGeometry(0.28, 0.22, 0.24, 10);
+      const b1 = new THREE.Mesh(basketGeo, safariMakutiMat);
+      b1.position.set(hw - 1.32, 0.9, -1.15);
+      const potGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.3, 10);
+      const pot = new THREE.Mesh(potGeo, copperMat);
+      pot.position.set(hw - 0.85, 0.93, -1.12);
+      roomContent.add(prep, b1, pot);
+      roomDisposables.push(prepGeo, basketGeo, potGeo);
+
+      const rugGeo = new THREE.PlaneGeometry(3.8, 3.6);
+      rugGeo.rotateX(-Math.PI / 2);
+      const rug = new THREE.Mesh(rugGeo, safariKubaRugMat);
+      rug.position.set(0.1, 0.015, 0.65);
+      roomContent.add(rug);
+      roomDisposables.push(rugGeo);
+    } else {
+      // Riveted Zinc Ice Chests & Glacial Ice Blocks (Yukon)
+      const iceChestGeo = makeBeveledSlab(1.55, 0.78, 0.85, 0.02);
+      const iceChest = new THREE.Mesh(iceChestGeo, materials.galvanizedZinc);
+      iceChest.position.set(hw - 1.1, 0.39, -1.15);
+      const iceBlockGeo = makeBeveledSlab(0.55, 0.42, 0.45, 0.025);
+      const ice1 = new THREE.Mesh(iceBlockGeo, frostedGlassMat);
+      ice1.position.set(hw - 1.1, 0.99, -1.15);
+      roomContent.add(iceChest, ice1);
+      roomDisposables.push(iceChestGeo, iceBlockGeo);
+    }
+
     const barrel1 = buildOakBarrel(materials, roomDisposables, 0.96);
     barrel1.position.set(-hw + 1.05, 0, 1.65);
     const barrel2 = buildOakBarrel(materials, roomDisposables, 0.86);
     barrel2.position.set(hw - 1.05, 0, 2.05);
-    roomContent.add(iceChest, ice1, barrel1, barrel2);
-    roomDisposables.push(iceChestGeo, iceBlockGeo);
+    roomContent.add(barrel1, barrel2);
     obstacles.push({ x: hw - 1.1, z: -1.15, radius: 0.95 });
     obstacles.push({ x: -hw + 1.05, z: 1.65, radius: 0.58 });
     obstacles.push({ x: hw - 1.05, z: 2.05, radius: 0.58 });
 
-    // Master Butcher NPC (Sven Halvorsen) behind Butcher Counter
+    // Master Butcher NPC behind Counter
     npcPos = new THREE.Vector3(0.35, 0, -2.35);
     const npc = buildSculptedNpc(
-      materials.arcticSlateFur,
-      materials.snowWhiteFur,
+      isTianShan ? materials.clothButcher : materials.arcticSlateFur,
+      isTianShan ? materials.leatherMat : materials.snowWhiteFur,
       materials,
       true,
       roomDisposables,
-      { beardMat: creamWallMat }
+      { beardMat: isTianShan ? materials.charredLog : creamWallMat }
     );
     npc.position.copy(npcPos);
     roomContent.add(npc);
@@ -786,24 +1029,45 @@ export function createShopInteriorSystem(
 
   const buildTaxidermistRoom = () => {
     const isYukon = currentReserveId === 'glacier_basin';
-    const w = 9.6;
-    const d = 8.8;
+    const isTianShan = currentReserveId === 'tian_shan';
+    const isThunderhead = currentReserveId === 'thunderhead_peaks';
+    const w = isThunderhead ? 11.2 : 9.6;
+    const d = isThunderhead ? 9.8 : 8.8;
     const hw = w * 0.5;
     const hd = d * 0.5;
     buildBoxShell(
       w,
       d,
-      3.5,
-      5.2,
-      isYukon ? materials.frostTimber : materials.cedarWood,
-      isYukon ? materials.galvanizedZinc : materials.pineBark,
-      isYukon ? materials.frostTimber : materials.oakBark
+      isThunderhead ? 3.9 : 3.5,
+      isThunderhead ? 5.8 : 5.2,
+      isThunderhead ? sageWallMat : isYukon ? materials.frostTimber : isTianShan ? safariLimewashMat : materials.cedarWood,
+      isThunderhead ? walnutTimberMat : isYukon ? materials.galvanizedZinc : isTianShan ? safariAcaciaMat : materials.pineBark,
+      isThunderhead ? walnutTimberMat : isYukon ? materials.frostTimber : isTianShan ? safariTerracottaMat : materials.oakBark,
+      isTianShan ? safariMakutiMat : undefined
     );
+
+    if (isTianShan || isThunderhead) {
+      // Kopje or Sovereign Granite dado skirt
+      const dadoFBGeo = makeBeveledSlab(w - 0.1, 0.92, 0.16, 0.012);
+      const dadoLRGeo = makeBeveledSlab(0.16, 0.92, d - 0.1, 0.012);
+      const dMat = isThunderhead ? sovereignGraniteMat : safariKopjeStoneMat;
+      const bD = new THREE.Mesh(dadoFBGeo, dMat);
+      bD.position.set(0, 0.46, -hd + 0.16);
+      const lD = new THREE.Mesh(dadoLRGeo, dMat);
+      lD.position.set(-hw + 0.16, 0.46, 0);
+      const rD = new THREE.Mesh(dadoLRGeo, dMat);
+      rD.position.set(hw - 0.16, 0.46, 0);
+      roomContent.add(bD, lD, rD);
+      roomDisposables.push(dadoFBGeo, dadoLRGeo);
+    }
 
     // Woven Center Gallery Carpet + Yukon A-Frame Rafter Skylight Panels & Basalt Curing Plinths
     const rugGeo = new THREE.PlaneGeometry(4.6, 5.2);
     rugGeo.rotateX(-Math.PI / 2);
-    const rug = new THREE.Mesh(rugGeo, isYukon ? arcticRugMat : rugMat);
+    const rug = new THREE.Mesh(
+      rugGeo,
+      isThunderhead ? thunderheadRugMat : isYukon ? arcticRugMat : isTianShan ? safariKubaRugMat : rugMat
+    );
     rug.position.set(0, 0.015, 0.1);
     roomContent.add(rug);
     roomDisposables.push(rugGeo);
@@ -834,7 +1098,187 @@ export function createShopInteriorSystem(
       z: number;
       rotY: number;
       isFloor: boolean;
-    }> = isYukon
+    }> = isThunderhead
+      ? [
+          {
+            mount: {
+              id: 'studio_th_elk',
+              species: 'roosevelt_elk',
+              sex: 'male',
+              speciesName: 'Thunderhead Bull Elk',
+              sizeClass: 'big',
+              antlerPoints: 12,
+            },
+            x: -3.65,
+            y: 0,
+            z: -2.85,
+            rotY: 0.55,
+            isFloor: true,
+          },
+          {
+            mount: {
+              id: 'studio_th_ibex',
+              species: 'alpine_ibex',
+              sex: 'male',
+              speciesName: 'Alpine Ibex',
+              sizeClass: 'big',
+              antlerPoints: 4,
+            },
+            x: 3.55,
+            y: 0,
+            z: -2.75,
+            rotY: -0.5,
+            isFloor: true,
+          },
+          {
+            mount: {
+              id: 'studio_th_ram',
+              species: 'rocky_ram',
+              sex: 'male',
+              speciesName: 'Sovereign Rocky Ram',
+              sizeClass: 'big',
+              antlerPoints: 6,
+            },
+            x: 3.65,
+            y: 0,
+            z: 1.65,
+            rotY: -2.2,
+            isFloor: true,
+          },
+          {
+            mount: {
+              id: 'studio_th_goldeneye',
+              species: 'goldeneye_duck',
+              sex: 'male',
+              speciesName: "Barrow's Goldeneye",
+              sizeClass: 'small',
+            },
+            x: -1.55,
+            y: 2.25,
+            z: -hd + 0.18,
+            rotY: 0,
+            isFloor: false,
+          },
+          {
+            mount: {
+              id: 'studio_th_duck',
+              species: 'thunderhead_duck',
+              sex: 'male',
+              speciesName: 'Thunderhead Emerald Duck',
+              sizeClass: 'small',
+            },
+            x: 0.0,
+            y: 2.3,
+            z: -hd + 0.18,
+            rotY: 0,
+            isFloor: false,
+          },
+          {
+            mount: {
+              id: 'studio_th_grouse',
+              species: 'dusky_grouse',
+              sex: 'male',
+              speciesName: 'Dusky Grouse',
+              sizeClass: 'small',
+            },
+            x: 1.55,
+            y: 2.25,
+            z: -hd + 0.18,
+            rotY: 0,
+            isFloor: false,
+          },
+        ]
+      : isTianShan
+      ? [
+          {
+            mount: {
+              id: 'studio_cape_buffalo',
+              species: 'cape_buffalo',
+              sex: 'male',
+              speciesName: 'Cape Buffalo',
+              sizeClass: 'big',
+              antlerPoints: 2,
+            },
+            x: -3.25,
+            y: 0,
+            z: -2.65,
+            rotY: 0.55,
+            isFloor: true,
+          },
+          {
+            mount: {
+              id: 'studio_gemsbok',
+              species: 'gemsbok',
+              sex: 'male',
+              speciesName: 'Gemsbok (Oryx)',
+              sizeClass: 'big',
+              antlerPoints: 2,
+            },
+            x: 3.15,
+            y: 0,
+            z: -2.55,
+            rotY: -0.5,
+            isFloor: true,
+          },
+          {
+            mount: {
+              id: 'studio_siberian_ibex',
+              species: 'siberian_ibex',
+              sex: 'male',
+              speciesName: 'Siberian Ibex',
+              sizeClass: 'big',
+              antlerPoints: 4,
+            },
+            x: 3.25,
+            y: 0,
+            z: 1.55,
+            rotY: -2.2,
+            isFloor: true,
+          },
+          {
+            mount: {
+              id: 'studio_monal',
+              species: 'himalayan_monal',
+              sex: 'male',
+              speciesName: 'Himalayan Monal',
+              sizeClass: 'small',
+            },
+            x: -1.45,
+            y: 2.1,
+            z: -hd + 0.18,
+            rotY: 0,
+            isFloor: false,
+          },
+          {
+            mount: {
+              id: 'studio_bar_headed_goose',
+              species: 'bar_headed_goose',
+              sex: 'male',
+              speciesName: 'Bar-Headed Goose',
+              sizeClass: 'small',
+            },
+            x: 0.0,
+            y: 2.15,
+            z: -hd + 0.18,
+            rotY: 0,
+            isFloor: false,
+          },
+          {
+            mount: {
+              id: 'studio_red_panda',
+              species: 'red_panda',
+              sex: 'female',
+              speciesName: 'Red Panda',
+              sizeClass: 'small',
+            },
+            x: 1.45,
+            y: 2.1,
+            z: -hd + 0.18,
+            rotY: 0,
+            isFloor: false,
+          },
+        ]
+      : isYukon
       ? [
           {
             mount: {
@@ -1099,24 +1543,33 @@ export function createShopInteriorSystem(
 
   const buildRealEstateRoom = () => {
     const isYukon = currentReserveId === 'glacier_basin';
-    const w = 9.0;
-    const d = 8.0;
+    const isTianShan = currentReserveId === 'tian_shan';
+    const isThunderhead = currentReserveId === 'thunderhead_peaks';
+    const w = isThunderhead ? 10.6 : 9.0;
+    const d = isThunderhead ? 9.2 : 8.0;
     const hw = w * 0.5;
     const hd = d * 0.5;
     buildBoxShell(
       w,
       d,
-      3.4,
-      5.0,
-      isYukon ? frostWallMat : creamWallMat,
-      isYukon ? materials.frostTimber : materials.cedarWood,
-      isYukon ? materials.frostTimber : materials.cedarWood
+      isThunderhead ? 3.8 : 3.4,
+      isThunderhead ? 5.6 : 5.0,
+      isThunderhead ? sovereignObsidianMat : isYukon ? frostWallMat : isTianShan ? safariLimewashMat : creamWallMat,
+      isThunderhead ? walnutTimberMat : isYukon ? materials.frostTimber : isTianShan ? safariAcaciaMat : materials.cedarWood,
+      isThunderhead ? walnutTimberMat : isYukon ? materials.frostTimber : isTianShan ? safariTerracottaMat : materials.cedarWood,
+      isTianShan ? safariMakutiMat : undefined
     );
 
     // Wainscoting Lower Trim
     const wainFBGeo = makeBeveledSlab(w - 0.1, 1.05, 0.16, 0.01);
     const wainLRGeo = makeBeveledSlab(0.16, 1.05, d - 0.1, 0.01);
-    const wainMat = isYukon ? arcticNavyMat : sageWallMat;
+    const wainMat = isThunderhead
+      ? sovereignGraniteMat
+      : isYukon
+        ? arcticNavyMat
+        : isTianShan
+          ? safariKopjeStoneMat
+          : sageWallMat;
     const bw = new THREE.Mesh(wainFBGeo, wainMat);
     bw.position.set(0, 0.525, -hd + 0.15);
     const lw = new THREE.Mesh(wainLRGeo, wainMat);
@@ -1129,7 +1582,10 @@ export function createShopInteriorSystem(
     // Woven Office Rug + Yukon Assay Tower Interior Stone Pilasters & Skylight Shaft
     const rugGeo = new THREE.PlaneGeometry(4.4, 4.6);
     rugGeo.rotateX(-Math.PI / 2);
-    const rug = new THREE.Mesh(rugGeo, isYukon ? arcticRugMat : rugMat);
+    const rug = new THREE.Mesh(
+      rugGeo,
+      isThunderhead ? thunderheadRugMat : isYukon ? arcticRugMat : isTianShan ? safariKubaRugMat : rugMat
+    );
     rug.position.set(0, 0.015, 0.15);
     roomContent.add(rug);
     roomDisposables.push(rugGeo);
@@ -1152,11 +1608,17 @@ export function createShopInteriorSystem(
 
     // Land Agent Drafting Desk + Topo Map + Banker's Green Lamp + Blueprint Tubes
     const deskGeo = makeBeveledSlab(2.9, 0.88, 1.15, 0.02);
-    const desk = new THREE.Mesh(deskGeo, isYukon ? materials.frostTimber : materials.cedarWood);
+    const desk = new THREE.Mesh(
+      deskGeo,
+      isThunderhead ? walnutTimberMat : isYukon ? materials.frostTimber : isTianShan ? safariAcaciaMat : materials.cedarWood
+    );
     desk.position.set(0.25, 0.44, -1.2);
     const mapPlaneGeo = new THREE.PlaneGeometry(1.08, 0.82);
     mapPlaneGeo.rotateX(-Math.PI / 2);
-    const mapPlane = new THREE.Mesh(mapPlaneGeo, isYukon ? yukonTopoMat : topoMat);
+    const mapPlane = new THREE.Mesh(
+      mapPlaneGeo,
+      isThunderhead ? thunderheadTopoMat : isYukon ? yukonTopoMat : isTianShan ? tianShanTopoMat : topoMat
+    );
     mapPlane.position.set(0.05, 0.892, -1.16);
     roomContent.add(desk, mapPlane);
     roomDisposables.push(deskGeo, mapPlaneGeo);
@@ -1179,9 +1641,15 @@ export function createShopInteriorSystem(
     // Framed Reserve Blueprint Map on Back Wall
     const bpFrameGeo = makeBeveledSlab(2.2, 1.45, 0.08, 0.012);
     const bpFaceGeo = new THREE.PlaneGeometry(2.04, 1.3);
-    const bpFrame = new THREE.Mesh(bpFrameGeo, isYukon ? materials.frostTimber : materials.cedarWood);
+    const bpFrame = new THREE.Mesh(
+      bpFrameGeo,
+      isThunderhead ? walnutTimberMat : isYukon ? materials.frostTimber : isTianShan ? safariAcaciaMat : materials.cedarWood
+    );
     bpFrame.position.set(0.25, 2.05, -hd + 0.16);
-    const bpFace = new THREE.Mesh(bpFaceGeo, isYukon ? yukonBlueprintMat : blueprintMat);
+    const bpFace = new THREE.Mesh(
+      bpFaceGeo,
+      isThunderhead ? thunderheadBlueprintMat : isYukon ? yukonBlueprintMat : isTianShan ? tianShanBlueprintMat : blueprintMat
+    );
     bpFace.position.set(0.25, 2.05, -hd + 0.21);
     roomContent.add(bpFrame, bpFace);
     roomDisposables.push(bpFrameGeo, bpFaceGeo);
@@ -1257,16 +1725,27 @@ export function createShopInteriorSystem(
 
   const buildTraderTipiRoom = () => {
     const isYukon = currentReserveId === 'glacier_basin';
-    const r = 4.6;
-    const peakH = isYukon ? 4.4 : 5.4;
-    roomHalfW = 4.1;
-    roomHalfD = 4.1;
-    radialMax = 3.85;
-    doorPos = new THREE.Vector3(0, 0, 3.45);
+    const isTianShan = currentReserveId === 'tian_shan';
+    const isThunderhead = currentReserveId === 'thunderhead_peaks';
+    const r = isThunderhead ? 5.6 : 4.6;
+    const peakH = isThunderhead ? 5.2 : isYukon ? 4.4 : isTianShan ? 4.3 : 5.4;
+    roomHalfW = isThunderhead ? 5.0 : 4.1;
+    roomHalfD = isThunderhead ? 5.0 : 4.1;
+    radialMax = isThunderhead ? 4.75 : 3.85;
+    doorPos = new THREE.Vector3(0, 0, isThunderhead ? 4.25 : 3.45);
 
     // Circular Floor Platform
     const floorGeo = new THREE.CylinderGeometry(r + 0.15, r + 0.2, 0.18, 28);
-    const floor = new THREE.Mesh(floorGeo, isYukon ? materials.frostTimber : materials.oakBark);
+    const floor = new THREE.Mesh(
+      floorGeo,
+      isThunderhead
+        ? sovereignGraniteMat
+        : isYukon
+          ? materials.frostTimber
+          : isTianShan
+            ? safariTerracottaMat
+            : materials.oakBark
+    );
     floor.position.y = -0.09;
     floor.receiveShadow = true;
     roomContent.add(floor);
@@ -1274,11 +1753,70 @@ export function createShopInteriorSystem(
     // Woven Center Floor Pelt Rug
     const centerPeltGeo = new THREE.CircleGeometry(2.65, 24);
     centerPeltGeo.rotateX(-Math.PI / 2);
-    const centerPelt = new THREE.Mesh(centerPeltGeo, isYukon ? arcticRugMat : rugMat);
+    const centerPelt = new THREE.Mesh(
+      centerPeltGeo,
+      isThunderhead
+        ? thunderheadRugMat
+        : isYukon
+          ? arcticRugMat
+          : isTianShan
+            ? safariKubaRugMat
+            : rugMat
+    );
     centerPelt.position.y = 0.015;
     roomContent.add(centerPelt);
 
-    if (isYukon) {
+    if (isThunderhead) {
+      // Sovereign Basalt Octagonal Sanctuary Hall with Heavy Walnut Rafters & Skylight Cupola
+      const stoneWallGeo = new THREE.CylinderGeometry(r - 0.02, r, 2.35, 8, 1, true);
+      const stoneWall = new THREE.Mesh(stoneWallGeo, sovereignGraniteMat);
+      stoneWall.material.side = THREE.DoubleSide;
+      stoneWall.position.y = 1.175;
+      const roofConeGeo = new THREE.ConeGeometry(r + 0.1, 2.95, 8, 1, false);
+      const roofCone = new THREE.Mesh(roofConeGeo, walnutTimberMat);
+      roofCone.material.side = THREE.DoubleSide;
+      roofCone.position.y = 3.8;
+      roomContent.add(stoneWall, roofCone);
+      roomDisposables.push(floorGeo, centerPeltGeo, stoneWallGeo, roofConeGeo);
+
+      for (let p = 0; p < 8; p++) {
+        const ang = (p / 8) * Math.PI * 2;
+        const ribCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(ang) * (r - 0.18), 0, Math.sin(ang) * (r - 0.18)),
+          new THREE.Vector3(Math.cos(ang) * (r - 0.18), 2.35, Math.sin(ang) * (r - 0.18)),
+          new THREE.Vector3(Math.cos(ang) * 0.45, peakH - 0.1, Math.sin(ang) * 0.45),
+        ]);
+        const ribGeo = new THREE.TubeGeometry(ribCurve, 8, 0.075, 6, false);
+        roomContent.add(new THREE.Mesh(ribGeo, walnutTimberMat));
+        roomDisposables.push(ribGeo);
+      }
+    } else if (isTianShan) {
+      // Safari Limewash & Kopje Stone Tracker Rondavel with Makuti Thatch Conical Roof & Acacia Pole Rafters
+      const stoneSkirtGeo = new THREE.CylinderGeometry(r - 0.04, r - 0.02, 0.88, 28, 1, true);
+      const stoneSkirt = new THREE.Mesh(stoneSkirtGeo, safariKopjeStoneMat);
+      stoneSkirt.material.side = THREE.DoubleSide;
+      stoneSkirt.position.y = 0.44;
+      const wallGeo = new THREE.CylinderGeometry(r, r, 1.48, 28, 1, true);
+      const wallMesh = new THREE.Mesh(wallGeo, safariLimewashMat);
+      wallMesh.position.y = 1.62;
+      const domeRoofGeo = new THREE.ConeGeometry(r + 0.08, 2.15, 28, 1, false);
+      const domeRoof = new THREE.Mesh(domeRoofGeo, safariMakutiMat);
+      domeRoof.position.y = 3.42;
+      roomContent.add(stoneSkirt, wallMesh, domeRoof);
+      roomDisposables.push(floorGeo, centerPeltGeo, stoneSkirtGeo, wallGeo, domeRoofGeo);
+
+      for (let p = 0; p < 12; p++) {
+        const ang = (p / 12) * Math.PI * 2;
+        const ribCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(ang) * (r - 0.14), 0, Math.sin(ang) * (r - 0.14)),
+          new THREE.Vector3(Math.cos(ang) * (r - 0.14), 2.34, Math.sin(ang) * (r - 0.14)),
+          new THREE.Vector3(Math.cos(ang) * 0.34, peakH - 0.08, Math.sin(ang) * 0.34),
+        ]);
+        const ribGeo = new THREE.TubeGeometry(ribCurve, 8, 0.052, 6, false);
+        roomContent.add(new THREE.Mesh(ribGeo, safariAcaciaMat));
+        roomDisposables.push(ribGeo);
+      }
+    } else if (isYukon) {
       // Domed Caribou-Hide Winter Lodge Shell + Curved Spruce Ribs
       const domePts = [
         new THREE.Vector2(r, 0),
@@ -1323,9 +1861,18 @@ export function createShopInteriorSystem(
       }
     }
 
-    // Closed Entrance Curtain at Doorway
+    // Closed Entrance Curtain / Acacia Door at Doorway
     const curtainGeo = makeBeveledSlab(1.28, 2.05, 0.12, 0.015);
-    const curtain = new THREE.Mesh(curtainGeo, isYukon ? materials.snowWhiteFur : materials.canvasTrim);
+    const curtain = new THREE.Mesh(
+      curtainGeo,
+      isThunderhead
+        ? walnutTimberMat
+        : isYukon
+          ? materials.snowWhiteFur
+          : isTianShan
+            ? safariAcaciaMat
+            : materials.canvasTrim
+    );
     curtain.position.set(0, 1.02, r - 0.42);
     roomContent.add(curtain);
     roomDisposables.push(curtainGeo);

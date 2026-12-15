@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { HitZone, ShotEvaluation, WeaponSpec } from '../types/game';
+import { HitZone, ReserveId, ShotEvaluation, WeaponSpec } from '../types/game';
 import { SPECIES_ECONOMY } from './shopCatalog';
 import { groundHeightAt } from './terrain';
-import { WildlifeSystem } from './wildlife';
+import { AVIAN_SPECIES, WildlifeSystem } from './wildlife';
 
 export interface BallisticsSystem {
   fireShot: (
@@ -13,7 +13,8 @@ export interface BallisticsSystem {
     windSpeedMs: number,
     weapon: WeaponSpec,
     wildlife: WildlifeSystem,
-    environmentColliders: THREE.Object3D[]
+    environmentColliders: THREE.Object3D[],
+    options?: { disableVitals?: boolean; reserveId?: ReserveId }
   ) => ShotEvaluation | null;
   performMeleeStrike: (
     origin: THREE.Vector3,
@@ -73,7 +74,7 @@ export function createBallisticsSystem(scene: THREE.Scene): BallisticsSystem {
   };
 
   return {
-    fireShot: (origin, direction, windVecX, windVecZ, windSpeedMs, weapon, wildlife, environmentColliders) => {
+    fireShot: (origin, direction, windVecX, windVecZ, windSpeedMs, weapon, wildlife, environmentColliders, options) => {
       flashLight.position.copy(origin).addScaledVector(direction, 0.9);
       flashLight.intensity = 6;
       flashTimer = 0.06;
@@ -84,14 +85,49 @@ export function createBallisticsSystem(scene: THREE.Scene): BallisticsSystem {
 
       let bestEval: ShotEvaluation | null = null;
       const zonePriority: Record<HitZone, number> = { vital: 4, head: 3, body: 2, miss: 0 };
+      const pelletHitCounts = new Map<string, number>();
+
+      const rightAxis = new THREE.Vector3(1, 0, 0);
+      const upAxis = new THREE.Vector3(0, 1, 0);
+      const baseDir = new THREE.Vector3().copy(direction).normalize();
+      if (Math.abs(baseDir.y) > 0.96) {
+        rightAxis.set(1, 0, 0).crossVectors(new THREE.Vector3(0, 0, 1), baseDir).normalize();
+      } else {
+        rightAxis.crossVectors(baseDir, new THREE.Vector3(0, 1, 0)).normalize();
+      }
+      upAxis.crossVectors(rightAxis, baseDir).normalize();
 
       for (let p = 0; p < weapon.pellets; p++) {
-        pelletDir.copy(direction).normalize();
+        pelletDir.copy(baseDir);
         if (weapon.spreadRad > 0) {
-          pelletDir.x += (Math.random() - 0.5) * weapon.spreadRad * 2;
-          pelletDir.y += (Math.random() - 0.5) * weapon.spreadRad * 2;
-          pelletDir.z += (Math.random() - 0.5) * weapon.spreadRad * 2;
-          pelletDir.normalize();
+          if (weapon.pellets > 1) {
+            // Concentric choke pattern rings (center pellet + inner ring + outer ring) so waterfowl spread drops ducks reliably
+            let radial = 0;
+            let theta = 0;
+            if (p === 0) {
+              radial = weapon.spreadRad * 0.12 * Math.random();
+              theta = Math.random() * Math.PI * 2;
+            } else if (p <= Math.floor(weapon.pellets * 0.45)) {
+              const innerIdx = p - 1;
+              const innerTotal = Math.max(1, Math.floor(weapon.pellets * 0.45));
+              radial = weapon.spreadRad * (0.42 + (Math.random() - 0.5) * 0.16);
+              theta = (innerIdx / innerTotal) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+            } else {
+              const outerStart = Math.floor(weapon.pellets * 0.45) + 1;
+              const outerIdx = p - outerStart;
+              const outerTotal = Math.max(1, weapon.pellets - outerStart);
+              radial = weapon.spreadRad * (0.85 + (Math.random() - 0.5) * 0.24);
+              theta = (outerIdx / outerTotal) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+            }
+            pelletDir.addScaledVector(rightAxis, Math.cos(theta) * radial);
+            pelletDir.addScaledVector(upAxis, Math.sin(theta) * radial);
+            pelletDir.normalize();
+          } else {
+            pelletDir.x += (Math.random() - 0.5) * weapon.spreadRad * 2;
+            pelletDir.y += (Math.random() - 0.5) * weapon.spreadRad * 2;
+            pelletDir.z += (Math.random() - 0.5) * weapon.spreadRad * 2;
+            pelletDir.normalize();
+          }
         }
 
         simPos.copy(origin);
@@ -144,23 +180,41 @@ export function createBallisticsSystem(scene: THREE.Scene): BallisticsSystem {
               if (animal && !animal.harvested) {
                 const distMeters = Math.round(origin.distanceTo(bestHit.point));
                 const isBig = SPECIES_ECONOMY[animal.species].sizeClass === 'big';
+                const isAvian = AVIAN_SPECIES.has(animal.species as never);
+                const vitalBlocked = Boolean(
+                  options?.disableVitals && (zone === 'vital' || zone === 'head')
+                );
+                const effectiveZone: HitZone = vitalBlocked ? 'body' : zone;
                 const mult = isBig
-                  ? zone === 'vital'
+                  ? effectiveZone === 'vital'
                     ? 1.55
-                    : zone === 'head'
+                    : effectiveZone === 'head'
                       ? 1.7
                       : 0.62
-                  : zone === 'vital'
-                    ? 1.9
-                    : zone === 'head'
-                      ? 2.1
-                      : 0.85;
+                  : effectiveZone === 'vital'
+                    ? 1.95
+                    : effectiveZone === 'head'
+                      ? 2.15
+                      : weapon.category === 'shotgun' && isAvian
+                        ? 1.35
+                        : 0.9;
                 const baseDmg = Math.max(1, Math.round(weapon.damage * mult));
-                const dmg = zone === 'vital' ? Math.max(baseDmg, Math.ceil(animal.health) + 1) : baseDmg;
-                const res = wildlife.applyHit(animalId, zone, dmg, origin);
+                const dmg = vitalBlocked
+                  ? Math.min(baseDmg, Math.max(1, Math.round(animal.maxHealth * 0.35)))
+                  : effectiveZone === 'vital'
+                    ? Math.max(baseDmg, Math.ceil(animal.health) + 1)
+                    : baseDmg;
+                const res = wildlife.applyHit(animalId, effectiveZone, dmg, origin);
+                pelletHitCounts.set(animalId, (pelletHitCounts.get(animalId) ?? 0) + 1);
                 spawnBurst(bestHit.point, true);
 
-                const integrityBonus = zone === 'vital' ? 100 : zone === 'head' ? 92 : 55;
+                const integrityBonus = vitalBlocked
+                  ? 30
+                  : effectiveZone === 'vital'
+                    ? 100
+                    : effectiveZone === 'head'
+                      ? 92
+                      : 55;
                 const distBonus = Math.min(180, Math.round(distMeters * 0.75));
                 const windBonus = Math.round(windSpeedMs * 8);
                 const score = integrityBonus * 4 + distBonus + windBonus;
@@ -171,19 +225,20 @@ export function createBallisticsSystem(scene: THREE.Scene): BallisticsSystem {
                   species: animal.species,
                   sex: animal.sex,
                   speciesName: animal.speciesName,
-                  hitZone: zone,
+                  hitZone: effectiveZone,
                   distanceMeters: distMeters,
                   windSpeedMs: Number(windSpeedMs.toFixed(1)),
                   score,
                   harvested: res.killed,
                   weightKg: animal.weightKg,
                   antlerPoints: animal.antlerPoints,
+                  vitalBlocked,
                 };
 
                 if (
                   !bestEval ||
                   res.killed ||
-                  zonePriority[zone] > zonePriority[bestEval.hitZone]
+                  zonePriority[effectiveZone] > zonePriority[bestEval.hitZone]
                 ) {
                   bestEval = candidate;
                 }
@@ -198,7 +253,7 @@ export function createBallisticsSystem(scene: THREE.Scene): BallisticsSystem {
           }
 
           // 3. Check terrain ground intersection
-          const gy = groundHeightAt(simPos.x, simPos.z);
+          const gy = groundHeightAt(simPos.x, simPos.z, options?.reserveId);
           if (simPos.y <= gy) {
             simPos.y = gy + 0.05;
             if (p === 0) spawnBurst(simPos, false);

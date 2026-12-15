@@ -57,7 +57,7 @@
         },
         "reserveId": {
           "type": "string",
-          "enum": ["timberline", "glacier_basin"],
+          "enum": ["timberline", "glacier_basin", "tian_shan"],
           "description": "Reserve identifier where the snapshot was created"
         },
         "locationName": {

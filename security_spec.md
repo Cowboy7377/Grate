@@ -6,7 +6,7 @@
 3. Both `ownerId` and `createdAt` are immutable after creation; `createdAt` and `updatedAt` must equal `request.time`.
 4. All path variables (`userId`, `saveId`) are checked by `isValidId()` on single-document `get`, `create`, `update`, and `delete` operations.
 5. `allow list` on `/users/{userId}/saves` explicitly validates `resource.data.ownerId == request.auth.uid` in addition to path `userId == request.auth.uid`.
-6. Every string has an explicit `.size()` bound, every array has a `.size()` bound, `reserveId` (when present) is strictly `'timberline'` or `'glacier_basin'`, and `screenshotDataUrl` is nullable (`null` or string `<= 120000` bytes).
+6. Every string has an explicit `.size()` bound, every array has a `.size()` bound, `reserveId` (when present) is strictly `'timberline'`, `'glacier_basin'`, or `'tian_shan'`, and `screenshotDataUrl` is nullable (`null` or string `<= 120000` bytes).
 
 ## 2. Adversarial Test Vectors ("Dirty Dozen")
 1. Unauthenticated `get` / `list` / `create` on `/users/{userId}/saves/{saveId}` -> `PERMISSION_DENIED`.

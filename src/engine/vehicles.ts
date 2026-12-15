@@ -10,10 +10,11 @@ import {
 } from '../types/game';
 import { MaterialLibrary } from './materials';
 import { MOTOR_BOAT_RENTAL_PRICE, VEHICLE_CATALOG } from './shopCatalog';
+import { makeBeveledSlab } from './shopArchitecture';
 import {
   CREEK_WATER_LEVEL,
   getCampCoords,
-  PLAYABLE_RADIUS,
+  getPlayableRadius,
   walkableHeightAt,
   walkableNormalAt,
 } from './terrain';
@@ -1425,7 +1426,686 @@ function buildGlacierSkiffModel(
   return { group: g, props };
 }
 
-/** Realistic 3D Man-Made Land Vehicles: Timberline ATVs/UTV & Yukon Snowcat/Tracked Quad/8x8 Hauler */
+/**
+ * Tian Shan Exclusive Free Watercraft: Bamboo River Sampan
+ * Swept dark teak hull, arched woven bamboo rain canopy, and twin bamboo rowing sweeps.
+ */
+function buildAsianSampanModel(
+  materials: MaterialLibrary,
+  pack: BoatTexturePack,
+  disposables: Array<{ dispose: () => void }>,
+  scale = 1
+): { group: THREE.Group; oars: THREE.Object3D[] } {
+  const g = new THREE.Group();
+  const teakHullMat = new THREE.MeshPhysicalMaterial({
+    color: 0x5c361d,
+    roughness: 0.42,
+    metalness: 0.06,
+    clearcoat: 0.45,
+  });
+  const bambooCanopyMat = new THREE.MeshStandardMaterial({
+    color: 0xc2a36b,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  const lacquerRedMat = new THREE.MeshStandardMaterial({
+    color: 0x99241b,
+    roughness: 0.34,
+    metalness: 0.14,
+  });
+  disposables.push(teakHullMat, bambooCanopyMat, lacquerRedMat);
+
+  const halfLen = 2.38 * scale;
+  const numStations = 22;
+  const halfSamples = 9;
+  const stations: Array<{ z: number; ring: Array<[number, number]> }> = [];
+  for (let i = 0; i < numStations; i++) {
+    const u = i / (numStations - 1);
+    const sPos = u * 2 - 1;
+    const absS = Math.abs(sPos);
+    const z = sPos * halfLen;
+    const fullness = Math.pow(Math.max(0.08, 1 - Math.pow(absS, 2.4)), 0.56);
+    const halfBeam = Math.max(0.12 * scale, 0.58 * scale * fullness);
+    const rockerLift = Math.pow(absS, 2.2) * 0.22 * scale;
+    const sheerLift = Math.pow(absS, 2.0) * 0.34 * scale;
+    const keelY = rockerLift;
+    const sheerY = 0.38 * scale + sheerLift;
+    const wallT = 0.042 * scale;
+
+    const outerPts: Array<[number, number]> = [];
+    const innerPts: Array<[number, number]> = [];
+    for (let k = 0; k < halfSamples; k++) {
+      const alpha = (k / (halfSamples - 1)) * 2 - 1;
+      const absA = Math.abs(alpha);
+      const xFrac = Math.sign(alpha) * Math.pow(absA, 0.72);
+      const yFrac = Math.pow(absA, 2.6);
+      outerPts.push([xFrac * halfBeam, THREE.MathUtils.lerp(keelY, sheerY, yFrac)]);
+      innerPts.push([
+        xFrac * Math.max(0.04 * scale, halfBeam - wallT),
+        THREE.MathUtils.lerp(keelY + wallT * 0.9, sheerY, yFrac),
+      ]);
+    }
+    innerPts.reverse();
+    stations.push({ z, ring: [...outerPts, ...innerPts] });
+  }
+  const hullGeo = buildWatertightHullShellGeometry(stations);
+  const hullMesh = new THREE.Mesh(hullGeo, teakHullMat);
+  hullMesh.castShadow = true;
+  hullMesh.receiveShadow = true;
+  g.add(hullMesh);
+  disposables.push(hullGeo);
+
+  // Lacquered Crimson Gunwale Trim + Bamboo Floor Slats
+  const deckGeo = new THREE.BoxGeometry(0.76 * scale, 0.04 * scale, 2.8 * scale);
+  const deck = new THREE.Mesh(deckGeo, pack.teakDeckMat);
+  deck.position.set(0, 0.12 * scale, 0);
+  g.add(deck);
+  disposables.push(deckGeo);
+
+  // Arched Woven Bamboo Canopy over Midship (only full size so roof-rack sampan stays sleek)
+  if (scale >= 0.85) {
+    const canopyGeo = new THREE.CylinderGeometry(
+      0.56 * scale,
+      0.56 * scale,
+      1.35 * scale,
+      14,
+      1,
+      true,
+      -Math.PI * 0.42,
+      Math.PI * 0.84
+    );
+    canopyGeo.rotateZ(Math.PI * 0.5);
+    canopyGeo.rotateY(Math.PI * 0.5);
+    const canopyMat2 = bambooCanopyMat.clone();
+    canopyMat2.side = THREE.DoubleSide;
+    const canopy = new THREE.Mesh(canopyGeo, canopyMat2);
+    canopy.position.set(0, 0.44 * scale, 0.35 * scale);
+    canopy.castShadow = true;
+    g.add(canopy);
+    disposables.push(canopyGeo, canopyMat2);
+
+    const trimRingGeo = new THREE.TorusGeometry(0.56 * scale, 0.025 * scale, 6, 14, Math.PI * 0.84);
+    for (const tz of [-0.32 * scale, 1.02 * scale]) {
+      const arch = new THREE.Mesh(trimRingGeo, lacquerRedMat);
+      arch.position.set(0, 0.44 * scale, tz);
+      arch.rotation.z = Math.PI * 0.08;
+      g.add(arch);
+    }
+    disposables.push(trimRingGeo);
+  }
+
+  // Twin Long Bamboo Rowing Sweeps
+  const shaftGeo = new THREE.CylinderGeometry(0.018 * scale, 0.018 * scale, 1.45 * scale, 7);
+  shaftGeo.rotateZ(Math.PI * 0.5);
+  const bladeGeo = new THREE.BoxGeometry(0.46 * scale, 0.014 * scale, 0.13 * scale);
+  disposables.push(shaftGeo, bladeGeo);
+
+  const oars: THREE.Object3D[] = [];
+  [-1, 1].forEach((side) => {
+    const oarPivot = new THREE.Group();
+    oarPivot.position.set(side * 0.54 * scale, 0.44 * scale, -0.35 * scale);
+    const shaft = new THREE.Mesh(shaftGeo, bambooCanopyMat);
+    shaft.position.set(side * 0.48 * scale, -0.04 * scale, 0);
+    shaft.rotation.z = side * -0.28;
+    const blade = new THREE.Mesh(bladeGeo, lacquerRedMat);
+    blade.position.set(side * 1.12 * scale, -0.22 * scale, 0);
+    blade.rotation.z = side * -0.28;
+    oarPivot.add(shaft, blade);
+    g.add(oarPivot);
+    oars.push(oarPivot);
+  });
+
+  return { group: g, oars };
+}
+
+/**
+ * Tian Shan Exclusive Heavy Vessel: Jade Dragon Jet Boat
+ * Lacquered emerald-jade hull, gold pinstripe, crimson sunshade arch, and twin hydro-jet drives.
+ */
+function buildJadeJetBoatModel(
+  materials: MaterialLibrary,
+  pack: BoatTexturePack,
+  disposables: Array<{ dispose: () => void }>
+): { group: THREE.Group; props: THREE.Object3D[] } {
+  const g = new THREE.Group();
+  const jadeHullMat = new THREE.MeshPhysicalMaterial({
+    color: 0x165e4b,
+    roughness: 0.22,
+    metalness: 0.24,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.12,
+  });
+  const crimsonTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xa6261b,
+    roughness: 0.34,
+    metalness: 0.16,
+  });
+  disposables.push(jadeHullMat, crimsonTrimMat);
+
+  const numStations = 20;
+  const halfSamples = 9;
+  const stations: Array<{ z: number; ring: Array<[number, number]> }> = [];
+  for (let i = 0; i < numStations; i++) {
+    const u = i / (numStations - 1);
+    const z = THREE.MathUtils.lerp(-2.78, 2.45, u);
+    const bowT = THREE.MathUtils.clamp(u / 0.36, 0, 1);
+    const halfBeam = 0.08 + 1.02 * Math.pow(bowT, 0.56);
+    const keelY = THREE.MathUtils.lerp(0.24, -0.1, Math.min(1, u * 3));
+    const sheerY = 0.72 + Math.pow(Math.max(0, 1 - u * 2.2), 1.8) * 0.26;
+    const wallT = 0.065;
+    const outerPts: Array<[number, number]> = [];
+    const innerPts: Array<[number, number]> = [];
+    for (let k = 0; k < halfSamples; k++) {
+      const alpha = (k / (halfSamples - 1)) * 2 - 1;
+      const absA = Math.abs(alpha);
+      const xFrac = Math.sign(alpha) * Math.pow(absA, 0.74);
+      const yFrac = Math.pow(absA, 2.2);
+      outerPts.push([xFrac * halfBeam, THREE.MathUtils.lerp(keelY, sheerY, yFrac)]);
+      innerPts.push([
+        xFrac * Math.max(0.03, halfBeam - wallT),
+        THREE.MathUtils.lerp(keelY + 0.06, sheerY, yFrac),
+      ]);
+    }
+    innerPts.reverse();
+    stations.push({ z, ring: [...outerPts, ...innerPts] });
+  }
+  const hullGeo = buildWatertightHullShellGeometry(stations);
+  const hullMesh = new THREE.Mesh(hullGeo, jadeHullMat);
+  hullMesh.castShadow = true;
+  hullMesh.receiveShadow = true;
+  g.add(hullMesh);
+  disposables.push(hullGeo);
+
+  // Teak Deck Sole + Crimson/Gold Foredeck Canopy
+  const deckGeo = new THREE.BoxGeometry(1.78, 0.08, 3.85);
+  const deck = new THREE.Mesh(deckGeo, pack.teakDeckMat);
+  deck.position.set(0, 0.2, 0.35);
+  const foreGeo = new THREE.BoxGeometry(1.65, 0.08, 1.45);
+  const fore = new THREE.Mesh(foreGeo, jadeHullMat);
+  fore.position.set(0, 0.78, -1.55);
+  const consGeo = new THREE.BoxGeometry(1.22, 0.68, 0.56);
+  const cons = new THREE.Mesh(consGeo, crimsonTrimMat);
+  cons.position.set(0, 0.62, -0.35);
+  const dashGeo = new THREE.PlaneGeometry(0.9, 0.24);
+  const dash = new THREE.Mesh(dashGeo, pack.dashPanelMat);
+  dash.position.set(0, 0.78, -0.06);
+  dash.rotation.x = -0.32;
+  const glassGeo = new THREE.BoxGeometry(1.16, 0.44, 0.03);
+  const glass = new THREE.Mesh(glassGeo, materials.scopeGlass);
+  glass.position.set(0, 1.12, -0.48);
+  glass.rotation.x = 0.34;
+  const archGeo = new THREE.BoxGeometry(1.52, 0.07, 1.25);
+  const arch = new THREE.Mesh(archGeo, crimsonTrimMat);
+  arch.position.set(0, 1.88, 0.62);
+  g.add(deck, fore, cons, dash, glass, arch);
+  disposables.push(deckGeo, foreGeo, consGeo, dashGeo, glassGeo, archGeo);
+
+  const postGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.18, 8);
+  disposables.push(postGeo);
+  for (const px of [-0.68, 0.68]) {
+    for (const pz of [0.12, 1.12]) {
+      const post = new THREE.Mesh(postGeo, materials.brassAccent);
+      post.position.set(px, 1.28, pz);
+      g.add(post);
+    }
+  }
+
+  // Nav lights
+  const navGeo = new THREE.SphereGeometry(0.04, 8, 8);
+  const pLight = new THREE.Mesh(navGeo, pack.navRedMat);
+  pLight.position.set(-0.52, 0.88, -2.1);
+  const sLight = new THREE.Mesh(navGeo, pack.navGreenMat);
+  sLight.position.set(0.52, 0.88, -2.1);
+  g.add(pLight, sLight);
+  disposables.push(navGeo);
+
+  // Twin Gold Waterjet Nozzles & Rotating Impellers
+  const nozzleGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.42, 12);
+  nozzleGeo.rotateX(Math.PI * 0.5);
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0, 0);
+  bladeShape.quadraticCurveTo(0.05, 0.06, 0.015, 0.13);
+  bladeShape.quadraticCurveTo(-0.035, 0.085, 0, 0);
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.012, bevelEnabled: false });
+  disposables.push(nozzleGeo, bladeGeo);
+
+  const props: THREE.Object3D[] = [];
+  [-0.36, 0.36].forEach((mx) => {
+    const noz = new THREE.Mesh(nozzleGeo, materials.rifleSteel);
+    noz.position.set(mx, 0.18, 2.55);
+    const hub = new THREE.Group();
+    hub.position.set(mx, 0.18, 2.78);
+    for (let b = 0; b < 4; b++) {
+      const bm = new THREE.Mesh(bladeGeo, materials.brassAccent);
+      bm.rotation.z = (b / 4) * Math.PI * 2;
+      hub.add(bm);
+    }
+    g.add(noz, hub);
+    props.push(hub);
+  });
+
+  return { group: g, props };
+}
+
+/**
+ * Thunderhead Exclusive Free Watercraft: High-Prow Alpine River Drift Boat
+ * Welded brushed-aluminum/cedar deep-rocker dory with flared sides, oarlock stanchions, and twin alpine sweeps.
+ */
+function buildAlpineDriftBoatModel(
+  materials: MaterialLibrary,
+  pack: BoatTexturePack,
+  disposables: Array<{ dispose: () => void }>,
+  scale = 1
+): { group: THREE.Group; oars: THREE.Object3D[] } {
+  const g = new THREE.Group();
+  const hullAlumMat = new THREE.MeshPhysicalMaterial({
+    color: 0x3b4956,
+    roughness: 0.34,
+    metalness: 0.62,
+    clearcoat: 0.45,
+  });
+  const copperTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xc27b35,
+    roughness: 0.36,
+    metalness: 0.64,
+  });
+  disposables.push(hullAlumMat, copperTrimMat);
+
+  const halfLen = 2.42 * scale;
+  const numStations = 21;
+  const halfSamples = 9;
+  const stations: Array<{ z: number; ring: Array<[number, number]> }> = [];
+  for (let i = 0; i < numStations; i++) {
+    const u = i / (numStations - 1); // 0 bow -> 1 transom
+    const sPos = u * 2 - 1;
+    const z = sPos * halfLen;
+    // Wide midship flare tapering into pointed bow & square drift transom
+    const bowFactor = u < 0.48 ? Math.pow(u / 0.48, 0.62) : 1.0 - Math.pow((u - 0.48) / 0.52, 2.0) * 0.36;
+    const halfBeam = Math.max(0.05 * scale, 0.78 * scale * bowFactor);
+    const rocker = Math.pow(Math.abs(sPos), 2.1) * 0.24 * scale;
+    const sheerY = 0.52 * scale + (1 - u) * 0.28 * scale + Math.pow(Math.max(0, u - 0.5), 2) * 0.18 * scale;
+    const wallT = 0.05 * scale;
+
+    const outerPts: Array<[number, number]> = [];
+    const innerPts: Array<[number, number]> = [];
+    for (let k = 0; k < halfSamples; k++) {
+      const alpha = (k / (halfSamples - 1)) * 2 - 1;
+      const absA = Math.abs(alpha);
+      // Flat drift-boat sole with hard flared chine sidewalls
+      const xFrac = Math.sign(alpha) * (absA < 0.45 ? (absA / 0.45) * 0.62 : 0.62 + ((absA - 0.45) / 0.55) * 0.38);
+      const yFrac = absA < 0.45 ? 0.04 * (absA / 0.45) : 0.04 + Math.pow((absA - 0.45) / 0.55, 0.85) * 0.96;
+      outerPts.push([xFrac * halfBeam, THREE.MathUtils.lerp(rocker, sheerY, yFrac)]);
+      innerPts.push([
+        xFrac * Math.max(0.02 * scale, halfBeam - wallT),
+        THREE.MathUtils.lerp(rocker + wallT * 1.1, sheerY, yFrac),
+      ]);
+    }
+    innerPts.reverse();
+    stations.push({ z, ring: [...outerPts, ...innerPts] });
+  }
+  const hullGeo = buildWatertightHullShellGeometry(stations);
+  const hullMesh = new THREE.Mesh(hullGeo, hullAlumMat);
+  hullMesh.castShadow = true;
+  hullMesh.receiveShadow = true;
+  g.add(hullMesh);
+  disposables.push(hullGeo);
+
+  // Teak floorboards + rower's bench + bow knee braces
+  const soleGeo = new THREE.BoxGeometry(0.86 * scale, 0.05 * scale, 2.85 * scale);
+  const sole = new THREE.Mesh(soleGeo, pack.teakDeckMat);
+  sole.position.set(0, 0.14 * scale, 0.1 * scale);
+  const benchGeo = new THREE.BoxGeometry(1.18 * scale, 0.06 * scale, 0.34 * scale);
+  const bench = new THREE.Mesh(benchGeo, materials.cedarWood);
+  bench.position.set(0, 0.4 * scale, -0.1 * scale);
+  const bowDeckGeo = new THREE.ConeGeometry(0.45 * scale, 0.88 * scale, 6);
+  bowDeckGeo.scale(1.2, 1.0, 0.32);
+  bowDeckGeo.rotateX(Math.PI * 0.5);
+  const bowDeck = new THREE.Mesh(bowDeckGeo, copperTrimMat);
+  bowDeck.position.set(0, 0.62 * scale, -1.78 * scale);
+  g.add(sole, bench, bowDeck);
+  disposables.push(soleGeo, benchGeo, bowDeckGeo);
+
+  // Twin Long Alpine Rowing Sweeps in Bronze Oarlocks
+  const shaftGeo = new THREE.CylinderGeometry(0.019 * scale, 0.019 * scale, 1.55 * scale, 7);
+  shaftGeo.rotateZ(Math.PI * 0.5);
+  const bladeGeo = new THREE.BoxGeometry(0.5 * scale, 0.016 * scale, 0.14 * scale);
+  const collarGeo = new THREE.TorusGeometry(0.036 * scale, 0.01 * scale, 6, 10);
+  disposables.push(shaftGeo, bladeGeo, collarGeo);
+
+  const oars: THREE.Object3D[] = [];
+  [-1, 1].forEach((side) => {
+    const oarPivot = new THREE.Group();
+    oarPivot.position.set(side * 0.72 * scale, 0.56 * scale, -0.1 * scale);
+    const collar = new THREE.Mesh(collarGeo, copperTrimMat);
+    collar.rotation.x = Math.PI * 0.5;
+    const shaft = new THREE.Mesh(shaftGeo, materials.cedarWood);
+    shaft.position.set(side * 0.48 * scale, -0.04 * scale, 0);
+    shaft.rotation.z = side * -0.26;
+    const blade = new THREE.Mesh(bladeGeo, copperTrimMat);
+    blade.position.set(side * 1.18 * scale, -0.22 * scale, 0);
+    blade.rotation.z = side * -0.26;
+    oarPivot.add(collar, shaft, blade);
+    g.add(oarPivot);
+    oars.push(oarPivot);
+  });
+
+  return { group: g, oars };
+}
+
+/**
+ * Thunderhead Exclusive Heavy Vessel: Sovereign Alpine Jet Cruiser
+ * Deep-V welded dark-graphite hull, enclosed armored pilothouse, gold trim, open teak aft deck, & twin jet turbines.
+ */
+function buildAlpineJetCruiserModel(
+  materials: MaterialLibrary,
+  pack: BoatTexturePack,
+  disposables: Array<{ dispose: () => void }>
+): { group: THREE.Group; props: THREE.Object3D[] } {
+  const g = new THREE.Group();
+  const obsidianHullMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1d252e,
+    roughness: 0.24,
+    metalness: 0.48,
+    clearcoat: 0.85,
+  });
+  const sovereignGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xd19b38,
+    roughness: 0.28,
+    metalness: 0.76,
+  });
+  disposables.push(obsidianHullMat, sovereignGoldMat);
+
+  const numStations = 22;
+  const halfSamples = 9;
+  const stations: Array<{ z: number; ring: Array<[number, number]> }> = [];
+  for (let i = 0; i < numStations; i++) {
+    const u = i / (numStations - 1);
+    const z = THREE.MathUtils.lerp(-3.25, 2.75, u);
+    const beamProfile = Math.pow(Math.sin(Math.min(1, u * 1.38) * Math.PI * 0.5), 0.72);
+    const halfBeam = Math.max(0.03, 1.34 * beamProfile);
+    const keelY = u < 0.3 ? THREE.MathUtils.lerp(0.42, -0.06, u / 0.3) : -0.05;
+    const sheerY = THREE.MathUtils.lerp(1.12, 0.86, Math.pow(u, 0.75));
+    const wallT = Math.min(halfBeam * 0.34, 0.12);
+
+    const outerPts: Array<[number, number]> = [];
+    const innerPts: Array<[number, number]> = [];
+    for (let k = 0; k < halfSamples; k++) {
+      const alpha = (k / (halfSamples - 1)) * 2 - 1;
+      const absA = Math.abs(alpha);
+      const xFrac = Math.sign(alpha) * (absA < 0.65 ? (absA / 0.65) * 0.86 : 0.86 + ((absA - 0.65) / 0.35) * 0.14);
+      const yFrac = absA < 0.65 ? (absA / 0.65) * 0.35 : 0.35 + Math.pow((absA - 0.65) / 0.35, 0.82) * 0.65;
+      outerPts.push([xFrac * halfBeam, THREE.MathUtils.lerp(keelY, sheerY, yFrac)]);
+      innerPts.push([
+        xFrac * Math.max(0.01, halfBeam - wallT),
+        THREE.MathUtils.lerp(keelY + 0.16, sheerY, yFrac),
+      ]);
+    }
+    innerPts.reverse();
+    stations.push({ z, ring: [...outerPts, ...innerPts] });
+  }
+  const hullGeo = buildWatertightHullShellGeometry(stations);
+  const hullMesh = new THREE.Mesh(hullGeo, obsidianHullMat);
+  hullMesh.castShadow = true;
+  hullMesh.receiveShadow = true;
+  g.add(hullMesh);
+  disposables.push(hullGeo);
+
+  // Teak aft cargo deck + Armored Pilothouse Cabin + Illuminated Dash
+  const soleGeo = new THREE.BoxGeometry(2.12, 0.09, 4.4);
+  const sole = new THREE.Mesh(soleGeo, pack.teakDeckMat);
+  sole.position.set(0, 0.24, 0.35);
+  const foreGeo = new THREE.BoxGeometry(1.96, 0.1, 1.85);
+  const fore = new THREE.Mesh(foreGeo, obsidianHullMat);
+  fore.position.set(0, 0.92, -1.88);
+  const cabinWallGeo = new THREE.BoxGeometry(1.66, 0.96, 1.48);
+  const cabinBase = new THREE.Mesh(cabinWallGeo, obsidianHullMat);
+  cabinBase.position.set(0, 0.78, -0.58);
+  const glassGeo = new THREE.BoxGeometry(1.56, 0.56, 1.32);
+  const cabinGlass = new THREE.Mesh(glassGeo, materials.scopeGlass);
+  cabinGlass.position.set(0, 1.44, -0.56);
+  const roofGeo = new THREE.BoxGeometry(1.78, 0.09, 1.72);
+  const cabinRoof = new THREE.Mesh(roofGeo, sovereignGoldMat);
+  cabinRoof.position.set(0, 1.76, -0.52);
+  const dashGeo = new THREE.PlaneGeometry(1.18, 0.3);
+  const dash = new THREE.Mesh(dashGeo, pack.dashPanelMat);
+  dash.position.set(0, 1.24, -0.92);
+  dash.rotation.x = -0.35;
+  const roofLightGeo = new THREE.BoxGeometry(1.12, 0.08, 0.14);
+  const roofLight = new THREE.Mesh(roofLightGeo, materials.fireGlow);
+  roofLight.position.set(0, 1.84, -1.25);
+  g.add(sole, fore, cabinBase, cabinGlass, cabinRoof, dash, roofLight);
+  disposables.push(soleGeo, foreGeo, cabinWallGeo, glassGeo, roofGeo, dashGeo, roofLightGeo);
+
+  // Gold Pinstripe & Bow Spotlight
+  const navGeo = new THREE.SphereGeometry(0.05, 8, 8);
+  const portLight = new THREE.Mesh(navGeo, pack.navRedMat);
+  portLight.position.set(-0.84, 1.82, -1.22);
+  const stbdLight = new THREE.Mesh(navGeo, pack.navGreenMat);
+  stbdLight.position.set(0.84, 1.82, -1.22);
+  g.add(portLight, stbdLight);
+  disposables.push(navGeo);
+
+  // Twin Stern Sovereign Jet-Pump Drives
+  const nozzleGeo = new THREE.CylinderGeometry(0.13, 0.17, 0.52, 12);
+  nozzleGeo.rotateX(Math.PI * 0.5);
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0, 0);
+  bladeShape.quadraticCurveTo(0.06, 0.07, 0.018, 0.14);
+  bladeShape.quadraticCurveTo(-0.04, 0.095, 0, 0);
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.014, bevelEnabled: false });
+  disposables.push(nozzleGeo, bladeGeo);
+
+  const props: THREE.Object3D[] = [];
+  [-0.44, 0.44].forEach((mx) => {
+    const noz = new THREE.Mesh(nozzleGeo, materials.rifleSteel);
+    noz.position.set(mx, 0.18, 2.82);
+    const hub = new THREE.Group();
+    hub.position.set(mx, 0.18, 3.08);
+    for (let b = 0; b < 4; b++) {
+      const bm = new THREE.Mesh(bladeGeo, sovereignGoldMat);
+      bm.rotation.z = (b / 4) * Math.PI * 2;
+      hub.add(bm);
+    }
+    g.add(noz, hub);
+    props.push(hub);
+  });
+
+  return { group: g, props };
+}
+
+/**
+ * Builds the 3 Thunderhead Exclusive Rockbouncers (Crawler, Titan, Apex)
+ * featuring full tubular roll-cages, exposed V8 blocks + headers, long-travel coilovers & oversized beadlocks.
+ */
+function buildRockbouncerModel(
+  specId: VehicleSpecId,
+  materials: MaterialLibrary,
+  boatPack: BoatTexturePack,
+  tireMat: THREE.Material,
+  disposables: Array<{ dispose: () => void }>
+): {
+  group: THREE.Group;
+  wheels: THREE.Object3D[];
+  frontSteerPivots: THREE.Object3D[];
+  canoeRackGroup: THREE.Group;
+} {
+  const g = new THREE.Group();
+  const isTitan = specId === 'bouncer_titan';
+  const isApex = specId === 'bouncer_apex';
+  const cageColor = isApex ? 0xd99b26 : isTitan ? 0xb52b21 : 0x5c8c2a;
+  const panelColor = isApex ? 0x1b1e24 : isTitan ? 0x2c2f34 : 0x736348;
+
+  const cageMat = new THREE.MeshStandardMaterial({ color: cageColor, roughness: 0.34, metalness: 0.62 });
+  const panelMat = new THREE.MeshStandardMaterial({ color: panelColor, roughness: 0.42, metalness: 0.48 });
+  const coilMat = new THREE.MeshStandardMaterial({
+    color: isApex ? 0xf2b729 : isTitan ? 0xd94b28 : 0x62b835,
+    roughness: 0.35,
+    metalness: 0.55,
+  });
+  disposables.push(cageMat, panelMat, coilMat);
+
+  const { tireGeo, rimGeo, treadLugGeo } = buildOffroadWheelGeometries(disposables);
+  const wheels: THREE.Object3D[] = [];
+  const frontSteerPivots: THREE.Object3D[] = [];
+
+  const halfTrack = isApex ? 1.04 : isTitan ? 0.96 : 0.88;
+  const frontZ = isApex ? -1.42 : isTitan ? -1.32 : -1.24;
+  const rearZ = isApex ? 1.42 : isTitan ? 1.32 : 1.24;
+  const tireScale = isApex ? 1.48 : isTitan ? 1.38 : 1.28;
+  const wheelY = 0.39 * tireScale;
+
+  for (const row of [
+    { z: frontZ, isFront: true },
+    { z: rearZ, isFront: false },
+  ]) {
+    for (const side of [-1, 1]) {
+      const steerPivot = new THREE.Group();
+      steerPivot.position.set(side * halfTrack, wheelY, row.z);
+
+      const spinPivot = new THREE.Group();
+      const tire = new THREE.Mesh(tireGeo, tireMat);
+      const rim = new THREE.Mesh(rimGeo, isApex ? cageMat : materials.brassAccent);
+      spinPivot.scale.set(1.22, tireScale, tireScale);
+      tire.castShadow = true;
+      spinPivot.add(tire, rim);
+
+      for (let l = 0; l < 12; l++) {
+        const ang = (l / 12) * Math.PI * 2;
+        const lug = new THREE.Mesh(treadLugGeo, tireMat);
+        lug.position.set(0, Math.cos(ang) * 0.395, Math.sin(ang) * 0.395);
+        lug.rotation.x = ang;
+        spinPivot.add(lug);
+      }
+
+      steerPivot.add(spinPivot);
+      g.add(steerPivot);
+      wheels.push(spinPivot);
+      if (row.isFront) frontSteerPivots.push(steerPivot);
+
+      // Heavy 4-link trailing arms & long-travel bypass coilover shock towers
+      const linkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.28, 0.56, row.z * 0.35),
+        new THREE.Vector3(side * (halfTrack - 0.18), wheelY, row.z),
+      ]);
+      const linkGeo = new THREE.TubeGeometry(linkCurve, 4, 0.036, 6, false);
+      const shockGeo = makeCoilShockGeo(0.76);
+      const shock = new THREE.Mesh(shockGeo, coilMat);
+      shock.position.set(side * (halfTrack - 0.24), wheelY + 0.04, row.z);
+      shock.rotation.z = side * 0.36;
+      g.add(new THREE.Mesh(linkGeo, materials.rifleSteel), shock);
+      disposables.push(linkGeo, shockGeo);
+    }
+  }
+
+  // Belly Skid Pan + Exposed Front/Mid V8 Engine Block & Twin Headers
+  const skidGeo = makeBeveledSlab(0.92, 0.14, 2.38, 0.03);
+  const skid = new THREE.Mesh(skidGeo, materials.rifleSteel);
+  skid.position.set(0, 0.56, 0);
+  const engineGeo = makeBeveledSlab(0.54, 0.42, 0.68, 0.03);
+  const engine = new THREE.Mesh(engineGeo, materials.rifleSteel);
+  engine.position.set(0, 0.88, frontZ * 0.52);
+  const blowerGeo = makeBeveledSlab(0.32, 0.22, 0.42, 0.02);
+  const blower = new THREE.Mesh(blowerGeo, materials.brassAccent);
+  blower.position.set(0, 1.15, frontZ * 0.52);
+  g.add(skid, engine, blower);
+  disposables.push(skidGeo, engineGeo, blowerGeo);
+
+  // Twin side-exit exhaust headers
+  for (const side of [-1, 1]) {
+    const hdrCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.28, 0.92, frontZ * 0.55),
+      new THREE.Vector3(side * 0.52, 0.86, frontZ * 0.25),
+      new THREE.Vector3(side * 0.54, 1.02, 0.25),
+    ]);
+    const hdrGeo = new THREE.TubeGeometry(hdrCurve, 8, 0.036, 7, false);
+    g.add(new THREE.Mesh(hdrGeo, materials.brassAccent));
+    disposables.push(hdrGeo);
+  }
+
+  // Full Tubular Steel Rockbouncer Roll-Cage Spaceframe
+  const cagePaths: THREE.Vector3[][] = [
+    // Port & Starboard main roof arches
+    [
+      new THREE.Vector3(-0.52, 0.62, frontZ - 0.18),
+      new THREE.Vector3(-0.56, 1.18, frontZ * 0.58),
+      new THREE.Vector3(-0.48, 1.88, -0.25),
+      new THREE.Vector3(-0.46, 1.86, 0.58),
+      new THREE.Vector3(-0.52, 0.78, rearZ + 0.15),
+    ],
+    [
+      new THREE.Vector3(0.52, 0.62, frontZ - 0.18),
+      new THREE.Vector3(0.56, 1.18, frontZ * 0.58),
+      new THREE.Vector3(0.48, 1.88, -0.25),
+      new THREE.Vector3(0.46, 1.86, 0.58),
+      new THREE.Vector3(0.52, 0.78, rearZ + 0.15),
+    ],
+    // Front Stinger Winch Bullbar
+    [
+      new THREE.Vector3(-0.5, 0.62, frontZ - 0.18),
+      new THREE.Vector3(-0.24, 1.06, frontZ - 0.52),
+      new THREE.Vector3(0.24, 1.06, frontZ - 0.52),
+      new THREE.Vector3(0.5, 0.62, frontZ - 0.18),
+    ],
+    // Roof Crossbars & Hood Frame
+    [new THREE.Vector3(-0.48, 1.88, -0.25), new THREE.Vector3(0.48, 1.88, -0.25)],
+    [new THREE.Vector3(-0.46, 1.86, 0.58), new THREE.Vector3(0.46, 1.86, 0.58)],
+    [new THREE.Vector3(-0.56, 1.18, frontZ * 0.58), new THREE.Vector3(0.56, 1.18, frontZ * 0.58)],
+    [new THREE.Vector3(-0.52, 0.78, rearZ + 0.15), new THREE.Vector3(0.52, 0.78, rearZ + 0.15)],
+  ];
+  for (const pts of cagePaths) {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tubeGeo = new THREE.TubeGeometry(curve, Math.max(4, pts.length * 4), 0.044, 7, false);
+    const mesh = new THREE.Mesh(tubeGeo, cageMat);
+    mesh.castShadow = true;
+    g.add(mesh);
+    disposables.push(tubeGeo);
+  }
+
+  // Side Aluminum Rock-Panels, Bucket Seats, & Rear Cargo Tray
+  for (const side of [-1, 1]) {
+    const panGeo = makeBeveledSlab(0.05, 0.44, 1.38, 0.01);
+    const pan = new THREE.Mesh(panGeo, panelMat);
+    pan.position.set(side * 0.52, 0.86, 0.05);
+    g.add(pan);
+    disposables.push(panGeo);
+  }
+  const seatGeo = makeBeveledSlab(0.92, 0.58, 0.52, 0.04);
+  const seat = new THREE.Mesh(seatGeo, materials.leatherMat);
+  seat.position.set(0, 0.92, 0.06);
+  const wheelGeo = new THREE.TorusGeometry(0.15, 0.022, 8, 14);
+  const wheel = new THREE.Mesh(wheelGeo, materials.rifleSteel);
+  wheel.position.set(-0.24, 1.24, -0.35);
+  wheel.rotation.x = -0.35;
+  const trayGeo = makeBeveledSlab(0.96, 0.08, 1.12, 0.015);
+  const tray = new THREE.Mesh(trayGeo, panelMat);
+  tray.position.set(0, 1.02, rearZ * 0.68);
+  const lightBarGeo = makeBeveledSlab(0.94, 0.09, 0.11, 0.015);
+  const lightBar = new THREE.Mesh(lightBarGeo, materials.fireGlow);
+  lightBar.position.set(0, 1.94, -0.25);
+  g.add(seat, wheel, tray, lightBar);
+  disposables.push(seatGeo, wheelGeo, trayGeo, lightBarGeo);
+
+  // Apex Twin Rear Radiator Cooling Fans
+  if (isApex) {
+    const radGeo = makeBeveledSlab(0.84, 0.46, 0.14, 0.02);
+    const rad = new THREE.Mesh(radGeo, materials.rifleSteel);
+    rad.position.set(0, 1.48, 0.85);
+    rad.rotation.x = -0.45;
+    g.add(rad);
+    disposables.push(radGeo);
+  }
+
+  const canoeRackGroup = new THREE.Group();
+  const boatRes = buildAlpineDriftBoatModel(materials, boatPack, disposables, 0.55);
+  boatRes.group.rotation.y = Math.PI * 0.5;
+  canoeRackGroup.add(boatRes.group);
+  canoeRackGroup.position.set(0, 1.94, 0.25);
+  g.add(canoeRackGroup);
+
+  return { group: g, wheels, frontSteerPivots, canoeRackGroup };
+}
+
+/** Realistic 3D Man-Made Land Vehicles: Timberline ATVs/UTV, Yukon Snowcat/Hauler, Tian Shan Rovers, & Alpine ATV/Truck */
 function buildLandVehicleModel(
   specId: VehicleSpecId,
   materials: MaterialLibrary,
@@ -1443,10 +2123,28 @@ function buildLandVehicleModel(
   const isUtv = specId === 'utv_6x6';
   const isPro = specId === 'atv_pro';
   const isYukonQuad = specId === 'yukon_quad';
-  const isSnowcat = specId === 'yukon_snowcat';
-  const isHauler = specId === 'yukon_hauler';
-  const isLargeCab = isUtv || isSnowcat || isHauler;
-  const isYukonVeh = isYukonQuad || isSnowcat || isHauler;
+  const isYukonSnowcat = specId === 'yukon_snowcat';
+  const isYukonHauler = specId === 'yukon_hauler';
+  const isSteppeBuggy = specId === 'steppe_buggy';
+  const isSilkCruiser = specId === 'silk_road_cruiser';
+  const isTianShanSnowcat = specId === 'tian_shan_snowcat';
+  const isHimalayan6x6 = specId === 'himalayan_6x6';
+  const isSnowcat = isYukonSnowcat || isTianShanSnowcat;
+  const isHauler = isYukonHauler;
+  const isAlpineAtv = specId === 'alpine_atv';
+  const isAlpineTruck = specId === 'alpine_truck';
+  const isLargeCab =
+    isUtv ||
+    isSnowcat ||
+    isHauler ||
+    isSteppeBuggy ||
+    isSilkCruiser ||
+    isHimalayan6x6 ||
+    isAlpineTruck;
+  const isYukonVeh = isYukonQuad || isYukonSnowcat || isYukonHauler;
+  const isTianShanVeh =
+    isSteppeBuggy || isSilkCruiser || isTianShanSnowcat || isHimalayan6x6;
+  const isThunderheadVeh = isAlpineAtv || isAlpineTruck;
   const { tireGeo, rimGeo, treadLugGeo } = buildOffroadWheelGeometries(disposables);
 
   const wheels: THREE.Object3D[] = [];
@@ -1480,23 +2178,33 @@ function buildLandVehicleModel(
         { z: 0.44, isFront: false, track: false, ski: false },
         { z: 1.32, isFront: false, track: false, ski: false },
       ]
-    : isSnowcat
+    : isTianShanSnowcat
       ? [
-          { z: -1.24, isFront: true, track: false, ski: true },
-          { z: 0.85, isFront: false, track: true, ski: false },
+          { z: -1.16, isFront: true, track: true, ski: false },
+          { z: 0.88, isFront: false, track: true, ski: false },
         ]
-      : isUtv
+      : isYukonSnowcat
         ? [
-            { z: -1.16, isFront: true, track: false, ski: false },
-            { z: 0.36, isFront: false, track: false, ski: false },
-            { z: 1.24, isFront: false, track: false, ski: false },
+            { z: -1.24, isFront: true, track: false, ski: true },
+            { z: 0.85, isFront: false, track: true, ski: false },
           ]
-        : [
-            { z: -0.82, isFront: true, track: isYukonQuad, ski: false },
-            { z: 0.82, isFront: false, track: isYukonQuad, ski: false },
-          ];
-  const halfTrack = isLargeCab ? 0.8 : isPro || isYukonQuad ? 0.66 : 0.58;
-  const wheelY = isHauler ? 0.46 : isLargeCab ? 0.41 : 0.38;
+        : isUtv || isHimalayan6x6
+          ? [
+              { z: -1.16, isFront: true, track: false, ski: false },
+              { z: 0.36, isFront: false, track: false, ski: false },
+              { z: 1.24, isFront: false, track: false, ski: false },
+            ]
+          : isSteppeBuggy || isSilkCruiser || isAlpineTruck
+            ? [
+                { z: -1.14, isFront: true, track: false, ski: false },
+                { z: 1.04, isFront: false, track: false, ski: false },
+              ]
+            : [
+                { z: -0.82, isFront: true, track: isYukonQuad, ski: false },
+                { z: 0.82, isFront: false, track: isYukonQuad, ski: false },
+              ];
+  const halfTrack = isLargeCab ? 0.8 : isPro || isYukonQuad || isAlpineAtv ? 0.68 : 0.58;
+  const wheelY = isHauler || isHimalayan6x6 || isAlpineTruck ? 0.46 : isLargeCab ? 0.41 : 0.38;
 
   for (const row of wheelRows) {
     for (const side of [-1, 1]) {
@@ -1818,7 +2526,7 @@ function buildLandVehicleModel(
     g.add(new THREE.Mesh(bedRailGeo, materials.cedarWood), new THREE.Mesh(bedLowerGeo, materials.cedarWood));
     disposables.push(bedRailGeo, bedLowerGeo);
 
-    // Snowcat Front V-Plow Blade & Amber Roof Expedition Beacon
+    // Snowcat Front V-Plow Blade & Amber Roof Expedition Beacon + Silk Road Spare Wheel / Steppe Buggy Lightbar
     if (isSnowcat) {
       const plowLeft = new THREE.BoxGeometry(0.95, 0.42, 0.08);
       const plL = new THREE.Mesh(plowLeft, materials.brassAccent);
@@ -1830,7 +2538,19 @@ function buildLandVehicleModel(
       g.add(plL, plR);
       disposables.push(plowLeft);
     }
-    if (isSnowcat || isHauler) {
+    if (isSilkCruiser || isHimalayan6x6 || isAlpineTruck) {
+      // Overland safari/alpine spare wheel mounted on tailgate + roof amber beacon
+      const spareTire = new THREE.Mesh(tireGeo, tireMat);
+      spareTire.rotation.y = Math.PI / 2;
+      spareTire.scale.setScalar(0.85);
+      spareTire.position.set(0, 1.15, 1.66);
+      const spareRim = new THREE.Mesh(rimGeo, materials.brassAccent);
+      spareRim.rotation.y = Math.PI / 2;
+      spareRim.scale.setScalar(0.85);
+      spareRim.position.set(0, 1.15, 1.66);
+      g.add(spareTire, spareRim);
+    }
+    if (isSnowcat || isHauler || isSteppeBuggy || isSilkCruiser || isHimalayan6x6 || isAlpineTruck) {
       const beaconGeo = new THREE.BoxGeometry(0.84, 0.07, 0.12);
       const beacon = new THREE.Mesh(beaconGeo, materials.fireGlow);
       beacon.position.set(0, 1.81, -0.34);
@@ -1949,8 +2669,8 @@ function buildLandVehicleModel(
       disposables.push(cGeo);
     }
 
-    // Timberline 700 Pro & Yukon Tracked Quad Front Utility Rack
-    if (isPro || isYukonQuad) {
+    // Timberline 700 Pro, Yukon Tracked Quad, & Alpine ATV Front Utility Rack
+    if (isPro || isYukonQuad || isAlpineAtv) {
       const fRackPerim = new THREE.CatmullRomCurve3([
         new THREE.Vector3(-0.42, 1.03, -1.04),
         new THREE.Vector3(0.42, 1.03, -1.04),
@@ -1964,17 +2684,21 @@ function buildLandVehicleModel(
     }
   }
 
-  // Free Cedar Canoe (Timberline) or Arctic Kayak (Yukon Divide) strapped on the rear/overhead rack!
+  // Free Cedar Canoe (Timberline), Arctic Kayak (Yukon Divide), Bamboo Sampan (Tian Shan), or Drift Boat (Thunderhead)
   const canoeRackGroup = new THREE.Group();
-  const canoeRes = isYukonVeh
-    ? buildArcticKayakModel(materials, boatPack, disposables, isLargeCab ? 0.62 : 0.54)
-    : buildSculptedCanoeModel(
-        materials,
-        boatPack.cedarHullMat,
-        boatPack.caneSeatMat,
-        disposables,
-        isLargeCab ? 0.64 : 0.56
-      );
+  const canoeRes = isThunderheadVeh
+    ? buildAlpineDriftBoatModel(materials, boatPack, disposables, isLargeCab ? 0.6 : 0.52)
+    : isYukonVeh
+      ? buildArcticKayakModel(materials, boatPack, disposables, isLargeCab ? 0.62 : 0.54)
+      : isTianShanVeh
+        ? buildAsianSampanModel(materials, boatPack, disposables, isLargeCab ? 0.6 : 0.52)
+        : buildSculptedCanoeModel(
+            materials,
+            boatPack.cedarHullMat,
+            boatPack.caneSeatMat,
+            disposables,
+            isLargeCab ? 0.64 : 0.56
+          );
   canoeRes.group.rotation.y = Math.PI * 0.5;
   canoeRackGroup.add(canoeRes.group);
   canoeRackGroup.position.set(0, isLargeCab ? 1.78 : 1.08, isLargeCab ? 0.14 : 0.78);
@@ -1990,6 +2714,9 @@ export function createVehicleSystem(
   reserveId: ReserveId = 'timberline'
 ): VehicleSystem {
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
+  const isThunderhead = reserveId === 'thunderhead_peaks';
+  const activePlayableRadius = getPlayableRadius(reserveId);
   const camp = getCampCoords(reserveId);
   const root = new THREE.Group();
   const vehicles: VehicleInstance[] = [];
@@ -2003,8 +2730,28 @@ export function createVehicleSystem(
   const yukonFrostMat = new THREE.MeshStandardMaterial({ color: 0xdbe5ec, roughness: 0.36, metalness: 0.22 });
   const yukonOrangeMat = new THREE.MeshStandardMaterial({ color: 0xd65f24, roughness: 0.38, metalness: 0.25 });
   const yukonSlateMat = new THREE.MeshStandardMaterial({ color: 0x384958, roughness: 0.42, metalness: 0.34 });
+  const tianGoldSandMat = new THREE.MeshStandardMaterial({ color: 0xc2934b, roughness: 0.38, metalness: 0.3 });
+  const tianSilkOliveMat = new THREE.MeshStandardMaterial({ color: 0x3b5241, roughness: 0.4, metalness: 0.28 });
+  const tianCrimsonMat = new THREE.MeshStandardMaterial({ color: 0x992e22, roughness: 0.36, metalness: 0.26 });
+  const tianJadeSlateMat = new THREE.MeshStandardMaterial({ color: 0x2a4540, roughness: 0.42, metalness: 0.34 });
+  const alpineCopperMat = new THREE.MeshStandardMaterial({ color: 0x94522e, roughness: 0.4, metalness: 0.38 });
+  const alpineObsidianMat = new THREE.MeshStandardMaterial({ color: 0x2a313a, roughness: 0.36, metalness: 0.44 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1b, roughness: 0.94, metalness: 0.04 });
-  disposables.push(atvGreenMat, atvTanMat, utvCamoMat, yukonFrostMat, yukonOrangeMat, yukonSlateMat, tireMat);
+  disposables.push(
+    atvGreenMat,
+    atvTanMat,
+    utvCamoMat,
+    yukonFrostMat,
+    yukonOrangeMat,
+    yukonSlateMat,
+    tianGoldSandMat,
+    tianSilkOliveMat,
+    tianCrimsonMat,
+    tianJadeSlateMat,
+    alpineCopperMat,
+    alpineObsidianMat,
+    tireMat
+  );
 
   let nextVehId = 1;
 
@@ -2033,6 +2780,16 @@ export function createVehicleSystem(
       group.add(built.group);
       animParts = built.oars;
       cargoVisualGroup.position.set(0, 0.22, 0);
+    } else if (specId === 'asian_sampan') {
+      const built = buildAsianSampanModel(materials, boatPack, disposables, 1.0);
+      group.add(built.group);
+      animParts = built.oars;
+      cargoVisualGroup.position.set(0, 0.2, -0.35);
+    } else if (specId === 'alpine_drift_boat') {
+      const built = buildAlpineDriftBoatModel(materials, boatPack, disposables, 1.0);
+      group.add(built.group);
+      animParts = built.oars;
+      cargoVisualGroup.position.set(0, 0.22, 0.35);
     } else if (specId === 'motor_boat') {
       const built = buildMotorBoatModel(materials, boatPack, disposables);
       group.add(built.group);
@@ -2043,6 +2800,23 @@ export function createVehicleSystem(
       group.add(built.group);
       animParts = built.props;
       cargoVisualGroup.position.set(0, 0.36, 1.05);
+    } else if (specId === 'jade_jet_boat') {
+      const built = buildJadeJetBoatModel(materials, boatPack, disposables);
+      group.add(built.group);
+      animParts = built.props;
+      cargoVisualGroup.position.set(0, 0.36, 1.05);
+    } else if (specId === 'alpine_jet_cruiser') {
+      const built = buildAlpineJetCruiserModel(materials, boatPack, disposables);
+      group.add(built.group);
+      animParts = built.props;
+      cargoVisualGroup.position.set(0, 0.36, 1.25);
+    } else if (specId === 'bouncer_crawler' || specId === 'bouncer_titan' || specId === 'bouncer_apex') {
+      const built = buildRockbouncerModel(specId, materials, boatPack, tireMat, disposables);
+      group.add(built.group);
+      wheels = built.wheels;
+      frontSteerPivots = built.frontSteerPivots;
+      canoeRackGroup = built.canoeRackGroup;
+      cargoVisualGroup.position.set(0, 1.1, specId === 'bouncer_apex' ? 0.96 : 0.85);
     } else {
       const bodyMat =
         specId === 'atv_basic'
@@ -2055,13 +2829,33 @@ export function createVehicleSystem(
                 ? yukonOrangeMat
                 : specId === 'yukon_hauler'
                   ? yukonSlateMat
-                  : utvCamoMat;
+                  : specId === 'steppe_buggy'
+                    ? tianGoldSandMat
+                    : specId === 'silk_road_cruiser'
+                      ? tianSilkOliveMat
+                      : specId === 'tian_shan_snowcat'
+                        ? tianCrimsonMat
+                        : specId === 'himalayan_6x6'
+                          ? tianJadeSlateMat
+                          : specId === 'alpine_atv'
+                            ? alpineCopperMat
+                            : specId === 'alpine_truck'
+                              ? alpineObsidianMat
+                              : utvCamoMat;
       const built = buildLandVehicleModel(specId, materials, boatPack, bodyMat, tireMat, disposables);
       group.add(built.group);
       wheels = built.wheels;
       frontSteerPivots = built.frontSteerPivots;
       canoeRackGroup = built.canoeRackGroup;
-      const isLarge = specId === 'utv_6x6' || specId === 'yukon_snowcat' || specId === 'yukon_hauler';
+      const isLarge =
+        specId === 'utv_6x6' ||
+        specId === 'yukon_snowcat' ||
+        specId === 'yukon_hauler' ||
+        specId === 'steppe_buggy' ||
+        specId === 'silk_road_cruiser' ||
+        specId === 'tian_shan_snowcat' ||
+        specId === 'himalayan_6x6' ||
+        specId === 'alpine_truck';
       cargoVisualGroup.position.set(0, isLarge ? 0.96 : 1.06, isLarge ? 0.94 : 0.78);
     }
 
@@ -2103,10 +2897,18 @@ export function createVehicleSystem(
   const dockKayakN = { x: camp.x + 35.6, z: camp.z - 4.4, heading: -Math.PI * 0.42 };
   const dockKayakS = { x: camp.x + 35.6, z: camp.z + 4.4, heading: -Math.PI * 0.58 };
   const dockMotor = { x: camp.x + 43.4, z: camp.z, heading: -Math.PI * 0.5 };
-  if (isYukon) {
+  if (isThunderhead) {
+    createVehicleInstance('alpine_drift_boat', dockKayakN.x, dockKayakN.z, dockKayakN.heading, dockKayakN);
+    createVehicleInstance('alpine_drift_boat', dockKayakS.x, dockKayakS.z, dockKayakS.heading, dockKayakS);
+    createVehicleInstance('alpine_jet_cruiser', dockMotor.x, dockMotor.z, dockMotor.heading, dockMotor);
+  } else if (isYukon) {
     createVehicleInstance('arctic_kayak', dockKayakN.x, dockKayakN.z, dockKayakN.heading, dockKayakN);
     createVehicleInstance('arctic_kayak', dockKayakS.x, dockKayakS.z, dockKayakS.heading, dockKayakS);
     createVehicleInstance('glacier_skiff', dockMotor.x, dockMotor.z, dockMotor.heading, dockMotor);
+  } else if (isTianShan) {
+    createVehicleInstance('asian_sampan', dockKayakN.x, dockKayakN.z, dockKayakN.heading, dockKayakN);
+    createVehicleInstance('asian_sampan', dockKayakS.x, dockKayakS.z, dockKayakS.heading, dockKayakS);
+    createVehicleInstance('jade_jet_boat', dockMotor.x, dockMotor.z, dockMotor.heading, dockMotor);
   } else {
     createVehicleInstance('paddle_boat', dockKayakN.x, dockKayakN.z, dockKayakN.heading, dockKayakN);
     createVehicleInstance('paddle_boat', dockKayakS.x, dockKayakS.z, dockKayakS.heading, dockKayakS);
@@ -2133,7 +2935,16 @@ export function createVehicleSystem(
       v.specId === 'motor_boat' ||
       v.specId === 'yukon_snowcat' ||
       v.specId === 'yukon_hauler' ||
-      v.specId === 'glacier_skiff';
+      v.specId === 'glacier_skiff' ||
+      v.specId === 'jade_jet_boat' ||
+      v.specId === 'alpine_jet_cruiser' ||
+      v.specId === 'steppe_buggy' ||
+      v.specId === 'silk_road_cruiser' ||
+      v.specId === 'tian_shan_snowcat' ||
+      v.specId === 'himalayan_6x6' ||
+      v.specId === 'alpine_truck' ||
+      v.specId === 'bouncer_titan' ||
+      v.specId === 'bouncer_apex';
     v.cargo.forEach((c, idx) => {
       const animalModel = createCarcassModel(c.species, c.sex, c.duckVariant, c.antlerPoints);
       const isHeavyBigGame =
@@ -2142,7 +2953,14 @@ export function createVehicleSystem(
         c.species === 'bear' ||
         c.species === 'moose' ||
         c.species === 'muskox' ||
-        c.species === 'polar_bear';
+        c.species === 'polar_bear' ||
+        c.species === 'cape_buffalo' ||
+        c.species === 'moon_bear' ||
+        c.species === 'gemsbok' ||
+        c.species === 'roosevelt_elk' ||
+        c.species === 'grizzly_bear' ||
+        c.species === 'cinnamon_bear' ||
+        c.species === 'arctic_caribou';
       const scaleFit =
         c.sizeClass === 'small'
           ? isLargeBed
@@ -2181,8 +2999,8 @@ export function createVehicleSystem(
         existing.z = z;
         existing.heading = heading;
         existing.speed = 0;
-        existing.hasCanoeOnBack = true;
-        if (existing.canoeRackGroup) existing.canoeRackGroup.visible = true;
+        existing.hasCanoeOnBack = existing.spec.carriesCanoe;
+        if (existing.canoeRackGroup) existing.canoeRackGroup.visible = existing.hasCanoeOnBack;
         existing.y = walkableHeightAt(x, z, reserveId).y;
         existing.group.position.set(x, existing.y, z);
         existing.group.rotation.y = heading;
@@ -2191,7 +3009,13 @@ export function createVehicleSystem(
       return createVehicleInstance(specId, x, z, heading, null);
     },
     activateCanoeInWater: (x, z, heading) => {
-      return createVehicleInstance(isYukon ? 'arctic_kayak' : 'paddle_boat', x, z, heading, null);
+      return createVehicleInstance(
+        isThunderhead ? 'alpine_drift_boat' : isYukon ? 'arctic_kayak' : isTianShan ? 'asian_sampan' : 'paddle_boat',
+        x,
+        z,
+        heading,
+        null
+      );
     },
     removeVehicle: (id) => {
       const idx = vehicles.findIndex((v) => v.id === id);
@@ -2217,9 +3041,13 @@ export function createVehicleSystem(
     dropCanoeOnGroundAt: (x, z, heading) => {
       const id = `drop_canoe_${Date.now()}_${Math.floor(Math.random() * 999)}`;
       const gy = walkableHeightAt(x, z, reserveId).y;
-      const built = isYukon
-        ? buildArcticKayakModel(materials, boatPack, disposables, 0.92)
-        : buildSculptedCanoeModel(materials, boatPack.cedarHullMat, boatPack.caneSeatMat, disposables, 0.92);
+      const built = isThunderhead
+        ? buildAlpineDriftBoatModel(materials, boatPack, disposables, 0.92)
+        : isYukon
+          ? buildArcticKayakModel(materials, boatPack, disposables, 0.92)
+          : isTianShan
+            ? buildAsianSampanModel(materials, boatPack, disposables, 0.92)
+            : buildSculptedCanoeModel(materials, boatPack.cedarHullMat, boatPack.caneSeatMat, disposables, 0.92);
       built.group.position.set(x, gy + 0.04, z);
       built.group.rotation.y = heading;
       root.add(built.group);
@@ -2262,7 +3090,12 @@ export function createVehicleSystem(
           v.group.position.set(v.x, v.y, v.z);
           v.group.rotation.set(-Math.min(0.12, Math.abs(v.speed) * 0.004), v.heading, roll);
 
-          if (v.specId === 'paddle_boat' || v.specId === 'arctic_kayak') {
+          if (
+            v.specId === 'paddle_boat' ||
+            v.specId === 'arctic_kayak' ||
+            v.specId === 'asian_sampan' ||
+            v.specId === 'alpine_drift_boat'
+          ) {
             const rowSwing = Math.abs(v.speed) > 0.6 ? Math.sin(elapsed * 6.5) * 0.55 : 0;
             v.animParts.forEach((oar, i) => {
               oar.rotation.y = (i === 0 ? 1 : -1) * rowSwing;
@@ -2282,12 +3115,13 @@ export function createVehicleSystem(
           const forwardZ = -Math.cos(v.heading);
           const rightX = Math.cos(v.heading);
           const rightZ = -Math.sin(v.heading);
-          const pitchSlope = -(_norm.x * forwardX + _norm.z * forwardZ) * 0.55;
-          const rollSlope = (_norm.x * rightX + _norm.z * rightZ) * 0.55;
+          const tiltScale = v.spec.isRockbouncer ? 0.72 : 0.55;
+          const pitchSlope = -(_norm.x * forwardX + _norm.z * forwardZ) * tiltScale;
+          const rollSlope = (_norm.x * rightX + _norm.z * rightZ) * tiltScale;
           v.group.rotation.x = THREE.MathUtils.damp(v.group.rotation.x, pitchSlope, 8, dt);
           v.group.rotation.z = THREE.MathUtils.damp(v.group.rotation.z, rollSlope, 8, dt);
 
-          const wheelSpin = v.speed * dt * 2.4;
+          const wheelSpin = v.speed * dt * (v.spec.isRockbouncer ? 1.8 : 2.4);
           for (const w of v.wheels) {
             w.rotation.x -= wheelSpin;
           }
@@ -2297,8 +3131,8 @@ export function createVehicleSystem(
         }
 
         const r = Math.hypot(v.x, v.z);
-        if (r > PLAYABLE_RADIUS - 14) {
-          const s = (PLAYABLE_RADIUS - 14) / r;
+        if (r > activePlayableRadius - 14) {
+          const s = (activePlayableRadius - 14) / r;
           v.x *= s;
           v.z *= s;
         }

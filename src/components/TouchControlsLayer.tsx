@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   ArrowUp,
   Crosshair,
@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { getSpeciesCallSpec, isMeleeCategory } from '../engine/shopCatalog';
-import { ControlSettings, HudTelemetry } from '../types/game';
+import { ControlSettings, HudTelemetry, TouchCustomLayout } from '../types/game';
 import { UnifiedInputController } from '../engine/input';
+import { loadTouchCustomLayout } from '../engine/storage';
 
 interface TouchControlsLayerProps {
   settings: ControlSettings;
@@ -34,10 +35,11 @@ interface TouchControlsLayerProps {
 interface AnalogStickProps {
   label?: string;
   compact?: boolean;
+  scale?: number;
   onChange: (nx: number, ny: number) => void;
 }
 
-const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false, onChange }) => {
+const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false, scale = 1.0, onChange }) => {
   const padRef = useRef<HTMLDivElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
@@ -85,14 +87,14 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false
   };
 
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flex flex-col items-center gap-1.5" style={{ transform: `scale(${scale})`, transformOrigin: 'center' }}>
       <div
         ref={padRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative flex touch-none items-center justify-center rounded-full border border-white/20 bg-[#0D1410]/70 shadow-lg ${
+        className={`relative flex touch-none items-center justify-center rounded-full border border-white/20 bg-[#0D1410]/75 shadow-lg ${
           compact ? 'h-[82px] w-[82px]' : 'h-32 w-32'
         }`}
       >
@@ -133,11 +135,19 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
   onReload,
 }) => {
   const [sprintToggled, setSprintToggled] = useState(false);
+  const [layout, setLayout] = useState<TouchCustomLayout>(() => loadTouchCustomLayout());
+
+  // Periodically or on storage update re-load custom layout
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setLayout(loadTouchCustomLayout());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Track finger-drag look anywhere on open viewport
   const dragPointerIdRef = useRef<number | null>(null);
   const dragLastPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const dragMovedRef = useRef(false);
 
   const showTouchUI =
     settings.scheme === 'touch' ||
@@ -149,7 +159,6 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
     : 'No Calls';
 
   const handleDragSurfacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // In 'both' mode, desktop mouse click engages Mouse Pointer Lock!
     if (settings.scheme === 'both' && e.pointerType === 'mouse') {
       input?.requestPointerLock();
       return;
@@ -158,7 +167,6 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
     e.currentTarget.setPointerCapture(e.pointerId);
     dragPointerIdRef.current = e.pointerId;
     dragLastPosRef.current = { x: e.clientX, y: e.clientY };
-    dragMovedRef.current = false;
   };
 
   const handleDragSurfacePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -166,9 +174,6 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
     const dx = e.clientX - dragLastPosRef.current.x;
     const dy = e.clientY - dragLastPosRef.current.y;
     dragLastPosRef.current = { x: e.clientX, y: e.clientY };
-    if (Math.hypot(dx, dy) > 0.5) {
-      dragMovedRef.current = true;
-    }
     const switchToTouch = settings.scheme === 'both' && e.pointerType !== 'mouse';
     input?.addTouchLookDelta(dx, dy, switchToTouch);
   };
@@ -178,7 +183,6 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
     dragPointerIdRef.current = null;
   };
 
-  const swap = settings.swapHands;
   const isPhone = deviceLayout.isPhone;
   const actionButtonCls = isPhone
     ? 'flex h-9 min-w-[34px] items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#0D1410]/85 px-2 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap'
@@ -186,293 +190,20 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
   const phoneShortCall = callLabel.length > 9 ? callLabel.slice(0, 8) + '…' : callLabel;
 
-  const moveBlock = isPhone ? (
-    <div className="pointer-events-auto flex items-end gap-1.5">
-      <VirtualAnalogStick
-        compact
-        onChange={(x, y) => input?.setTouchMove(x, y)}
-      />
-
-      <div className="flex flex-col gap-1 pb-0.5">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCrouchToggle();
-            }}
-            className={actionButtonCls}
-          >
-            <span className="capitalize">
-              {telemetry.stance === 'standing' ? 'Stand' : telemetry.stance}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              const next = !sprintToggled;
-              setSprintToggled(next);
-              input?.setTouchSprint(next);
-            }}
-            aria-label="Toggle Sprint"
-            className={`${actionButtonCls} ${
-              sprintToggled ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
-            }`}
-          >
-            <Zap className="h-3 w-3" />
-            <span>Run</span>
-          </button>
-
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              e.currentTarget.blur();
-              onJump();
-            }}
-            className={actionButtonCls}
-            aria-label="Jump"
-          >
-            <ArrowUp className="h-3.5 w-3.5 text-[#D49B35]" />
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCall();
-            }}
-            disabled={telemetry.callCooldown > 0}
-            className={`${actionButtonCls} ${telemetry.callCooldown > 0 ? 'opacity-50' : ''}`}
-          >
-            <Volume2 className="h-3.5 w-3.5 text-[#D49B35]" />
-            <span>{phoneShortCall}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCycleCall();
-            }}
-            aria-label="Switch animal call"
-            title="Switch Call Type"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none"
-          >
-            <Repeat className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-    </div>
-  ) : (
-    <div className="pointer-events-auto flex items-end gap-3">
-      <VirtualAnalogStick
-        label="Move / Stalk"
-        onChange={(x, y) => input?.setTouchMove(x, y)}
-      />
-
-      <div className="flex flex-col gap-2 pb-4">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCrouchToggle();
-            }}
-            className={actionButtonCls}
-          >
-            <span className="capitalize">{telemetry.stance}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              const next = !sprintToggled;
-              setSprintToggled(next);
-              input?.setTouchSprint(next);
-            }}
-            className={`${actionButtonCls} ${
-              sprintToggled ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
-            }`}
-          >
-            <Zap className="h-3.5 w-3.5" />
-            <span>Sprint</span>
-          </button>
-
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              e.currentTarget.blur();
-              onJump();
-            }}
-            className={actionButtonCls}
-            aria-label="Jump"
-          >
-            <ArrowUp className="h-3.5 w-3.5 text-[#D49B35]" />
-            <span>Jump</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCall();
-            }}
-            disabled={telemetry.callCooldown > 0}
-            className={`${actionButtonCls} ${telemetry.callCooldown > 0 ? 'opacity-50' : ''}`}
-          >
-            <Volume2 className="h-4 w-4 text-[#D49B35]" />
-            <span>{callLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCycleCall();
-            }}
-            aria-label="Switch animal call"
-            title="Switch Call Type"
-            className="flex h-11 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none"
-          >
-            <Repeat className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  // Right side: Shoot/Slash, plus Scope & Reload for firearms
-  const fireAndOpticsBlock = isPhone ? (
-    <div className="pointer-events-auto flex flex-col items-end gap-1.5 pb-0.5">
-      {!isMelee && (
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onScopeToggle();
-            }}
-            className={`${actionButtonCls} ${
-              telemetry.isScoped ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>
-              {telemetry.isScoped
-                ? telemetry.hasScopeEquipped
-                  ? `${telemetry.scopeZoom}x`
-                  : 'ADS'
-                : telemetry.hasScopeEquipped
-                  ? 'Scope'
-                  : 'Aim'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onReload();
-            }}
-            className={actionButtonCls}
-          >
-            <RotateCcw className="h-3 w-3 text-[#9BB09F]" />
-            <span className="font-mono-tabular">
-              {telemetry.isReloading ? '..' : `${telemetry.ammoInMag}/${telemetry.maxMag}`}
-            </span>
-          </button>
-        </div>
-      )}
-
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          e.currentTarget.blur();
-          onFire();
-        }}
-        className="flex h-[52px] w-[52px] items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none"
-        aria-label={isMelee ? 'Slash Weapon' : 'Shoot Weapon'}
-      >
-        {isMelee ? <Swords className="h-6 w-6" /> : <Crosshair className="h-6 w-6" />}
-      </button>
-    </div>
-  ) : (
-    <div className="pointer-events-auto flex flex-col items-end gap-2 pb-4">
-      {!isMelee && (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onScopeToggle();
-            }}
-            className={`${actionButtonCls} ${
-              telemetry.isScoped ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
-            }`}
-          >
-            <Eye className="h-4 w-4" />
-            <span>
-              {telemetry.isScoped
-                ? telemetry.hasScopeEquipped
-                  ? `${telemetry.scopeZoom}x`
-                  : 'ADS'
-                : telemetry.hasScopeEquipped
-                  ? 'Scope'
-                  : 'Aim'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onReload();
-            }}
-            className={actionButtonCls}
-          >
-            <RotateCcw className="h-4 w-4 text-[#9BB09F]" />
-            <span className="font-mono-tabular">
-              {telemetry.isReloading ? '...' : `${telemetry.ammoInMag}/${telemetry.maxMag}`}
-            </span>
-          </button>
-        </div>
-      )}
-
-      <div className="flex items-center gap-2.5">
-        <span className="text-[11px] font-medium text-[#9BB09F]">Drag screen to look</span>
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget.blur();
-            onFire();
-          }}
-          className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none"
-          aria-label={isMelee ? 'Slash Weapon' : 'Shoot Weapon'}
-        >
-          {isMelee ? <Swords className="h-7 w-7" /> : <Crosshair className="h-7 w-7" />}
-        </button>
-      </div>
-    </div>
-  );
+  // Element layouts with defaults
+  const joystickLayout = layout.joystick || { x: 14, y: 76, scale: 1.0 };
+  const crouchLayout = layout.crouch || { x: 26, y: 74, scale: 1.0 };
+  const sprintLayout = layout.sprint || { x: 33, y: 74, scale: 1.0 };
+  const jumpLayout = layout.jump || { x: 40, y: 74, scale: 1.0 };
+  const callLayout = layout.call || { x: 29, y: 86, scale: 1.0 };
+  const cycleCallLayout = layout.cycleCall || { x: 39, y: 86, scale: 1.0 };
+  const scopeLayout = layout.scope || { x: 74, y: 76, scale: 1.0 };
+  const reloadLayout = layout.reload || { x: 84, y: 76, scale: 1.0 };
+  const fireLayout = layout.fire || { x: 86, y: 62, scale: 1.0 };
 
   return (
     <>
-      {/* Full-viewport Finger-Drag Look Surface (sits below z-20 HUD & buttons) */}
+      {/* Full-viewport Finger-Drag Look Surface */}
       <div
         onPointerDown={handleDragSurfacePointerDown}
         onPointerMove={handleDragSurfacePointerMove}
@@ -483,15 +214,226 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
       />
 
       {showTouchUI ? (
-        <div
-          className={
-            isPhone
-              ? 'pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(10px,env(safe-area-inset-left))] pr-[max(10px,env(safe-area-inset-right))]'
-              : 'pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-4 pb-3 sm:px-6 sm:pb-4'
-          }
-        >
-          {swap ? fireAndOpticsBlock : moveBlock}
-          {swap ? moveBlock : fireAndOpticsBlock}
+        <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
+          {/* Joystick */}
+          <div
+            className="pointer-events-auto absolute"
+            style={{
+              left: `${joystickLayout.x}%`,
+              top: `${joystickLayout.y}%`,
+              transform: 'translate(-50%, -50%)',
+            }}
+          >
+            <VirtualAnalogStick
+              compact={isPhone}
+              scale={joystickLayout.scale}
+              onChange={(x, y) => input?.setTouchMove(x, y)}
+            />
+          </div>
+
+          {/* Crouch Button */}
+          <div
+            className="pointer-events-auto absolute"
+            style={{
+              left: `${crouchLayout.x}%`,
+              top: `${crouchLayout.y}%`,
+              transform: `translate(-50%, -50%) scale(${crouchLayout.scale})`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onCrouchToggle();
+              }}
+              className={actionButtonCls}
+            >
+              <span className="capitalize">
+                {telemetry.stance === 'standing' ? 'Stand' : telemetry.stance}
+              </span>
+            </button>
+          </div>
+
+          {/* Sprint Button */}
+          <div
+            className="pointer-events-auto absolute"
+            style={{
+              left: `${sprintLayout.x}%`,
+              top: `${sprintLayout.y}%`,
+              transform: `translate(-50%, -50%) scale(${sprintLayout.scale})`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                const next = !sprintToggled;
+                setSprintToggled(next);
+                input?.setTouchSprint(next);
+              }}
+              aria-label="Toggle Sprint"
+              className={`${actionButtonCls} ${
+                sprintToggled ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
+              }`}
+            >
+              <Zap className="h-3 w-3" />
+              <span>Run</span>
+            </button>
+          </div>
+
+          {/* Jump Button */}
+          <div
+            className="pointer-events-auto absolute"
+            style={{
+              left: `${jumpLayout.x}%`,
+              top: `${jumpLayout.y}%`,
+              transform: `translate(-50%, -50%) scale(${jumpLayout.scale})`,
+            }}
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.blur();
+                onJump();
+              }}
+              className={actionButtonCls}
+              aria-label="Jump"
+            >
+              <ArrowUp className="h-3.5 w-3.5 text-[#D49B35]" />
+            </button>
+          </div>
+
+          {/* Call Button */}
+          <div
+            className="pointer-events-auto absolute"
+            style={{
+              left: `${callLayout.x}%`,
+              top: `${callLayout.y}%`,
+              transform: `translate(-50%, -50%) scale(${callLayout.scale})`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onCall();
+              }}
+              disabled={telemetry.callCooldown > 0}
+              className={`${actionButtonCls} ${telemetry.callCooldown > 0 ? 'opacity-50' : ''}`}
+            >
+              <Volume2 className="h-3.5 w-3.5 text-[#D49B35]" />
+              <span>{isPhone ? phoneShortCall : callLabel}</span>
+            </button>
+          </div>
+
+          {/* Cycle Call Button */}
+          <div
+            className="pointer-events-auto absolute"
+            style={{
+              left: `${cycleCallLayout.x}%`,
+              top: `${cycleCallLayout.y}%`,
+              transform: `translate(-50%, -50%) scale(${cycleCallLayout.scale})`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onCycleCall();
+              }}
+              aria-label="Switch animal call"
+              title="Switch Call Type"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none"
+            >
+              <Repeat className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Scope Button */}
+          {!isMelee && (
+            <div
+              className="pointer-events-auto absolute"
+              style={{
+                left: `${scopeLayout.x}%`,
+                top: `${scopeLayout.y}%`,
+                transform: `translate(-50%, -50%) scale(${scopeLayout.scale})`,
+              }}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onScopeToggle();
+                }}
+                className={`${actionButtonCls} ${
+                  telemetry.isScoped ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
+                }`}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>
+                  {telemetry.isScoped
+                    ? telemetry.hasScopeEquipped
+                      ? `${telemetry.scopeZoom}x`
+                      : 'ADS'
+                    : telemetry.hasScopeEquipped
+                      ? 'Scope'
+                      : 'Aim'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Reload Button */}
+          {!isMelee && (
+            <div
+              className="pointer-events-auto absolute"
+              style={{
+                left: `${reloadLayout.x}%`,
+                top: `${reloadLayout.y}%`,
+                transform: `translate(-50%, -50%) scale(${reloadLayout.scale})`,
+              }}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onReload();
+                }}
+                className={actionButtonCls}
+              >
+                <RotateCcw className="h-3 w-3 text-[#9BB09F]" />
+                <span className="font-mono-tabular">
+                  {telemetry.isReloading ? '..' : `${telemetry.ammoInMag}/${telemetry.maxMag}`}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Fire / Slash Button */}
+          <div
+            className="pointer-events-auto absolute"
+            style={{
+              left: `${fireLayout.x}%`,
+              top: `${fireLayout.y}%`,
+              transform: `translate(-50%, -50%) scale(${fireLayout.scale})`,
+            }}
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.blur();
+                onFire();
+              }}
+              className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none"
+              aria-label={isMelee ? 'Slash Weapon' : 'Shoot Weapon'}
+            >
+              {isMelee ? <Swords className="h-7 w-7" /> : <Crosshair className="h-7 w-7" />}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="pointer-events-none fixed inset-x-0 bottom-2 z-20 flex flex-col items-center gap-1.5 px-4">

@@ -578,9 +578,13 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
 
               {isActive && item?.kind === 'weapon' && !isMeleeCategory(item.category) && (
                 <div className="absolute -top-2 right-1 flex items-center gap-1 rounded border border-[#D49B35]/40 bg-[#0D1410] px-1 font-mono-tabular text-[9px] text-[#D49B35]">
-                  {telemetry.coldBorePenaltyActive && (
+                  {telemetry.coldBorePenaltyActive ? (
                     <span className="text-sky-300">COLD</span>
-                  )}
+                  ) : telemetry.northernDebuffActive ? (
+                    <span className="text-[#E87A64]">
+                      {telemetry.activeReserveId === 'tian_shan' ? 'THIN' : 'LOCK'}
+                    </span>
+                  ) : null}
                   <span>{telemetry.isReloading ? '...' : `${telemetry.ammoInMag}/${telemetry.maxMag}`}</span>
                 </div>
               )}

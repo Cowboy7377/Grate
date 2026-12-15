@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CampStationId, PlacedMount, ReserveId } from '../types/game';
+import { CampStationId, CarriedCarcass, PlacedMount, ReserveId } from '../types/game';
 import { TreeObstacle } from './environment';
 import { MaterialLibrary } from './materials';
 import { mergeStaticGroupMeshes } from './meshMerge';
+import { getReserveMaxHouseLevel } from './reserves';
 import {
   buildEnclosedGableRoof,
   buildFramedWindow,
@@ -24,6 +25,7 @@ export interface CampSystem {
   group: THREE.Group;
   obstacles: TreeObstacle[];
   checkNearbyStation: (playerX: number, playerZ: number) => CampStationId | null;
+  setButcherPileCarcasses: (carcasses: CarriedCarcass[]) => void;
   update: (
     dt: number,
     elapsed: number,
@@ -340,6 +342,8 @@ export function createCampSystem(
   reserveId: ReserveId = 'timberline'
 ): CampSystem {
   const isYukon = reserveId === 'glacier_basin';
+  const isTianShan = reserveId === 'tian_shan';
+  const isThunderhead = reserveId === 'thunderhead_peaks';
   const camp = getCampCoords(reserveId);
   const root = new THREE.Group();
   root.position.set(camp.x, CAMP_ELEVATION, camp.z);
@@ -435,7 +439,7 @@ export function createCampSystem(
       new THREE.Vector3(1.05, 0.42, 0),
     ]);
     const benchGeo = new THREE.TubeGeometry(benchCurve, 5, 0.18, 8, false);
-    const bench = new THREE.Mesh(benchGeo, isYukon ? materials.frostTimber : materials.cedarWood);
+    const bench = new THREE.Mesh(benchGeo, isYukon ? materials.frostTimber : isTianShan ? materials.oakBark : materials.cedarWood);
     bench.position.set(bx, 0, bz);
     bench.rotation.y = -ang + Math.PI * 0.5;
     bench.castShadow = true;
@@ -535,6 +539,61 @@ export function createCampSystem(
   const lv2GableWalnutMat = new THREE.MeshStandardMaterial({ color: 0x4b3120, roughness: 0.84, metalness: 0.04 });
   const lv2HeatherBloomMat = new THREE.MeshStandardMaterial({ color: 0xc2543d, roughness: 0.65, metalness: 0.02 });
   const lv2SoilMat = new THREE.MeshStandardMaterial({ color: 0x2a1f16, roughness: 0.96, metalness: 0.0 });
+  // African Safari architectural textures & PBR materials (used when isTianShan)
+  const makeMakutiThatchTexture = (): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#8b6a3c';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 2) {
+      const bundle = Math.floor(y / 32) % 2;
+      for (let x = 0; x < 256; x += 5) {
+        const v = ((x * 19 + y * 37) % 28) - 14;
+        ctx.fillStyle =
+          v > 4
+            ? '#ad8a52'
+            : v < -5
+              ? '#5d4322'
+              : bundle === 0
+                ? '#7e5f34'
+                : '#967442';
+        ctx.fillRect(x, y, 4, 2);
+      }
+      if (y % 32 === 0) {
+        ctx.fillStyle = 'rgba(42, 26, 10, 0.45)';
+        ctx.fillRect(0, y, 256, 3);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 3);
+    tex.needsUpdate = true;
+    return tex;
+  };
+  const makutiThatchTex = makeMakutiThatchTexture();
+  const makutiThatchMat = new THREE.MeshStandardMaterial({ map: makutiThatchTex, roughness: 0.94, metalness: 0.02 });
+  const safariStoneTex = makeStoneMasonryTexture('#8d7355', '#4c3b28');
+  const safariStoneMat = new THREE.MeshStandardMaterial({ map: safariStoneTex, roughness: 0.9, metalness: 0.04 });
+  const limewashAdobeMat = new THREE.MeshStandardMaterial({ color: 0xe3d1b3, roughness: 0.91, metalness: 0.02 });
+  const ochreAdobeMat = new THREE.MeshStandardMaterial({ color: 0xb87b4b, roughness: 0.92, metalness: 0.02 });
+  const acaciaTimberMat = new THREE.MeshStandardMaterial({ color: 0x4a301d, roughness: 0.86, metalness: 0.04 });
+  const khakiCanvasMat = new THREE.MeshStandardMaterial({ color: 0xcab384, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
+  const oliveCanvasMat = new THREE.MeshStandardMaterial({ color: 0x525d3a, roughness: 0.88, metalness: 0.04, side: THREE.DoubleSide });
+  const terracottaTileMat = new THREE.MeshStandardMaterial({ color: 0x934a31, roughness: 0.78, metalness: 0.04 });
+  const safariRustTinTex = makeCorrugatedMetalTexture('#695843');
+  const safariRustTinMat = new THREE.MeshStandardMaterial({ map: safariRustTinTex, roughness: 0.6, metalness: 0.44 });
+  const thGraniteTex = makeStoneMasonryTexture('#5c636c', '#2a2f36');
+  const thGraniteMat = new THREE.MeshStandardMaterial({ map: thGraniteTex, roughness: 0.88, metalness: 0.08 });
+  const thSlateTex = makeShingleRoofTexture('#1d242c', '#12171d', '#313c48');
+  const thSlateMat = new THREE.MeshStandardMaterial({ map: thSlateTex, roughness: 0.78, metalness: 0.16 });
+  const thWalnutMat = new THREE.MeshStandardMaterial({ color: 0x3b271b, roughness: 0.8, metalness: 0.05 });
+  const thCharcoalTrimMat = new THREE.MeshStandardMaterial({ color: 0x222930, roughness: 0.65, metalness: 0.25 });
+  const thCopperPatinaMat = new THREE.MeshStandardMaterial({ color: 0x3f6b63, roughness: 0.5, metalness: 0.55 });
+  const thCanvasStormMat = new THREE.MeshStandardMaterial({ color: 0x38434e, roughness: 0.88, metalness: 0.04, side: THREE.DoubleSide });
   disposables.push(
     stoneTex,
     stoneMasonryMat,
@@ -559,7 +618,27 @@ export function createCampSystem(
     lv2HunterMossRoofMat,
     lv2GableWalnutMat,
     lv2HeatherBloomMat,
-    lv2SoilMat
+    lv2SoilMat,
+    makutiThatchTex,
+    makutiThatchMat,
+    safariStoneTex,
+    safariStoneMat,
+    limewashAdobeMat,
+    ochreAdobeMat,
+    acaciaTimberMat,
+    khakiCanvasMat,
+    oliveCanvasMat,
+    terracottaTileMat,
+    safariRustTinTex,
+    safariRustTinMat,
+    thGraniteTex,
+    thGraniteMat,
+    thSlateTex,
+    thSlateMat,
+    thWalnutMat,
+    thCharcoalTrimMat,
+    thCopperPatinaMat,
+    thCanvasStormMat
   );
 
   const yukonSnowLayerMat = materials.yukonSnowMat;
@@ -724,12 +803,361 @@ export function createCampSystem(
     disposables.push(bGeo, capGeo, bulbGeo);
   };
 
+  /**
+   * Builds a realistic African Safari conical makuti-thatch roof with flared reed eaves,
+   * exposed acacia rafter tails, and a bound thatch crown cap.
+   */
+  const buildConicalThatchRoof = (
+    radius: number,
+    baseY: number,
+    peakH: number,
+    roofMat: THREE.Material,
+    timberMat: THREE.Material,
+    targetDisposables: Array<{ dispose: () => void }> = disposables,
+    segments = 16
+  ): THREE.Group => {
+    const rg = new THREE.Group();
+    const apronGeo = new THREE.CylinderGeometry(radius * 0.72, radius + 0.45, peakH * 0.36, segments);
+    const apron = new THREE.Mesh(apronGeo, roofMat);
+    apron.position.y = baseY + peakH * 0.16;
+    apron.castShadow = !isSoftwareGl;
+    apron.receiveShadow = true;
+
+    const coneGeo = new THREE.ConeGeometry(radius * 0.8, peakH * 0.82, segments);
+    const cone = new THREE.Mesh(coneGeo, roofMat);
+    cone.position.y = baseY + peakH * 0.62;
+    cone.castShadow = !isSoftwareGl;
+    cone.receiveShadow = true;
+
+    const capRingGeo = new THREE.CylinderGeometry(0.18, 0.34, 0.24, 10);
+    const capRing = new THREE.Mesh(capRingGeo, timberMat);
+    capRing.position.y = baseY + peakH + 0.05;
+
+    const finialGeo = new THREE.CylinderGeometry(0.035, 0.055, 0.55, 8);
+    const finial = new THREE.Mesh(finialGeo, timberMat);
+    finial.position.y = baseY + peakH + 0.28;
+
+    const rafterGeo = makeBeveledSlab(0.08, 0.08, 0.65, 0.008);
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      const rMesh = new THREE.Mesh(rafterGeo, timberMat);
+      rMesh.position.set(Math.sin(ang) * (radius + 0.14), baseY - 0.04, Math.cos(ang) * (radius + 0.14));
+      rMesh.rotation.y = ang;
+      rMesh.rotation.x = 0.22;
+      rg.add(rMesh);
+    }
+
+    rg.add(apron, cone, capRing, finial);
+    targetDisposables.push(apronGeo, coneGeo, capRingGeo, finialGeo, rafterGeo);
+    return rg;
+  };
+
+  // =========================================================================
+  // DYNAMIC WATCHTOWER-DELIVERED BUTCHER CARCASS PILE (Beside Camp Butcher)
+  // =========================================================================
+  const butcherPileAnchor = new THREE.Group();
+  {
+    const bAngle = -Math.PI * 0.2;
+    const bDist = 13.8;
+    const bx = Math.cos(bAngle) * bDist;
+    const bz = Math.sin(bAngle) * bDist;
+    butcherPileAnchor.position.set(bx, 0, bz);
+    butcherPileAnchor.rotation.y = Math.atan2(-bx, -bz);
+    root.add(butcherPileAnchor);
+  }
+  const butcherPileDisposables: Array<{ dispose: () => void }> = [];
+  let lastButcherPileSig = '';
+  const rebuildButcherPile = (carcasses: CarriedCarcass[]) => {
+    const sig = carcasses.map((c) => `${c.species}:${c.sex}:${c.weightKg.toFixed(1)}`).join('|');
+    if (sig === lastButcherPileSig) return;
+    lastButcherPileSig = sig;
+    while (butcherPileAnchor.children.length > 0) {
+      butcherPileAnchor.remove(butcherPileAnchor.children[0]);
+    }
+    while (butcherPileDisposables.length > 0) {
+      butcherPileDisposables.pop()?.dispose();
+    }
+    if (carcasses.length === 0) return;
+
+    // Wooden loading pallet & olive canvas tarpaulin beside Butcher station
+    const pileLocal = new THREE.Group();
+    pileLocal.position.set(3.25, 0, 1.05);
+    butcherPileAnchor.add(pileLocal);
+
+    const palletGeo = makeBeveledSlab(2.1, 0.14, 1.65, 0.015);
+    const pallet = new THREE.Mesh(palletGeo, thWalnutMat);
+    pallet.position.y = 0.07;
+    pallet.receiveShadow = true;
+    pileLocal.add(pallet);
+    butcherPileDisposables.push(palletGeo);
+
+    const tarpGeo = makeBeveledSlab(1.85, 0.05, 1.4, 0.015);
+    const tarp = new THREE.Mesh(tarpGeo, oliveCanvasMat);
+    tarp.position.y = 0.16;
+    pileLocal.add(tarp);
+    butcherPileDisposables.push(tarpGeo);
+
+    const sackGeo = new THREE.DodecahedronGeometry(0.32, 1);
+    const smallBundleGeo = new THREE.CylinderGeometry(0.14, 0.18, 0.42, 8);
+    const antlerTineGeo = new THREE.CylinderGeometry(0.018, 0.028, 0.46, 5);
+    butcherPileDisposables.push(sackGeo, smallBundleGeo, antlerTineGeo);
+
+    const visibleCount = Math.min(carcasses.length, 14);
+    for (let i = 0; i < visibleCount; i++) {
+      const c = carcasses[i];
+      const layer = Math.floor(i / 4);
+      const slot = i % 4;
+      const sx = (slot % 2 === 0 ? -0.42 : 0.42) + ((i * 19) % 7 - 3) * 0.03;
+      const sz = (slot < 2 ? -0.34 : 0.34) + ((i * 13) % 5 - 2) * 0.03;
+      const sy = 0.34 + layer * 0.36;
+
+      if (c.weightKg < 12) {
+        const duckBundle = new THREE.Mesh(smallBundleGeo, materials.canvasTent);
+        duckBundle.position.set(sx, sy, sz);
+        duckBundle.rotation.z = Math.PI * 0.44 + (i % 3) * 0.14;
+        duckBundle.rotation.y = i * 0.7;
+        duckBundle.castShadow = !isSoftwareGl;
+        pileLocal.add(duckBundle);
+      } else {
+        const sc = THREE.MathUtils.clamp(0.78 + c.weightKg / 260, 0.8, 1.55);
+        const bundle = new THREE.Mesh(sackGeo, i % 2 === 0 ? khakiCanvasMat : materials.canvasTrim);
+        bundle.scale.set(1.28 * sc, 0.72 * sc, 0.92 * sc);
+        bundle.position.set(sx, sy, sz);
+        bundle.rotation.y = i * 0.85;
+        bundle.castShadow = !isSoftwareGl;
+        pileLocal.add(bundle);
+
+        if (c.antlerPoints && c.antlerPoints > 0) {
+          for (const side of [-1, 1]) {
+            const tine = new THREE.Mesh(antlerTineGeo, materials.antler);
+            tine.position.set(sx + side * 0.16, sy + 0.24 * sc, sz + 0.12);
+            tine.rotation.z = side * 0.48;
+            tine.rotation.x = 0.35;
+            pileLocal.add(tine);
+          }
+        }
+      }
+    }
+  };
+
   // =========================================================================
   // STATION A: BUTCHER
   //   - Timberline: Open-air Covered Pavilion + Outside NPC
   //   - Yukon: Enclosed Basalt & Frost-Timber Ice-House Cold-Smoke Hall (INDOOR 'closed')
+  //   - Tian Shan: Enclosed Biltong & Butcher Smokehouse (INDOOR 'closed')
+  //   - Thunderhead Peaks: Sovereign Armored Slate & Copper Butcher Pavilion (OUTSIDE + NPC + Pile)
   // =========================================================================
   placeStation('butcher', -Math.PI * 0.2, 13.8, (holder) => {
+    if (isThunderhead) {
+      const w = 5.4;
+      const d = 4.4;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+
+      const deckGeo = makeBeveledSlab(w, 0.28, d, 0.03);
+      const deck = new THREE.Mesh(deckGeo, thGraniteMat);
+      deck.position.y = 0.14;
+      deck.receiveShadow = true;
+      holder.add(deck);
+      disposables.push(deckGeo);
+
+      const postGeo = new THREE.CylinderGeometry(0.11, 0.14, 2.7, 8);
+      for (const [px, pz] of [
+        [-hw + 0.26, -hd + 0.26],
+        [hw - 0.26, -hd + 0.26],
+        [-hw + 0.26, hd - 0.26],
+        [hw - 0.26, hd - 0.26],
+      ]) {
+        const post = new THREE.Mesh(postGeo, thWalnutMat);
+        post.position.set(px, 1.56, pz);
+        post.castShadow = !isSoftwareGl;
+        holder.add(post);
+      }
+      const backWallGeo = makeBeveledSlab(w - 0.4, 2.35, 0.2, 0.015);
+      const backWall = new THREE.Mesh(backWallGeo, thGraniteMat);
+      backWall.position.set(0, 1.44, -hd + 0.26);
+      backWall.castShadow = !isSoftwareGl;
+      holder.add(backWall);
+      disposables.push(postGeo, backWallGeo);
+
+      holder.add(
+        buildEnclosedGableRoof(w + 0.35, d + 0.35, 2.86, 4.35, thSlateMat, thWalnutMat, copperMat, disposables, !isSoftwareGl)
+      );
+
+      // Heavy Butcher Chopping Block & Steel Meat Crane Gantry
+      const blockGeo = new THREE.CylinderGeometry(0.42, 0.45, 0.86, 12);
+      const block = new THREE.Mesh(blockGeo, thWalnutMat);
+      block.position.set(-1.35, 0.71, -0.35);
+      const tableGeo = makeBeveledSlab(1.85, 0.1, 0.76, 0.015);
+      const table = new THREE.Mesh(tableGeo, materials.rifleSteel);
+      table.position.set(0.45, 1.06, -0.35);
+      const gantryPostGeo = new THREE.CylinderGeometry(0.05, 0.06, 2.35, 8);
+      const gantryArmGeo = makeBeveledSlab(1.45, 0.08, 0.08, 0.01);
+      const gp = new THREE.Mesh(gantryPostGeo, materials.rifleSteel);
+      gp.position.set(hw + 0.55, 1.18, 0.4);
+      const ga = new THREE.Mesh(gantryArmGeo, materials.rifleSteel);
+      ga.position.set(hw + 1.05, 2.28, 0.4);
+      holder.add(block, table, gp, ga);
+      disposables.push(blockGeo, tableGeo, gantryPostGeo, gantryArmGeo);
+
+      const rackBarGeo = new THREE.CylinderGeometry(0.032, 0.032, 2.5, 8);
+      rackBarGeo.rotateZ(Math.PI * 0.5);
+      const rackBar = new THREE.Mesh(rackBarGeo, materials.rifleSteel);
+      rackBar.position.set(0.15, 2.34, -hd + 0.65);
+      const hookGeo = new THREE.TorusGeometry(0.08, 0.014, 6, 12, Math.PI * 1.4);
+      holder.add(rackBar);
+      for (const hx of [-0.65, 0.15, 0.95]) {
+        const hk = new THREE.Mesh(hookGeo, copperMat);
+        hk.position.set(hx, 2.22, -hd + 0.65);
+        holder.add(hk);
+      }
+      const crate = buildWoodCrate(0.86, 0.54, 0.56, materials.cedarWood, thWalnutMat, disposables);
+      crate.position.set(-1.95, 0.28, 0.9);
+      const barrel = buildOakBarrel(materials, disposables, 0.95);
+      barrel.position.set(1.9, 0.28, -0.95);
+      holder.add(crate, barrel);
+      disposables.push(rackBarGeo, hookGeo);
+
+      const sign = buildHangingSignboard(
+        'SOVEREIGN BUTCHER',
+        'ALPINE GOLD · WATCHTOWER PILE',
+        '#1d242c',
+        '#d9a441',
+        '#f4efe4',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.05, hd + 0.34);
+      holder.add(sign);
+      buildLanternFixture(-hw + 0.26, 2.48, hd - 0.12, holder);
+      buildLanternFixture(hw - 0.26, 2.48, hd - 0.12, holder);
+
+      const npc = buildSculptedNpc(
+        materials.clothButcher,
+        materials.canvasTrim,
+        materials,
+        true,
+        disposables,
+        { beardMat: materials.charredLog }
+      );
+      npc.position.set(0.95, 0.28, 0.95);
+      npc.rotation.y = -0.35;
+      holder.add(npc);
+      return;
+    }
+    if (isTianShan) {
+      // AFRICAN SAFARI BILTONG & BUTCHER SMOKEHOUSE (ENCLOSED 'closed' indoor hall — NO outdoor NPC)
+      const w = 5.6;
+      const d = 4.8;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 2.65;
+
+      const plinthGeo = makeBeveledSlab(w + 0.36, 0.4, d + 0.45, 0.035);
+      const plinth = new THREE.Mesh(plinthGeo, safariStoneMat);
+      plinth.position.set(0, 0.2, 0.05);
+      plinth.receiveShadow = true;
+      const stepGeo = makeBeveledSlab(2.2, 0.16, 0.68, 0.02);
+      const step = new THREE.Mesh(stepGeo, safariStoneMat);
+      step.position.set(0, 0.08, hd + 0.56);
+      holder.add(plinth, step);
+      disposables.push(plinthGeo, stepGeo);
+
+      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
+      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
+      const backWall = new THREE.Mesh(fbWallGeo, limewashAdobeMat);
+      backWall.position.set(0, 0.4 + wallH * 0.5, -hd + 0.12);
+      const frontWall = new THREE.Mesh(fbWallGeo, limewashAdobeMat);
+      frontWall.position.set(0, 0.4 + wallH * 0.5, hd - 0.12);
+      const leftWall = new THREE.Mesh(sideWallGeo, limewashAdobeMat);
+      leftWall.position.set(-hw + 0.12, 0.4 + wallH * 0.5, 0);
+      const rightWall = new THREE.Mesh(sideWallGeo, limewashAdobeMat);
+      rightWall.position.set(hw - 0.12, 0.4 + wallH * 0.5, 0);
+      [backWall, frontWall, leftWall, rightWall].forEach((m) => {
+        m.castShadow = !isSoftwareGl;
+        m.receiveShadow = true;
+      });
+      holder.add(backWall, frontWall, leftWall, rightWall);
+      disposables.push(fbWallGeo, sideWallGeo);
+
+      const stoneDadoGeo = makeBeveledSlab(w + 0.06, 0.92, d + 0.06, 0.02);
+      const stoneDado = new THREE.Mesh(stoneDadoGeo, safariStoneMat);
+      stoneDado.position.set(0, 0.86, 0);
+      const postGeo = new THREE.CylinderGeometry(0.11, 0.13, wallH + 0.1, 8);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const post = new THREE.Mesh(postGeo, acaciaTimberMat);
+          post.position.set(sx * hw, 0.4 + wallH * 0.5, sz * hd);
+          holder.add(post);
+        }
+      }
+      holder.add(stoneDado);
+      disposables.push(stoneDadoGeo, postGeo);
+
+      // Thick Makuti-Thatch Gable Roof + Stone Curing Chimney Stack
+      holder.add(
+        buildEnclosedGableRoof(w, d, 0.4 + wallH, 4.55, makutiThatchMat, limewashAdobeMat, acaciaTimberMat, disposables, !isSoftwareGl)
+      );
+      const chimGeo = makeBeveledSlab(0.88, 4.4, 0.88, 0.025);
+      const chimCapGeo = makeBeveledSlab(1.06, 0.14, 1.06, 0.02);
+      const potFlueGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.45, 10);
+      const chim = new THREE.Mesh(chimGeo, safariStoneMat);
+      chim.position.set(-hw + 0.55, 2.55, -hd + 0.68);
+      const chimCap = new THREE.Mesh(chimCapGeo, terracottaTileMat);
+      chimCap.position.set(-hw + 0.55, 4.82, -hd + 0.68);
+      const potFlue = new THREE.Mesh(potFlueGeo, terracottaTileMat);
+      potFlue.position.set(-hw + 0.55, 5.1, -hd + 0.68);
+      holder.add(chim, chimCap, potFlue);
+      disposables.push(chimGeo, chimCapGeo, potFlueGeo);
+
+      const door = buildHeavyEntryDoor(1.24, 2.15, acaciaTimberMat, materials.brassAccent, materials, disposables, warmGlassMat);
+      door.position.set(0, 0.4, hd + 0.02);
+      holder.add(door);
+
+      for (const wx of [-1.82, 1.82]) {
+        const win = buildFramedWindow(1.0, 1.05, acaciaTimberMat, warmGlassMat, disposables, true, ochreAdobeMat);
+        win.position.set(wx, 1.75, hd + 0.02);
+        holder.add(win);
+      }
+
+      // Outdoor Acacia Biltong Drying Frame & Brine Cask (No outdoor NPC)
+      const rackPostGeo = new THREE.CylinderGeometry(0.055, 0.065, 1.45, 8);
+      const rackBarGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.25, 8);
+      rackBarGeo.rotateZ(Math.PI * 0.5);
+      const stripGeo = makeBeveledSlab(0.09, 0.42, 0.03, 0.005);
+      for (const rx of [1.4, 2.35]) {
+        const rp = new THREE.Mesh(rackPostGeo, acaciaTimberMat);
+        rp.position.set(rx, 0.72, hd + 0.68);
+        holder.add(rp);
+      }
+      const rBar = new THREE.Mesh(rackBarGeo, acaciaTimberMat);
+      rBar.position.set(1.88, 1.38, hd + 0.68);
+      holder.add(rBar);
+      for (const sx of [1.56, 1.78, 2.0, 2.2]) {
+        const st = new THREE.Mesh(stripGeo, materials.clothButcher);
+        st.position.set(sx, 1.15, hd + 0.68);
+        holder.add(st);
+      }
+      const saltBarrel = buildOakBarrel(materials, disposables, 0.9);
+      saltBarrel.position.set(-1.9, 0, hd + 0.62);
+      holder.add(saltBarrel);
+      disposables.push(rackPostGeo, rackBarGeo, stripGeo);
+
+      const sign = buildHangingSignboard(
+        'BILTONG SMOKEHOUSE',
+        'SAFARI BUTCHER · GAME & HIDES',
+        '#472518',
+        '#d9a14a',
+        '#f7efe2',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.2, hd + 0.45);
+      holder.add(sign);
+      buildLanternFixture(0.95, 2.28, hd + 0.08, holder);
+      buildLanternFixture(-0.95, 2.28, hd + 0.08, holder);
+      return;
+    }
     if (isYukon) {
       const w = 5.6;
       const d = 4.8;
@@ -1082,6 +1510,181 @@ export function createCampSystem(
   //   - Yukon: Open-Air Klondike Coal Forge & Smithy Pavilion (OUTDOOR 'outside' + Magnus NPC)
   // =========================================================================
   placeStation('gunsmith', Math.PI * 0.22, 14.0, (holder) => {
+    if (isThunderhead) {
+      const w = 6.0;
+      const d = 5.0;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 2.85;
+
+      const plinthGeo = makeBeveledSlab(w + 0.38, 0.38, d + 0.72, 0.03);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.19, 0.18);
+      plinth.receiveShadow = true;
+      holder.add(plinth);
+      disposables.push(plinthGeo);
+
+      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
+      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
+      const backWall = new THREE.Mesh(fbWallGeo, thWalnutMat);
+      backWall.position.set(0, 0.38 + wallH * 0.5, -hd + 0.12);
+      const frontWall = new THREE.Mesh(fbWallGeo, thWalnutMat);
+      frontWall.position.set(0, 0.38 + wallH * 0.5, hd - 0.12);
+      const leftWall = new THREE.Mesh(sideWallGeo, thWalnutMat);
+      leftWall.position.set(-hw + 0.12, 0.38 + wallH * 0.5, 0);
+      const rightWall = new THREE.Mesh(sideWallGeo, thWalnutMat);
+      rightWall.position.set(hw - 0.12, 0.38 + wallH * 0.5, 0);
+      [backWall, frontWall, leftWall, rightWall].forEach((m) => {
+        m.castShadow = !isSoftwareGl;
+        m.receiveShadow = true;
+      });
+      holder.add(backWall, frontWall, leftWall, rightWall);
+      disposables.push(fbWallGeo, sideWallGeo);
+
+      const pilGeo = makeBeveledSlab(0.38, wallH + 0.08, 0.38, 0.02);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const p = new THREE.Mesh(pilGeo, thGraniteMat);
+          p.position.set(sx * hw, 0.38 + wallH * 0.5, sz * hd);
+          holder.add(p);
+        }
+      }
+      disposables.push(pilGeo);
+
+      holder.add(
+        buildEnclosedGableRoof(w, d, 0.38 + wallH, 4.7, thSlateMat, thCharcoalTrimMat, copperMat, disposables, !isSoftwareGl)
+      );
+
+      const door = buildHeavyEntryDoor(1.3, 2.22, thCharcoalTrimMat, materials.brassAccent, materials, disposables, warmGlassMat);
+      door.position.set(0, 0.38, hd + 0.02);
+      holder.add(door);
+
+      for (const wx of [-1.92, 1.92]) {
+        const win = buildFramedWindow(1.08, 1.1, thCharcoalTrimMat, warmGlassMat, disposables, true, thGraniteMat);
+        win.position.set(wx, 1.75, hd + 0.02);
+        holder.add(win);
+      }
+
+      const caseCrate = buildWoodCrate(1.1, 0.56, 0.58, thWalnutMat, materials.rifleSteel, disposables);
+      caseCrate.position.set(-1.85, 0.38, hd + 0.52);
+      const opticsCrate = buildWoodCrate(0.86, 0.48, 0.52, materials.cedarWood, copperMat, disposables);
+      opticsCrate.position.set(1.85, 0.38, hd + 0.52);
+      holder.add(caseCrate, opticsCrate);
+
+      const sign = buildHangingSignboard(
+        'SOVEREIGN ARMORY',
+        'MAGNUM RIFLES · 60X OPTICS',
+        '#1b232c',
+        '#d9a441',
+        '#f4efe4',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.38, hd + 0.42);
+      holder.add(sign);
+      buildLanternFixture(-1.05, 2.38, hd + 0.08, holder);
+      buildLanternFixture(1.05, 2.38, hd + 0.08, holder);
+      return;
+    }
+    if (isTianShan) {
+      // SAVANNA BIG-GAME ARMORY (Enclosed Kopje Stone, Acacia Timber & Safari Thatch Armory — INDOOR 'closed')
+      const w = 5.8;
+      const d = 4.9;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 2.75;
+
+      const plinthGeo = makeBeveledSlab(w + 0.42, 0.38, d + 0.95, 0.03);
+      const plinth = new THREE.Mesh(plinthGeo, safariStoneMat);
+      plinth.position.set(0, 0.19, 0.22);
+      plinth.receiveShadow = true;
+      holder.add(plinth);
+      disposables.push(plinthGeo);
+
+      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
+      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
+      const backWall = new THREE.Mesh(fbWallGeo, ochreAdobeMat);
+      backWall.position.set(0, 0.38 + wallH * 0.5, -hd + 0.12);
+      const frontWall = new THREE.Mesh(fbWallGeo, ochreAdobeMat);
+      frontWall.position.set(0, 0.38 + wallH * 0.5, hd - 0.12);
+      const leftWall = new THREE.Mesh(sideWallGeo, ochreAdobeMat);
+      leftWall.position.set(-hw + 0.12, 0.38 + wallH * 0.5, 0);
+      const rightWall = new THREE.Mesh(sideWallGeo, ochreAdobeMat);
+      rightWall.position.set(hw - 0.12, 0.38 + wallH * 0.5, 0);
+      [backWall, frontWall, leftWall, rightWall].forEach((m) => {
+        m.castShadow = !isSoftwareGl;
+        m.receiveShadow = true;
+      });
+      holder.add(backWall, frontWall, leftWall, rightWall);
+      disposables.push(fbWallGeo, sideWallGeo);
+
+      const pilGeo = makeBeveledSlab(0.36, wallH + 0.08, 0.36, 0.02);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const p = new THREE.Mesh(pilGeo, safariStoneMat);
+          p.position.set(sx * hw, 0.38 + wallH * 0.5, sz * hd);
+          holder.add(p);
+        }
+      }
+      disposables.push(pilGeo);
+
+      // Corrugated Weathered Safari Workshop Roof + Stone Forge Chimney
+      holder.add(
+        buildEnclosedGableRoof(w, d, 0.38 + wallH, 4.45, safariRustTinMat, acaciaTimberMat, materials.rifleSteel, disposables, !isSoftwareGl)
+      );
+      const verandaCanopyGeo = makeBeveledSlab(w + 0.4, 0.1, 1.25, 0.015);
+      const verandaCanopy = new THREE.Mesh(verandaCanopyGeo, makutiThatchMat);
+      verandaCanopy.position.set(0, 2.75, hd + 0.55);
+      verandaCanopy.rotation.x = 0.18;
+      const vPostGeo = new THREE.CylinderGeometry(0.09, 0.11, 2.28, 8);
+      for (const vx of [-hw + 0.25, -1.15, 1.15, hw - 0.25]) {
+        const vp = new THREE.Mesh(vPostGeo, acaciaTimberMat);
+        vp.position.set(vx, 1.5, hd + 0.98);
+        holder.add(vp);
+      }
+      const chimGeo = makeBeveledSlab(0.84, 4.2, 0.84, 0.025);
+      const chim = new THREE.Mesh(chimGeo, safariStoneMat);
+      chim.position.set(hw - 0.55, 2.48, -hd + 0.65);
+      holder.add(verandaCanopy, chim);
+      disposables.push(verandaCanopyGeo, vPostGeo, chimGeo);
+
+      const door = buildHeavyEntryDoor(1.28, 2.2, acaciaTimberMat, materials.rifleSteel, materials, disposables, warmGlassMat);
+      door.position.set(0, 0.38, hd + 0.02);
+      holder.add(door);
+
+      for (const wx of [-1.85, 1.85]) {
+        const win = buildFramedWindow(1.05, 1.05, acaciaTimberMat, warmGlassMat, disposables, true, safariStoneMat);
+        win.position.set(wx, 1.72, hd + 0.02);
+        holder.add(win);
+      }
+
+      // Outdoor Gunsmith Anvil + Heavy Express Ammo Crate
+      const anvilBaseGeo = new THREE.CylinderGeometry(0.26, 0.34, 0.56, 8);
+      const anvilTopGeo = makeBeveledSlab(0.54, 0.22, 0.24, 0.02);
+      const anvilBase = new THREE.Mesh(anvilBaseGeo, acaciaTimberMat);
+      anvilBase.position.set(-1.75, 0.45, hd + 0.58);
+      const anvilTop = new THREE.Mesh(anvilTopGeo, materials.rifleSteel);
+      anvilTop.position.set(-1.75, 0.84, hd + 0.58);
+      const ammoCrate = buildWoodCrate(0.95, 0.52, 0.55, materials.cedarWood, acaciaTimberMat, disposables);
+      ammoCrate.position.set(1.75, 0.38, hd + 0.56);
+      holder.add(anvilBase, anvilTop, ammoCrate);
+      disposables.push(anvilBaseGeo, anvilTopGeo);
+
+      const sign = buildHangingSignboard(
+        'SAVANNA BIG-GAME ARMORY',
+        'EXPRESS RIFLES · OPTICS',
+        '#362516',
+        '#d9a14a',
+        '#f7efe2',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.25, hd + 0.98);
+      holder.add(sign);
+      buildLanternFixture(1.15, 2.38, hd + 0.98, holder);
+      buildLanternFixture(-1.15, 2.38, hd + 0.98, holder);
+      return;
+    }
     if (isYukon) {
       const w = 5.6;
       const d = 4.6;
@@ -1374,6 +1977,216 @@ export function createCampSystem(
   //   - Yukon: Two-Tier Yukon Assay & Survey Watchtower (INDOOR 'closed')
   // =========================================================================
   placeStation('realestate', Math.PI * 0.65, 14.0, (holder) => {
+    if (isThunderhead) {
+      const w = 5.8;
+      const d = 4.9;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 2.95;
+
+      const plinthGeo = makeBeveledSlab(w + 0.4, 0.38, d + 0.9, 0.03);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.19, 0.24);
+      plinth.receiveShadow = true;
+      holder.add(plinth);
+      disposables.push(plinthGeo);
+
+      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
+      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
+      const backWall = new THREE.Mesh(fbWallGeo, darkSlateWallMat);
+      backWall.position.set(0, 0.38 + wallH * 0.5, -hd + 0.12);
+      const frontWall = new THREE.Mesh(fbWallGeo, darkSlateWallMat);
+      frontWall.position.set(0, 0.38 + wallH * 0.5, hd - 0.12);
+      const leftWall = new THREE.Mesh(sideWallGeo, darkSlateWallMat);
+      leftWall.position.set(-hw + 0.12, 0.38 + wallH * 0.5, 0);
+      const rightWall = new THREE.Mesh(sideWallGeo, darkSlateWallMat);
+      rightWall.position.set(hw - 0.12, 0.38 + wallH * 0.5, 0);
+      holder.add(backWall, frontWall, leftWall, rightWall);
+      disposables.push(fbWallGeo, sideWallGeo);
+
+      holder.add(
+        buildEnclosedGableRoof(w, d, 0.38 + wallH, 4.9, thCopperPatinaMat, thCharcoalTrimMat, copperMat, disposables, !isSoftwareGl)
+      );
+
+      const porticoGeo = makeBeveledSlab(2.4, 0.14, 1.35, 0.02);
+      const portico = new THREE.Mesh(porticoGeo, thCopperPatinaMat);
+      portico.position.set(0, 2.72, hd + 0.6);
+      const postGeo = new THREE.CylinderGeometry(0.1, 0.12, 2.34, 8);
+      for (const px of [-1.05, 1.05]) {
+        const post = new THREE.Mesh(postGeo, thGraniteMat);
+        post.position.set(px, 1.54, hd + 1.05);
+        holder.add(post);
+      }
+      holder.add(portico);
+      disposables.push(porticoGeo, postGeo);
+
+      const door = buildHeavyEntryDoor(1.24, 2.18, thWalnutMat, materials.brassAccent, materials, disposables, warmGlassMat);
+      door.position.set(0, 0.38, hd + 0.02);
+      holder.add(door);
+
+      for (const wx of [-1.85, 1.85]) {
+        const win = buildFramedWindow(1.05, 1.1, creamTrimMat, warmGlassMat, disposables, true, thGraniteMat);
+        win.position.set(wx, 1.78, hd + 0.02);
+        holder.add(win);
+      }
+
+      // Outdoor Brass Surveyor Transit beside Entry Portico
+      const triHeadGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.07, 10);
+      const scopeGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.44, 10);
+      scopeGeo.rotateX(Math.PI / 2);
+      const triLegGeo = new THREE.CylinderGeometry(0.018, 0.012, 1.25, 6);
+      const triHead = new THREE.Mesh(triHeadGeo, materials.brassAccent);
+      triHead.position.set(1.85, 1.48, hd + 0.65);
+      const scope = new THREE.Mesh(scopeGeo, materials.brassAccent);
+      scope.position.set(1.85, 1.56, hd + 0.65);
+      holder.add(triHead, scope);
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        const leg = new THREE.Mesh(triLegGeo, thWalnutMat);
+        leg.position.set(1.85 + Math.cos(ang) * 0.18, 0.96, hd + 0.65 + Math.sin(ang) * 0.18);
+        leg.rotation.z = Math.cos(ang) * 0.24;
+        leg.rotation.x = -Math.sin(ang) * 0.24;
+        holder.add(leg);
+      }
+      disposables.push(triHeadGeo, scopeGeo, triLegGeo);
+
+      const sign = buildHangingSignboard(
+        'ALPINE SURVEY HALL',
+        '7-TIER ESTATES · PERKS',
+        '#1b2a27',
+        '#d9a441',
+        '#f4efe4',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.24, hd + 1.08);
+      holder.add(sign);
+      buildLanternFixture(-1.05, 2.38, hd + 1.05, holder);
+      buildLanternFixture(1.05, 2.38, hd + 1.05, holder);
+      return;
+    }
+    if (isTianShan) {
+      // SAFARI SURVEY & LAND GAZEBO (ONLY OUTDOOR SHOP IN TIAN SHAN — Open-Air Makuti Thatch Gazebo + Outside Steward NPC)
+      const rDeck = 3.25;
+
+      // 1. Raised Savanna Sandstone Octagonal Terrace + Entry Step
+      const plinthGeo = new THREE.CylinderGeometry(rDeck, rDeck + 0.24, 0.36, 8);
+      const plinth = new THREE.Mesh(plinthGeo, safariStoneMat);
+      plinth.position.y = 0.18;
+      plinth.receiveShadow = true;
+      const floorGeo = new THREE.CylinderGeometry(rDeck - 0.12, rDeck - 0.12, 0.07, 8);
+      const floor = new THREE.Mesh(floorGeo, terracottaTileMat);
+      floor.position.y = 0.38;
+      floor.receiveShadow = true;
+      const stepGeo = makeBeveledSlab(2.1, 0.16, 0.68, 0.02);
+      const step = new THREE.Mesh(stepGeo, safariStoneMat);
+      step.position.set(0, 0.08, rDeck + 0.15);
+      holder.add(plinth, floor, step);
+      disposables.push(plinthGeo, floorGeo, stepGeo);
+
+      // 2. 6 Rough-Hewn Acacia Posts + Back Balustrade Rails (Open front for outdoor access)
+      const postGeo = new THREE.CylinderGeometry(0.11, 0.14, 2.48, 8);
+      const railGeo = makeBeveledSlab(2.35, 0.08, 0.08, 0.01);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        const px = Math.sin(ang) * (rDeck - 0.36);
+        const pz = Math.cos(ang) * (rDeck - 0.36);
+        const post = new THREE.Mesh(postGeo, acaciaTimberMat);
+        post.position.set(px, 1.62, pz);
+        post.castShadow = !isSoftwareGl;
+        holder.add(post);
+      }
+      // Half balustrade along back 3 bays only
+      for (const ang of [Math.PI * 0.68, Math.PI, -Math.PI * 0.68]) {
+        const rail = new THREE.Mesh(railGeo, acaciaTimberMat);
+        rail.position.set(Math.sin(ang) * (rDeck - 0.42), 1.05, Math.cos(ang) * (rDeck - 0.42));
+        rail.rotation.y = ang + Math.PI * 0.5;
+        holder.add(rail);
+      }
+      disposables.push(postGeo, railGeo);
+
+      // 3. Conical Open-Air Makuti Thatch Pavilion Roof
+      holder.add(buildConicalThatchRoof(rDeck + 0.32, 2.82, 2.15, makutiThatchMat, acaciaTimberMat, disposables, 16));
+
+      // 4. Open-Air Teak Drafting Table + Rolled Topo Map + Brass Compass + Miniature Safari Lodge Maquette
+      const deskTopGeo = makeBeveledSlab(2.15, 0.1, 0.96, 0.015);
+      const deskLegGeo = makeBeveledSlab(0.1, 0.88, 0.1, 0.01);
+      const deskTop = new THREE.Mesh(deskTopGeo, materials.cedarWood);
+      deskTop.position.set(-0.35, 1.24, -0.35);
+      deskTop.castShadow = !isSoftwareGl;
+      holder.add(deskTop);
+      for (const [lx, lz] of [
+        [-1.3, -0.72],
+        [0.6, -0.72],
+        [-1.3, 0.02],
+        [0.6, 0.02],
+      ]) {
+        const leg = new THREE.Mesh(deskLegGeo, acaciaTimberMat);
+        leg.position.set(lx, 0.78, lz);
+        holder.add(leg);
+      }
+      const mapSheetGeo = makeBeveledSlab(0.95, 0.02, 0.64, 0.004);
+      const mapSheet = new THREE.Mesh(mapSheetGeo, creamTrimMat);
+      mapSheet.position.set(-0.72, 1.3, -0.35);
+      mapSheet.rotation.y = 0.08;
+      // Scale Safari Rondavel Maquette on Table
+      const maqBaseGeo = new THREE.CylinderGeometry(0.2, 0.21, 0.15, 10);
+      const maqRoofGeo = new THREE.ConeGeometry(0.25, 0.18, 10);
+      const maqBase = new THREE.Mesh(maqBaseGeo, limewashAdobeMat);
+      maqBase.position.set(0.25, 1.37, -0.35);
+      const maqRoof = new THREE.Mesh(maqRoofGeo, makutiThatchMat);
+      maqRoof.position.set(0.25, 1.53, -0.35);
+      holder.add(mapSheet, maqBase, maqRoof);
+      disposables.push(deskTopGeo, deskLegGeo, mapSheetGeo, maqBaseGeo, maqRoofGeo);
+
+      // Brass Surveyor Tripod + Transit Telescope at Front Right
+      const triHeadGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.07, 10);
+      const scopeGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.42, 10);
+      scopeGeo.rotateX(Math.PI / 2);
+      const triLegGeo = new THREE.CylinderGeometry(0.018, 0.012, 1.25, 6);
+      const triHead = new THREE.Mesh(triHeadGeo, materials.brassAccent);
+      triHead.position.set(-1.75, 1.52, 1.35);
+      const scope = new THREE.Mesh(scopeGeo, materials.brassAccent);
+      scope.position.set(-1.75, 1.6, 1.35);
+      scope.rotation.y = -0.3;
+      holder.add(triHead, scope);
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        const leg = new THREE.Mesh(triLegGeo, acaciaTimberMat);
+        leg.position.set(-1.75 + Math.cos(ang) * 0.18, 0.98, 1.35 + Math.sin(ang) * 0.18);
+        leg.rotation.z = Math.cos(ang) * 0.24;
+        leg.rotation.x = -Math.sin(ang) * 0.24;
+        holder.add(leg);
+      }
+      disposables.push(triHeadGeo, scopeGeo, triLegGeo);
+
+      const sign = buildHangingSignboard(
+        'SAFARI LAND & DEEDS',
+        'ESTATE SURVEYS · LODGE TIERS',
+        '#2f3b26',
+        '#d9a14a',
+        '#f7efe2',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.05, rDeck + 0.1);
+      holder.add(sign);
+      buildLanternFixture(-1.42, 2.52, rDeck - 0.65, holder);
+      buildLanternFixture(1.42, 2.52, rDeck - 0.65, holder);
+
+      // Outdoor Safari Estate Steward NPC welcoming hunters!
+      const npc = buildSculptedNpc(
+        materials.clothRealtor,
+        khakiCanvasMat,
+        materials,
+        true,
+        disposables
+      );
+      npc.position.set(1.35, 0.41, 0.95);
+      npc.rotation.y = -0.35;
+      holder.add(npc);
+      return;
+    }
     if (isYukon) {
       const w = 5.2;
       const d = 4.8;
@@ -1691,6 +2504,155 @@ export function createCampSystem(
   //   - Yukon: Dramatic Steep-Gabled Arctic Salt-Curing A-Frame Lodge (INDOOR 'closed', ZERO outside mounts!)
   // =========================================================================
   placeStation('taxidermist', Math.PI * 1.12, 13.9, (holder) => {
+    if (isThunderhead) {
+      const w = 6.0;
+      const d = 5.1;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 2.95;
+
+      const plinthGeo = makeBeveledSlab(w + 0.36, 0.38, d + 0.36, 0.03);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.y = 0.19;
+      plinth.receiveShadow = true;
+      holder.add(plinth);
+      disposables.push(plinthGeo);
+
+      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
+      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
+      const backWall = new THREE.Mesh(fbWallGeo, materials.cedarWood);
+      backWall.position.set(0, 0.38 + wallH * 0.5, -hd + 0.12);
+      const frontWall = new THREE.Mesh(fbWallGeo, materials.cedarWood);
+      frontWall.position.set(0, 0.38 + wallH * 0.5, hd - 0.12);
+      const leftWall = new THREE.Mesh(sideWallGeo, materials.cedarWood);
+      leftWall.position.set(-hw + 0.12, 0.38 + wallH * 0.5, 0);
+      const rightWall = new THREE.Mesh(sideWallGeo, materials.cedarWood);
+      rightWall.position.set(hw - 0.12, 0.38 + wallH * 0.5, 0);
+      holder.add(backWall, frontWall, leftWall, rightWall);
+      disposables.push(fbWallGeo, sideWallGeo);
+
+      holder.add(
+        buildEnclosedGableRoof(w, d, 0.38 + wallH, 4.95, thSlateMat, thWalnutMat, thCopperPatinaMat, disposables, !isSoftwareGl)
+      );
+
+      // Raised Skylight Monitor Ridge on Roof
+      const monWallGeo = makeBeveledSlab(2.4, 0.55, 2.2, 0.02);
+      const monWall = new THREE.Mesh(monWallGeo, thWalnutMat);
+      monWall.position.set(0, 4.95, 0);
+      const monCapGeo = makeBeveledSlab(2.7, 0.14, 2.5, 0.02);
+      const monCap = new THREE.Mesh(monCapGeo, thCopperPatinaMat);
+      monCap.position.set(0, 5.28, 0);
+      holder.add(monWall, monCap);
+      disposables.push(monWallGeo, monCapGeo);
+
+      const door = buildHeavyEntryDoor(1.24, 2.18, thWalnutMat, materials.brassAccent, materials, disposables, frostedGlassMat);
+      door.position.set(0, 0.38, hd + 0.02);
+      holder.add(door);
+
+      for (const wx of [-1.85, 1.85]) {
+        const win = buildFramedWindow(1.1, 1.15, thWalnutMat, frostedGlassMat, disposables, true, thGraniteMat);
+        win.position.set(wx, 1.76, hd + 0.02);
+        holder.add(win);
+      }
+
+      // Outdoor Supply Crate & Tanning Cask Only (ZERO exterior animal mounts!)
+      const supplyCrate = buildWoodCrate(0.92, 0.54, 0.54, materials.cedarWood, thWalnutMat, disposables);
+      supplyCrate.position.set(1.75, 0.38, hd + 0.44);
+      const tanBarrel = buildOakBarrel(materials, disposables, 0.88);
+      tanBarrel.position.set(-1.75, 0.38, hd + 0.44);
+      holder.add(supplyCrate, tanBarrel);
+
+      const sign = buildHangingSignboard(
+        'PRESERVATION HALL',
+        'TAXIDERMY · LV5+ INSTANT',
+        '#252c29',
+        '#d9a441',
+        '#f4efe4',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.32, hd + 0.36);
+      holder.add(sign);
+      buildLanternFixture(-1.02, 2.38, hd + 0.06, holder);
+      buildLanternFixture(1.02, 2.38, hd + 0.06, holder);
+      return;
+    }
+    if (isTianShan) {
+      // KOPJE TROPHY & CURING RONDAVEL (Enclosed Savanna Stone & Makuti Thatch Gallery — INDOOR 'closed', ZERO outside mounts!)
+      const rWall = 2.95;
+      const wallH = 2.75;
+
+      const plinthGeo = new THREE.CylinderGeometry(rWall + 0.32, rWall + 0.44, 0.4, 14);
+      const plinth = new THREE.Mesh(plinthGeo, safariStoneMat);
+      plinth.position.y = 0.2;
+      plinth.receiveShadow = true;
+
+      const rondavelWallGeo = new THREE.CylinderGeometry(rWall, rWall + 0.06, wallH, 14);
+      const rondavelWalls = new THREE.Mesh(rondavelWallGeo, limewashAdobeMat);
+      rondavelWalls.position.y = 0.4 + wallH * 0.5;
+      rondavelWalls.castShadow = !isSoftwareGl;
+      rondavelWalls.receiveShadow = true;
+
+      const stoneSkirtGeo = new THREE.CylinderGeometry(rWall + 0.09, rWall + 0.12, 0.92, 14);
+      const stoneSkirt = new THREE.Mesh(stoneSkirtGeo, safariStoneMat);
+      stoneSkirt.position.y = 0.86;
+      holder.add(plinth, rondavelWalls, stoneSkirt);
+      disposables.push(plinthGeo, rondavelWallGeo, stoneSkirtGeo);
+
+      const postGeo = new THREE.CylinderGeometry(0.1, 0.12, wallH + 0.08, 8);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const p = new THREE.Mesh(postGeo, acaciaTimberMat);
+        p.position.set(Math.sin(a) * rWall, 0.4 + wallH * 0.5, Math.cos(a) * rWall);
+        holder.add(p);
+      }
+      disposables.push(postGeo);
+
+      // Conical Makuti-Thatch Roof + Raised Louvered Thatch Smoke-Lantern Cap
+      holder.add(buildConicalThatchRoof(rWall + 0.48, 0.4 + wallH, 2.25, makutiThatchMat, acaciaTimberMat, disposables, 16));
+      const lanternWallGeo = new THREE.CylinderGeometry(0.75, 0.8, 0.55, 10);
+      const lanternWall = new THREE.Mesh(lanternWallGeo, acaciaTimberMat);
+      lanternWall.position.y = 0.4 + wallH + 1.85;
+      const lanternRoofGeo = new THREE.ConeGeometry(1.1, 0.65, 10);
+      const lanternRoof = new THREE.Mesh(lanternRoofGeo, makutiThatchMat);
+      lanternRoof.position.y = 0.4 + wallH + 2.38;
+      holder.add(lanternWall, lanternRoof);
+      disposables.push(lanternWallGeo, lanternRoofGeo);
+
+      const door = buildHeavyEntryDoor(1.22, 2.15, acaciaTimberMat, materials.brassAccent, materials, disposables, frostedGlassMat);
+      door.position.set(0, 0.4, rWall - 0.06);
+      holder.add(door);
+
+      const winR = buildFramedWindow(1.05, 1.05, acaciaTimberMat, warmGlassMat, disposables, true, ochreAdobeMat);
+      winR.position.set(1.98, 1.75, 2.02);
+      winR.rotation.y = Math.PI * 0.25;
+      const winL = buildFramedWindow(1.05, 1.05, acaciaTimberMat, warmGlassMat, disposables, true, ochreAdobeMat);
+      winL.position.set(-1.98, 1.75, 2.02);
+      winL.rotation.y = -Math.PI * 0.25;
+      holder.add(winR, winL);
+
+      // Outdoor Supply Crate & Tanning Cask Only (Zero outside animal mounts!)
+      const supplyCrate = buildWoodCrate(0.86, 0.52, 0.54, materials.cedarWood, acaciaTimberMat, disposables);
+      supplyCrate.position.set(1.55, 0, rWall + 0.42);
+      const tanBarrel = buildOakBarrel(materials, disposables, 0.85);
+      tanBarrel.position.set(-1.55, 0, rWall + 0.42);
+      holder.add(supplyCrate, tanBarrel);
+
+      const sign = buildHangingSignboard(
+        'KOPJE TAXIDERMY',
+        'TROPHY CURING RONDAVEL',
+        '#362a1d',
+        '#d9a14a',
+        '#f7efe2',
+        materials,
+        disposables
+      );
+      sign.position.set(0, 3.25, rWall + 0.35);
+      holder.add(sign);
+      buildLanternFixture(0.95, 2.28, rWall + 0.05, holder);
+      buildLanternFixture(-0.95, 2.28, rWall + 0.05, holder);
+      return;
+    }
     if (isYukon) {
       const w = 6.0;
       const d = 5.0;
@@ -1925,17 +2887,17 @@ export function createCampSystem(
     disposables.push(carboyGeo);
   });
 
-  // STATION E: DYNAMIC PLAYER HOUSE / LODGE (North-West of fire — upgrades Level 1..4!)
+  // STATION E: DYNAMIC PLAYER HOUSE / LODGE (North-West of fire — Lv 1..7 in Thunderhead, 1..4 elsewhere)
   const houseHolder = new THREE.Group();
   const hAngle = -Math.PI * 0.62;
-  const hDist = 15.2;
+  const hDist = isThunderhead ? 16.4 : 15.2;
   const hx = Math.cos(hAngle) * hDist;
   const hz = Math.sin(hAngle) * hDist;
   houseHolder.position.set(hx, 0, hz);
   houseHolder.rotation.y = Math.atan2(-hx, -hz);
   root.add(houseHolder);
-  stationAnchors.push({ id: 'house', x: camp.x + hx, z: camp.z + hz, interactRadius: 8.6 });
-  obstacles.push({ x: camp.x + hx, z: camp.z + hz, radius: 4.6 });
+  stationAnchors.push({ id: 'house', x: camp.x + hx, z: camp.z + hz, interactRadius: isThunderhead ? 9.8 : 8.6 });
+  obstacles.push({ x: camp.x + hx, z: camp.z + hz, radius: isThunderhead ? 5.6 : 4.6 });
 
   let builtHouseLevel = 1;
   const houseDisposables: Array<{ dispose: () => void }> = [];
@@ -2705,10 +3667,600 @@ export function createCampSystem(
     return wrapper;
   };
 
+  const buildTianShanHouseExterior = (level: number): THREE.Group => {
+    const wrapper = new THREE.Group();
+    const g = new THREE.Group();
+    wrapper.add(g);
+
+    if (level === 1) {
+      // SAFARI LV 1: Canvas Bush Camp Ridge Tent with Tropical Olive Flysheet & Teak Deck
+      const w = 4.2;
+      const d = 4.6;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 1.48;
+      const ridgeY = 2.86;
+
+      const deckGeo = makeBeveledSlab(w + 0.9, 0.24, d + 1.25, 0.025);
+      const deck = new THREE.Mesh(deckGeo, materials.cedarWood);
+      deck.position.set(0, 0.12, 0.25);
+      deck.receiveShadow = true;
+      const stepGeo = makeBeveledSlab(1.5, 0.12, 0.45, 0.015);
+      const step = new THREE.Mesh(stepGeo, acaciaTimberMat);
+      step.position.set(0, 0.06, hd + 1.02);
+      g.add(deck, step);
+
+      // Tent Body (Canvas Prism)
+      const tentShape = new THREE.Shape();
+      tentShape.moveTo(-hw, 0.24);
+      tentShape.lineTo(hw, 0.24);
+      tentShape.lineTo(hw, 0.24 + wallH);
+      tentShape.lineTo(0, ridgeY);
+      tentShape.lineTo(-hw, 0.24 + wallH);
+      tentShape.closePath();
+      const tentGeo = new THREE.ExtrudeGeometry(tentShape, { depth: d, bevelEnabled: false });
+      tentGeo.translate(0, 0, -hd);
+      const tent = new THREE.Mesh(tentGeo, khakiCanvasMat);
+      tent.castShadow = !isSoftwareGl;
+      tent.receiveShadow = true;
+      g.add(tent);
+
+      // Tropical Overhanging Olive Flysheet Canopy
+      const flyShape = new THREE.Shape();
+      flyShape.moveTo(-hw - 0.65, 0.24 + wallH - 0.15);
+      flyShape.lineTo(0, ridgeY + 0.24);
+      flyShape.lineTo(hw + 0.65, 0.24 + wallH - 0.15);
+      flyShape.lineTo(hw + 0.65, 0.24 + wallH - 0.05);
+      flyShape.lineTo(0, ridgeY + 0.34);
+      flyShape.lineTo(-hw - 0.65, 0.24 + wallH - 0.05);
+      flyShape.closePath();
+      const flyGeo = new THREE.ExtrudeGeometry(flyShape, { depth: d + 1.15, bevelEnabled: false });
+      flyGeo.translate(0, 0, -(hd + 0.45));
+      const fly = new THREE.Mesh(flyGeo, oliveCanvasMat);
+      fly.castShadow = !isSoftwareGl;
+      g.add(fly);
+
+      // Acacia Ridge Pole & Corner Canopy Poles
+      const ridgePoleGeo = new THREE.CylinderGeometry(0.055, 0.065, d + 1.5, 8);
+      ridgePoleGeo.rotateX(Math.PI * 0.5);
+      const ridgePole = new THREE.Mesh(ridgePoleGeo, acaciaTimberMat);
+      ridgePole.position.set(0, ridgeY + 0.2, 0.1);
+      const uprightGeo = new THREE.CylinderGeometry(0.05, 0.06, ridgeY + 0.25, 8);
+      for (const uz of [-hd - 0.45, hd + 0.62]) {
+        const up = new THREE.Mesh(uprightGeo, acaciaTimberMat);
+        up.position.set(0, (ridgeY + 0.25) * 0.5, uz);
+        g.add(up);
+      }
+      const sidePoleGeo = new THREE.CylinderGeometry(0.04, 0.045, 1.62, 7);
+      for (const sx of [-hw - 0.58, hw + 0.58]) {
+        for (const sz of [-hd + 0.1, 0, hd + 0.45]) {
+          const sp = new THREE.Mesh(sidePoleGeo, acaciaTimberMat);
+          sp.position.set(sx, 0.85, sz);
+          g.add(sp);
+        }
+      }
+
+      // Rolled Canvas Door Flaps & Leather Threshold Frame
+      const doorFrameGeo = makeBeveledSlab(1.18, 1.82, 0.16, 0.015);
+      const doorFrame = new THREE.Mesh(doorFrameGeo, acaciaTimberMat);
+      doorFrame.position.set(0, 1.14, hd + 0.02);
+      const doorCoreGeo = makeBeveledSlab(0.92, 1.68, 0.08, 0.01);
+      const doorCore = new THREE.Mesh(doorCoreGeo, materials.leatherMat);
+      doorCore.position.set(0, 1.08, hd + 0.06);
+      g.add(ridgePole, doorFrame, doorCore);
+      buildLanternFixture(0.45, 2.05, hd + 0.56, g);
+      houseDisposables.push(deckGeo, stepGeo, tentGeo, flyGeo, ridgePoleGeo, uprightGeo, sidePoleGeo, doorFrameGeo, doorCoreGeo);
+    } else if (level === 2) {
+      // SAFARI LV 2: Makuti-Thatch Acacia Rondavel & Stone Braai Hearth
+      const r = 3.25;
+      const wallH = 2.65;
+      const plinthGeo = new THREE.CylinderGeometry(r + 0.48, r + 0.62, 0.44, 16);
+      const plinth = new THREE.Mesh(plinthGeo, safariStoneMat);
+      plinth.position.y = 0.22;
+      plinth.receiveShadow = true;
+      const wallGeo = new THREE.CylinderGeometry(r, r + 0.06, wallH, 16);
+      const wall = new THREE.Mesh(wallGeo, limewashAdobeMat);
+      wall.position.y = 0.44 + wallH * 0.5;
+      wall.castShadow = !isSoftwareGl;
+      wall.receiveShadow = true;
+      const skirtGeo = new THREE.CylinderGeometry(r + 0.1, r + 0.14, 0.86, 16);
+      const skirt = new THREE.Mesh(skirtGeo, safariStoneMat);
+      skirt.position.y = 0.87;
+      g.add(plinth, wall, skirt);
+
+      // Conical Makuti Thatch Roof
+      g.add(buildConicalThatchRoof(r + 0.56, 0.44 + wallH, 2.38, makutiThatchMat, acaciaTimberMat, houseDisposables, 18));
+
+      // Front Shaded Thatch Entry Porch + Acacia Posts
+      const porchRoofGeo = makeBeveledSlab(2.85, 0.14, 1.55, 0.02);
+      const porchRoof = new THREE.Mesh(porchRoofGeo, makutiThatchMat);
+      porchRoof.position.set(0, 2.72, r + 0.52);
+      porchRoof.rotation.x = 0.2;
+      const postGeo = new THREE.CylinderGeometry(0.1, 0.12, 2.3, 8);
+      for (const px of [-1.15, 1.15]) {
+        const post = new THREE.Mesh(postGeo, acaciaTimberMat);
+        post.position.set(px, 1.5, r + 1.05);
+        g.add(post);
+      }
+      // Stone Braai Chimney on Side
+      const chimGeo = makeBeveledSlab(0.82, 4.4, 0.82, 0.025);
+      const chim = new THREE.Mesh(chimGeo, safariStoneMat);
+      chim.position.set(-r - 0.1, 2.4, -0.45);
+      g.add(porchRoof, chim);
+
+      const door = buildHeavyEntryDoor(1.24, 2.15, acaciaTimberMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.44, r - 0.04);
+      const winL = buildFramedWindow(1.05, 1.05, acaciaTimberMat, warmGlassMat, houseDisposables, true, ochreAdobeMat);
+      winL.position.set(-2.12, 1.78, 2.34);
+      winL.rotation.y = -Math.PI * 0.24;
+      const winR = buildFramedWindow(1.05, 1.05, acaciaTimberMat, warmGlassMat, houseDisposables, true, ochreAdobeMat);
+      winR.position.set(2.12, 1.78, 2.34);
+      winR.rotation.y = Math.PI * 0.24;
+      g.add(door, winL, winR);
+      buildLanternFixture(-1.15, 2.32, r + 1.05, g);
+      buildLanternFixture(1.15, 2.32, r + 1.05, g);
+      houseDisposables.push(plinthGeo, wallGeo, skirtGeo, porchRoofGeo, postGeo, chimGeo);
+    } else if (level === 3) {
+      // SAFARI LV 3: Colonial Safari Timber & Makuti-Thatch Veranda Bungalow
+      const w = 7.4;
+      const d = 6.6;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 2.9;
+
+      const plinthGeo = makeBeveledSlab(w + 0.65, 0.48, d + 2.1, 0.04);
+      const plinth = new THREE.Mesh(plinthGeo, safariStoneMat);
+      plinth.position.set(0, 0.24, 0.65);
+      plinth.receiveShadow = true;
+      const terraceFloorGeo = makeBeveledSlab(w + 0.5, 0.08, 1.85, 0.015);
+      const terraceFloor = new THREE.Mesh(terraceFloorGeo, terracottaTileMat);
+      terraceFloor.position.set(0, 0.5, hd + 0.72);
+      const bodyGeo = makeBeveledSlab(w, wallH, d, 0.03);
+      const body = new THREE.Mesh(bodyGeo, limewashAdobeMat);
+      body.position.set(0, 0.48 + wallH * 0.5, 0);
+      body.castShadow = !isSoftwareGl;
+      g.add(plinth, terraceFloor, body);
+
+      // Dark Acacia Corner Pillars + Mid Dado Band
+      const pilGeo = makeBeveledSlab(0.28, wallH + 0.08, 0.28, 0.015);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const p = new THREE.Mesh(pilGeo, acaciaTimberMat);
+          p.position.set(sx * hw, 0.48 + wallH * 0.5, sz * hd);
+          g.add(p);
+        }
+      }
+      const skirtGeo = makeBeveledSlab(w + 0.08, 0.88, d + 0.08, 0.02);
+      const skirt = new THREE.Mesh(skirtGeo, safariStoneMat);
+      skirt.position.set(0, 0.92, 0);
+      g.add(skirt);
+
+      // High-Pitched Makuti-Thatch Gable Roof + Ventilated Ridge Monitor
+      g.add(
+        buildEnclosedGableRoof(w, d, 0.48 + wallH, 5.55, makutiThatchMat, limewashAdobeMat, acaciaTimberMat, houseDisposables, !isSoftwareGl)
+      );
+      const monWallGeo = makeBeveledSlab(2.35, 0.52, 2.2, 0.02);
+      const monWall = new THREE.Mesh(monWallGeo, acaciaTimberMat);
+      monWall.position.set(0, 5.42, 0);
+      g.add(monWall);
+      g.add(
+        buildEnclosedGableRoof(2.55, 2.4, 5.66, 6.45, makutiThatchMat, acaciaTimberMat, materials.brassAccent, houseDisposables, !isSoftwareGl)
+      );
+
+      // Shaded Veranda Thatch Lean-To + Acacia Columns & Balustrade
+      const verRoofGeo = makeBeveledSlab(w + 0.65, 0.16, 2.0, 0.02);
+      const verRoof = new THREE.Mesh(verRoofGeo, makutiThatchMat);
+      verRoof.position.set(0, 2.86, hd + 0.85);
+      verRoof.rotation.x = 0.22;
+      const vPostGeo = new THREE.CylinderGeometry(0.11, 0.13, 2.42, 8);
+      for (const vx of [-hw + 0.35, -1.25, 1.25, hw - 0.35]) {
+        const vp = new THREE.Mesh(vPostGeo, acaciaTimberMat);
+        vp.position.set(vx, 1.66, hd + 1.52);
+        g.add(vp);
+      }
+      const railGeo = makeBeveledSlab(2.1, 0.08, 0.09, 0.01);
+      for (const rx of [-2.35, 2.35]) {
+        const rl = new THREE.Mesh(railGeo, acaciaTimberMat);
+        rl.position.set(rx, 1.2, hd + 1.52);
+        g.add(rl);
+      }
+      const chimGeo = makeBeveledSlab(0.95, 5.6, 0.95, 0.025);
+      const chim = new THREE.Mesh(chimGeo, safariStoneMat);
+      chim.position.set(hw - 0.45, 3.0, -1.25);
+      g.add(verRoof, chim);
+
+      const door = buildHeavyEntryDoor(1.42, 2.32, acaciaTimberMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.48, hd + 0.02);
+      g.add(door);
+      for (const wx of [-2.2, 2.2]) {
+        const win = buildFramedWindow(1.3, 1.25, acaciaTimberMat, warmGlassMat, houseDisposables, true, ochreAdobeMat);
+        win.position.set(wx, 1.88, hd + 0.02);
+        g.add(win);
+      }
+      buildLanternFixture(-1.25, 2.48, hd + 1.52, g);
+      buildLanternFixture(1.25, 2.48, hd + 1.52, g);
+      houseDisposables.push(plinthGeo, terraceFloorGeo, bodyGeo, pilGeo, skirtGeo, monWallGeo, verRoofGeo, vPostGeo, railGeo, chimGeo);
+    } else {
+      // SAFARI LV 4: Grand Serengeti Kopje-Stone & Thatch Safari Manor
+      const w = 8.8;
+      const d = 7.8;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 3.25;
+
+      const plinthGeo = makeBeveledSlab(w + 0.8, 0.62, d + 2.3, 0.04);
+      const plinth = new THREE.Mesh(plinthGeo, safariStoneMat);
+      plinth.position.set(0, 0.31, 0.8);
+      plinth.receiveShadow = true;
+      const terraceFloorGeo = makeBeveledSlab(w + 0.6, 0.09, 2.05, 0.015);
+      const terraceFloor = new THREE.Mesh(terraceFloorGeo, terracottaTileMat);
+      terraceFloor.position.set(0, 0.64, hd + 0.88);
+      const bodyGeo = makeBeveledSlab(w, wallH, d, 0.03);
+      const body = new THREE.Mesh(bodyGeo, limewashAdobeMat);
+      body.position.set(0, 0.62 + wallH * 0.5, 0);
+      body.castShadow = !isSoftwareGl;
+      const lowerStoneGeo = makeBeveledSlab(w + 0.14, 1.25, d + 0.14, 0.025);
+      const lowerStone = new THREE.Mesh(lowerStoneGeo, safariStoneMat);
+      lowerStone.position.set(0, 1.24, 0);
+      g.add(plinth, terraceFloor, body, lowerStone);
+
+      // Corner & Portico Stone Buttresses
+      const pilGeo = makeBeveledSlab(0.46, wallH + 0.15, 0.46, 0.02);
+      for (const px of [-hw, -2.1, 2.1, hw]) {
+        for (const pz of [-hd, hd]) {
+          const p = new THREE.Mesh(pilGeo, safariStoneMat);
+          p.position.set(px, 0.62 + wallH * 0.5, pz);
+          g.add(p);
+        }
+      }
+
+      // Main Sweeping Manor Makuti Thatch Roof + Elevated Clerestory Thatch Belvedere Hall
+      g.add(
+        buildEnclosedGableRoof(w, d, 0.62 + wallH, 6.2, makutiThatchMat, safariStoneMat, acaciaTimberMat, houseDisposables, !isSoftwareGl)
+      );
+      const t2W = 5.4;
+      const t2D = 4.6;
+      const t2WallGeo = makeBeveledSlab(t2W, 1.65, t2D, 0.025);
+      const t2Wall = new THREE.Mesh(t2WallGeo, ochreAdobeMat);
+      t2Wall.position.set(0, 5.75, 0);
+      g.add(t2Wall);
+      g.add(
+        buildEnclosedGableRoof(t2W, t2D, 6.56, 8.2, makutiThatchMat, acaciaTimberMat, materials.brassAccent, houseDisposables, !isSoftwareGl)
+      );
+      const spireGeo = new THREE.CylinderGeometry(0.05, 0.1, 0.85, 8);
+      const spire = new THREE.Mesh(spireGeo, materials.brassAccent);
+      spire.position.set(0, 8.6, 0);
+      g.add(spire);
+
+      // Twin Towering Kopje-Stone Safari Hearth Chimneys
+      const chimGeo = makeBeveledSlab(1.05, 7.6, 1.05, 0.03);
+      for (const side of [-1, 1]) {
+        const ch = new THREE.Mesh(chimGeo, safariStoneMat);
+        ch.position.set(side * (hw - 0.45), 3.9, -1.25);
+        g.add(ch);
+      }
+
+      // Grand Colonnaded Safari Veranda + Arched Stone Entry Portico
+      const verRoofGeo = makeBeveledSlab(w + 0.7, 0.18, 2.15, 0.02);
+      const verRoof = new THREE.Mesh(verRoofGeo, makutiThatchMat);
+      verRoof.position.set(0, 3.24, hd + 0.96);
+      verRoof.rotation.x = 0.18;
+      const colGeo = new THREE.CylinderGeometry(0.14, 0.17, 2.7, 10);
+      for (const px of [-hw + 0.4, -2.2, -1.08, 1.08, 2.2, hw - 0.4]) {
+        const col = new THREE.Mesh(colGeo, acaciaTimberMat);
+        col.position.set(px, 1.94, hd + 1.68);
+        g.add(col);
+      }
+      g.add(verRoof);
+
+      const door = buildHeavyEntryDoor(1.6, 2.48, acaciaTimberMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.62, hd + 0.02);
+      g.add(door);
+
+      for (const wx of [-2.9, 2.9]) {
+        const win1 = buildFramedWindow(1.42, 1.35, acaciaTimberMat, warmGlassMat, houseDisposables, true, ochreAdobeMat);
+        win1.position.set(wx, 1.98, hd + 0.02);
+        const win2 = buildFramedWindow(1.25, 0.92, acaciaTimberMat, warmGlassMat, houseDisposables, false);
+        win2.position.set(wx * 0.56, 5.82, t2D * 0.5 + 0.02);
+        g.add(win1, win2);
+      }
+      buildLanternFixture(-1.08, 2.7, hd + 1.68, g);
+      buildLanternFixture(1.08, 2.7, hd + 1.68, g);
+      houseDisposables.push(plinthGeo, terraceFloorGeo, bodyGeo, lowerStoneGeo, pilGeo, t2WallGeo, spireGeo, chimGeo, verRoofGeo, colGeo);
+    }
+
+    return wrapper;
+  };
+
+  const buildThunderheadHouseExterior = (level: number): THREE.Group => {
+    const wrapper = new THREE.Group();
+    const g = new THREE.Group();
+    wrapper.add(g);
+
+    if (level === 1) {
+      // THUNDERHEAD LV 1: Storm-Braced Cragside Coastal Outpost Tent on Granite Skirt
+      const w = 4.6;
+      const d = 5.0;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const plinthGeo = makeBeveledSlab(w + 0.85, 0.36, d + 1.15, 0.03);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.18, 0.25);
+      plinth.receiveShadow = true;
+
+      const shellShape = new THREE.Shape();
+      shellShape.moveTo(-hw, 0.36);
+      shellShape.lineTo(hw, 0.36);
+      shellShape.lineTo(hw * 0.85, 2.05);
+      shellShape.lineTo(0, 3.22);
+      shellShape.lineTo(-hw * 0.85, 2.05);
+      shellShape.closePath();
+      const shellGeo = new THREE.ExtrudeGeometry(shellShape, { depth: d, bevelEnabled: false });
+      shellGeo.translate(0, 0, -hd);
+      const shell = new THREE.Mesh(shellGeo, thCanvasStormMat);
+      shell.castShadow = !isSoftwareGl;
+
+      const ribGeo = makeBeveledSlab(0.14, 2.9, 0.14, 0.01);
+      for (const rz of [-hd + 0.2, 0, hd - 0.2]) {
+        for (const sx of [-1, 1]) {
+          const rib = new THREE.Mesh(ribGeo, copperMat);
+          rib.position.set(sx * (hw - 0.16), 1.68, rz);
+          rib.rotation.z = sx * 0.24;
+          g.add(rib);
+        }
+      }
+      const chimneyGeo = new THREE.CylinderGeometry(0.14, 0.16, 3.25, 10);
+      const chimney = new THREE.Mesh(chimneyGeo, materials.rifleSteel);
+      chimney.position.set(-hw * 0.45, 2.1, -hd * 0.45);
+      const door = buildHeavyEntryDoor(1.18, 1.98, thWalnutMat, copperMat, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.36, hd + 0.02);
+      g.add(plinth, shell, chimney, door);
+      buildLanternFixture(0.88, 2.08, hd + 0.16, g);
+      houseDisposables.push(plinthGeo, shellGeo, ribGeo, chimneyGeo);
+    } else if (level === 2) {
+      // THUNDERHEAD LV 2: Pine Ridge Timber & Slate Coastal Cabin
+      const w = 6.2;
+      const d = 5.4;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 2.8;
+      const plinthGeo = makeBeveledSlab(w + 0.6, 0.44, d + 1.4, 0.035);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.22, 0.38);
+      const bodyGeo = makeBeveledSlab(w, wallH, d, 0.02);
+      const body = new THREE.Mesh(bodyGeo, thWalnutMat);
+      body.position.set(0, 0.44 + wallH * 0.5, 0);
+      body.castShadow = !isSoftwareGl;
+      const porchRoofGeo = makeBeveledSlab(w + 0.4, 0.14, 1.45, 0.02);
+      const porchRoof = new THREE.Mesh(porchRoofGeo, thSlateMat);
+      porchRoof.position.set(0, 2.75, hd + 0.65);
+      porchRoof.rotation.x = 0.2;
+      const chimGeo = makeBeveledSlab(0.82, 4.7, 0.82, 0.025);
+      const chim = new THREE.Mesh(chimGeo, thGraniteMat);
+      chim.position.set(hw - 0.52, 2.72, -hd + 0.65);
+      const door = buildHeavyEntryDoor(1.26, 2.15, materials.cedarWood, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.44, hd + 0.02);
+      g.add(plinth, body, porchRoof, chim, door);
+      g.add(buildEnclosedGableRoof(w, d, 0.44 + wallH, 4.95, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
+      for (const wx of [-1.88, 1.88]) {
+        const win = buildFramedWindow(1.06, 1.08, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        win.position.set(wx, 1.82, hd + 0.02);
+        g.add(win);
+      }
+      buildLanternFixture(-0.98, 2.34, hd + 1.0, g);
+      buildLanternFixture(0.98, 2.34, hd + 1.0, g);
+      houseDisposables.push(plinthGeo, bodyGeo, porchRoofGeo, chimGeo);
+    } else if (level === 3) {
+      // THUNDERHEAD LV 3: Alpine Stone & Cedar Two-Story Chalet + Side Wing
+      const w = 7.4;
+      const d = 6.2;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 3.65;
+      const plinthGeo = makeBeveledSlab(w + 0.8, 0.52, d + 1.65, 0.035);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.26, 0.45);
+      const lowerGeo = makeBeveledSlab(w, 1.6, d, 0.02);
+      const lower = new THREE.Mesh(lowerGeo, thGraniteMat);
+      lower.position.set(0, 1.32, 0);
+      const upperGeo = makeBeveledSlab(w - 0.1, wallH - 1.5, d - 0.1, 0.02);
+      const upper = new THREE.Mesh(upperGeo, materials.cedarWood);
+      upper.position.set(0, 2.12 + (wallH - 1.5) * 0.5, 0);
+      const wingGeo = makeBeveledSlab(2.8, 3.0, 4.4, 0.02);
+      const wing = new THREE.Mesh(wingGeo, thWalnutMat);
+      wing.position.set(hw + 1.15, 2.02, -0.35);
+      const chimGeo = makeBeveledSlab(0.95, 5.8, 0.95, 0.03);
+      const chim = new THREE.Mesh(chimGeo, thGraniteMat);
+      chim.position.set(-hw + 0.48, 3.3, -hd + 0.72);
+      const door = buildHeavyEntryDoor(1.38, 2.28, thWalnutMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.52, hd + 0.02);
+      g.add(plinth, lower, upper, wing, chim, door);
+      g.add(buildEnclosedGableRoof(w, d, 0.52 + wallH, 6.2, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
+      g.add(buildEnclosedGableRoof(2.8, 4.4, 3.52, 4.85, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
+      for (const wx of [-2.25, 2.25]) {
+        const w1 = buildFramedWindow(1.18, 1.15, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        w1.position.set(wx, 1.9, hd + 0.02);
+        const w2 = buildFramedWindow(1.05, 0.95, creamTrimMat, warmGlassMat, houseDisposables, false);
+        w2.position.set(wx * 0.72, 3.72, hd + 0.02);
+        g.add(w1, w2);
+      }
+      buildLanternFixture(-1.05, 2.52, hd + 1.0, g);
+      buildLanternFixture(1.05, 2.52, hd + 1.0, g);
+      houseDisposables.push(plinthGeo, lowerGeo, upperGeo, wingGeo, chimGeo);
+    } else if (level === 4) {
+      // THUNDERHEAD LV 4: Layton Crest Mountain Lodge (Stone Plinth, Vaulted Portico, Twin Chimneys)
+      const w = 8.6;
+      const d = 6.8;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = 4.25;
+      const plinthGeo = makeBeveledSlab(w + 1.1, 0.58, d + 2.0, 0.04);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.29, 0.55);
+      const bodyGeo = makeBeveledSlab(w, wallH, d, 0.02);
+      const body = new THREE.Mesh(bodyGeo, thWalnutMat);
+      body.position.set(0, 0.58 + wallH * 0.5, 0);
+      const stoneDadoGeo = makeBeveledSlab(w + 0.14, 1.55, d + 0.14, 0.02);
+      const stoneDado = new THREE.Mesh(stoneDadoGeo, thGraniteMat);
+      stoneDado.position.set(0, 1.35, 0);
+      const porchRoofGeo = makeBeveledSlab(w + 0.6, 0.18, 2.1, 0.02);
+      const porchRoof = new THREE.Mesh(porchRoofGeo, thCopperPatinaMat);
+      porchRoof.position.set(0, 3.28, hd + 0.96);
+      porchRoof.rotation.x = 0.18;
+      const chimGeo = makeBeveledSlab(1.0, 6.8, 1.0, 0.03);
+      for (const sx of [-1, 1]) {
+        const ch = new THREE.Mesh(chimGeo, thGraniteMat);
+        ch.position.set(sx * (hw - 0.42), 3.68, -1.2);
+        g.add(ch);
+      }
+      const door = buildHeavyEntryDoor(1.5, 2.42, thCharcoalTrimMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.58, hd + 0.02);
+      g.add(plinth, body, stoneDado, porchRoof, door);
+      g.add(buildEnclosedGableRoof(w, d, 0.58 + wallH, 7.1, thSlateMat, thWalnutMat, thCopperPatinaMat, houseDisposables, !isSoftwareGl));
+      for (const wx of [-2.75, 2.75]) {
+        const w1 = buildFramedWindow(1.36, 1.32, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        w1.position.set(wx, 1.98, hd + 0.02);
+        const w2 = buildFramedWindow(1.22, 1.08, creamTrimMat, warmGlassMat, houseDisposables, false);
+        w2.position.set(wx, 3.92, hd + 0.02);
+        g.add(w1, w2);
+      }
+      buildLanternFixture(-1.12, 2.68, hd + 1.65, g);
+      buildLanternFixture(1.12, 2.68, hd + 1.65, g);
+      houseDisposables.push(plinthGeo, bodyGeo, stoneDadoGeo, porchRoofGeo, chimGeo);
+    } else {
+      // THUNDERHEAD LV 5, 6, 7: LAYTON-STYLE MULTI-WING SOVEREIGN LODGE & CROWN MANOR
+      const w = level === 5 ? 9.8 : level === 6 ? 11.2 : 12.6;
+      const d = level === 5 ? 7.2 : level === 6 ? 7.8 : 8.4;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = level === 5 ? 4.5 : level === 6 ? 4.8 : 5.1;
+      const peakH = level === 5 ? 7.5 : level === 6 ? 8.1 : 8.8;
+
+      const plinthGeo = makeBeveledSlab(w + 3.2, 0.62, d + 2.4, 0.04);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.31, 0.55);
+      plinth.receiveShadow = true;
+
+      const bodyGeo = makeBeveledSlab(w, wallH, d, 0.025);
+      const body = new THREE.Mesh(bodyGeo, thWalnutMat);
+      body.position.set(0, 0.62 + wallH * 0.5, 0);
+      body.castShadow = !isSoftwareGl;
+
+      const stoneDadoGeo = makeBeveledSlab(w + 0.16, 1.75, d + 0.16, 0.025);
+      const stoneDado = new THREE.Mesh(stoneDadoGeo, thGraniteMat);
+      stoneDado.position.set(0, 1.48, 0);
+      g.add(plinth, body, stoneDado);
+      g.add(buildEnclosedGableRoof(w, d, 0.62 + wallH, peakH, thSlateMat, thWalnutMat, thCopperPatinaMat, houseDisposables, !isSoftwareGl));
+
+      // East Dedicated Trophy Gallery Wing (Lv 5+)
+      const eastWingW = 3.8;
+      const eastWingD = 5.6;
+      const eastWingH = 3.7;
+      const eastWing = new THREE.Group();
+      eastWing.position.set(hw + eastWingW * 0.45, 0, -0.35);
+      const ewBodyGeo = makeBeveledSlab(eastWingW, eastWingH, eastWingD, 0.02);
+      const ewBody = new THREE.Mesh(ewBodyGeo, materials.cedarWood);
+      ewBody.position.y = 0.62 + eastWingH * 0.5;
+      eastWing.add(ewBody);
+      eastWing.add(buildEnclosedGableRoof(eastWingW, eastWingD, 0.62 + eastWingH, 6.0, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
+      const ewWin = buildFramedWindow(1.5, 1.45, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+      ewWin.position.set(0, 2.2, eastWingD * 0.5 + 0.02);
+      eastWing.add(ewWin);
+      g.add(eastWing);
+
+      // West Armory & Optics Wing (Lv 6+)
+      if (level >= 6) {
+        const westWing = new THREE.Group();
+        westWing.position.set(-(hw + eastWingW * 0.45), 0, -0.35);
+        const wwBody = new THREE.Mesh(ewBodyGeo, materials.cedarWood);
+        wwBody.position.y = 0.62 + eastWingH * 0.5;
+        westWing.add(wwBody);
+        westWing.add(buildEnclosedGableRoof(eastWingW, eastWingD, 0.62 + eastWingH, 6.0, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
+        const wwWin = buildFramedWindow(1.5, 1.45, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        wwWin.position.set(0, 2.2, eastWingD * 0.5 + 0.02);
+        westWing.add(wwWin);
+        g.add(westWing);
+      }
+
+      // Level 7 Crown Observatory Glass Cupola & North Conservatory Apse
+      if (level >= 7) {
+        const cupBaseGeo = new THREE.CylinderGeometry(1.75, 1.9, 1.35, 8);
+        const cupGlassGeo = new THREE.CylinderGeometry(1.58, 1.58, 1.15, 8);
+        const cupRoofGeo = new THREE.ConeGeometry(2.05, 1.45, 8);
+        const finialGeo = new THREE.CylinderGeometry(0.04, 0.06, 0.95, 8);
+        const cupBase = new THREE.Mesh(cupBaseGeo, thGraniteMat);
+        cupBase.position.set(0, peakH - 0.4, 0);
+        const cupGlass = new THREE.Mesh(cupGlassGeo, warmGlassMat);
+        cupGlass.position.set(0, peakH + 0.42, 0);
+        const cupRoof = new THREE.Mesh(cupRoofGeo, thCopperPatinaMat);
+        cupRoof.position.set(0, peakH + 1.65, 0);
+        const finial = new THREE.Mesh(finialGeo, materials.brassAccent);
+        finial.position.set(0, peakH + 2.55, 0);
+        g.add(cupBase, cupGlass, cupRoof, finial);
+        houseDisposables.push(cupBaseGeo, cupGlassGeo, cupRoofGeo, finialGeo);
+      }
+
+      const chimGeo = makeBeveledSlab(1.08, peakH + 0.9, 1.08, 0.03);
+      for (const sx of [-1, 1]) {
+        const ch = new THREE.Mesh(chimGeo, thGraniteMat);
+        ch.position.set(sx * (hw - 0.52), (peakH + 0.9) * 0.5, -1.4);
+        g.add(ch);
+      }
+
+      const verRoofGeo = makeBeveledSlab(w + 0.7, 0.2, 2.25, 0.025);
+      const verRoof = new THREE.Mesh(verRoofGeo, thCopperPatinaMat);
+      verRoof.position.set(0, 3.45, hd + 1.02);
+      verRoof.rotation.x = 0.18;
+      const colGeo = new THREE.CylinderGeometry(0.14, 0.18, 2.85, 10);
+      for (const px of [-hw + 0.5, -2.5, -1.15, 1.15, 2.5, hw - 0.5]) {
+        const col = new THREE.Mesh(colGeo, thGraniteMat);
+        col.position.set(px, 2.02, hd + 1.78);
+        g.add(col);
+      }
+      const door = buildHeavyEntryDoor(1.68, 2.58, thCharcoalTrimMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.62, hd + 0.02);
+      g.add(verRoof, door);
+
+      for (const wx of [-3.25, 3.25]) {
+        const w1 = buildFramedWindow(1.48, 1.38, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        w1.position.set(wx, 2.06, hd + 0.02);
+        const w2 = buildFramedWindow(1.36, 1.12, creamTrimMat, warmGlassMat, houseDisposables, false);
+        w2.position.set(wx, 4.18, hd + 0.02);
+        g.add(w1, w2);
+      }
+      buildLanternFixture(-1.15, 2.82, hd + 1.78, g);
+      buildLanternFixture(1.15, 2.82, hd + 1.78, g);
+      houseDisposables.push(plinthGeo, bodyGeo, stoneDadoGeo, ewBodyGeo, chimGeo, verRoofGeo, colGeo);
+    }
+
+    return wrapper;
+  };
+
   const ensureHouseModelLoaded = (level: number) => {
-    const clampedLevel = THREE.MathUtils.clamp(level, 1, 4);
+    const maxLvl = getReserveMaxHouseLevel(reserveId);
+    const clampedLevel = THREE.MathUtils.clamp(level, 1, maxLvl);
     if (houseLoadStarted.has(clampedLevel)) return;
     houseLoadStarted.add(clampedLevel);
+
+    if (isThunderhead) {
+      const wrapper = buildThunderheadHouseExterior(clampedLevel);
+      mergeStaticGroupMeshes(wrapper, houseDisposables);
+      collectDisposables(wrapper);
+      wrapper.visible = clampedLevel === builtHouseLevel;
+      houseModels.set(clampedLevel, wrapper);
+      houseHolder.add(wrapper);
+      return;
+    }
+
+    if (isTianShan) {
+      const wrapper = buildTianShanHouseExterior(clampedLevel);
+      mergeStaticGroupMeshes(wrapper, houseDisposables);
+      collectDisposables(wrapper);
+      wrapper.visible = clampedLevel === builtHouseLevel;
+      houseModels.set(clampedLevel, wrapper);
+      houseHolder.add(wrapper);
+      return;
+    }
 
     if (isYukon) {
       const wrapper = buildYukonHouseExterior(clampedLevel);
@@ -2776,8 +4328,10 @@ export function createCampSystem(
     );
   };
 
-  // Preload all 4 house upgrade tiers immediately (GLB for Timberline, custom Klondike/Nordic builds for Yukon Divide)
-  [1, 2, 3, 4].forEach((lvl) => ensureHouseModelLoaded(lvl));
+  // Preload all reserve house upgrade tiers (1..7 in Thunderhead Peaks, 1..4 elsewhere)
+  Array.from({ length: getReserveMaxHouseLevel(reserveId) }, (_, i) => i + 1).forEach((lvl) =>
+    ensureHouseModelLoaded(lvl)
+  );
 
   scene.add(root);
 
@@ -2794,6 +4348,7 @@ export function createCampSystem(
       }
       return best ? best.id : null;
     },
+    setButcherPileCarcasses: rebuildButcherPile,
     update: (dt, elapsed, houseLevel, _placedMounts) => {
       // Animate blazing campfire flames & rising sparks
       for (let i = 0; i < flameMeshes.length; i++) {
@@ -2816,7 +4371,7 @@ export function createCampSystem(
       }
       spAttr.needsUpdate = true;
 
-      const targetLevel = THREE.MathUtils.clamp(houseLevel, 1, 4);
+      const targetLevel = THREE.MathUtils.clamp(houseLevel, 1, getReserveMaxHouseLevel(reserveId));
       if (targetLevel !== builtHouseLevel) {
         builtHouseLevel = targetLevel;
         ensureHouseModelLoaded(targetLevel);
@@ -2828,6 +4383,7 @@ export function createCampSystem(
       scene.remove(root);
       disposables.forEach((d) => d.dispose());
       houseDisposables.forEach((d) => d.dispose());
+      butcherPileDisposables.forEach((d) => d.dispose());
       houseModels.clear();
     },
   };

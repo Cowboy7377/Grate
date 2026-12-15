@@ -102,6 +102,8 @@ import {
 } from './vehicles';
 import { createWeaponViewModel, WeaponViewModel } from './weapons';
 import { AnimalInstance, createWildlifeSystem, WildlifeSystem } from './wildlife';
+import { createLightningStormSystem, LightningStormSystem } from './lightningStorm';
+import { AnimalSpawnDensity } from '../types/game';
 
 export interface EngineCallbacks {
   onTelemetry: (telemetry: HudTelemetry) => void;
@@ -117,9 +119,21 @@ export interface EngineCallbacks {
 
 function getStationLabel(station: CampStationId, reserveId: ReserveId): string {
   if (station === 'house') {
-    return reserveId === 'glacier_basin' ? 'Yukon Expedition Lodge & Chest' : 'Hunter Lodge & Chest';
+    if (reserveId === 'glacier_basin') return 'Yukon Expedition Lodge & Chest';
+    if (reserveId === 'tian_shan') return 'Safari Camp & Chest';
+    return 'Hunter Lodge & Chest';
   }
   return getShopNpcProfile(station, reserveId).shopTitle;
+}
+
+type PlayableReserveId = 'timberline' | 'glacier_basin' | 'tian_shan' | 'thunderhead_peaks';
+const PLAYABLE_RESERVE_IDS: PlayableReserveId[] = ['timberline', 'glacier_basin', 'tian_shan', 'thunderhead_peaks'];
+
+function resolvePlayableReserveId(id?: string | null): PlayableReserveId {
+  if (id === 'glacier_basin') return 'glacier_basin';
+  if (id === 'tian_shan') return 'tian_shan';
+  if (id === 'thunderhead_peaks') return 'thunderhead_peaks';
+  return 'timberline';
 }
 
 const CYCLE_TOTAL_SEC = 600; // 300s (5m) Day + 300s (5m) Night
@@ -242,6 +256,8 @@ export class HuntingEngine {
   private homeInterior: HomeInteriorSystem;
   private shopInterior: ShopInteriorSystem;
   private wildlife: WildlifeSystem;
+  private lightningStorm: LightningStormSystem;
+  private spawnDensity: AnimalSpawnDensity = 'normal';
   private weaponModel: WeaponViewModel;
   private ballistics: BallisticsSystem;
   public audio: WildernessAudio;
@@ -258,8 +274,8 @@ export class HuntingEngine {
   private lastDownwindAlert = false;
 
   // Player state — spawns at active reserve Base Camp near East Dock & Campfire
-  private activeReserveId: 'timberline' | 'glacier_basin' = 'timberline';
-  private reserveBuckets: Record<'timberline' | 'glacier_basin', ReserveBucketState>;
+  private activeReserveId: PlayableReserveId = 'timberline';
+  private reserveBuckets: Record<PlayableReserveId, ReserveBucketState>;
   private playerPos = new THREE.Vector3(0, CAMP_ELEVATION, 6.5);
   private outdoorSavedPos = new THREE.Vector3(0, CAMP_ELEVATION, 6.5);
   private outdoorSavedYaw = Math.PI * 0.1;
@@ -297,6 +313,7 @@ export class HuntingEngine {
   private activeVehicleId: string | null = null;
   private ownedLandVehicles: VehicleSpecId[] = [];
   private discoveredOutposts: string[] = ['base_camp'];
+  private thunderheadUnlocked = false;
 
   // Reserve Species Calls (starts with 0!) + 3-minute rotating Trapper Shop
   private unlockedCalls: SpeciesId[] = [];
@@ -360,22 +377,25 @@ export class HuntingEngine {
   ) {
     this.container = container;
     this.settings = { ...initialSettings };
+    this.spawnDensity = initialSettings.spawnDensity ?? 'normal';
     this.timeOfDay = initialTod;
     this.cycleTimeSec =
       initialTod === 'dawn' ? 18 : initialTod === 'golden' ? 115 : initialTod === 'dusk' ? 275 : 410;
     this.callbacks = callbacks;
 
     const save = loadCareerSave();
-    const resolvedReserve =
-      initialReserveId === 'glacier_basin' || initialReserveId === 'timberline'
+    const resolvedReserve: PlayableReserveId =
+      initialReserveId === 'glacier_basin' ||
+      initialReserveId === 'tian_shan' ||
+      initialReserveId === 'timberline'
         ? initialReserveId
-        : save.activeReserveId === 'glacier_basin'
-          ? 'glacier_basin'
-          : 'timberline';
+        : resolvePlayableReserveId(save.activeReserveId);
     this.activeReserveId = resolvedReserve;
 
     const timSaved = save.reserveBuckets?.timberline ?? createDefaultReserveBucket('timberline');
     const yukSaved = save.reserveBuckets?.glacier_basin ?? createDefaultReserveBucket('glacier_basin');
+    const tianSaved = save.reserveBuckets?.tian_shan ?? createDefaultReserveBucket('tian_shan');
+    const thSaved = save.reserveBuckets?.thunderhead_peaks ?? createDefaultReserveBucket('thunderhead_peaks');
     this.reserveBuckets = {
       timberline: {
         ...timSaved,
@@ -389,6 +409,18 @@ export class HuntingEngine {
         housePerks: loadHousePerksState('glacier_basin'),
         trophies: loadTrophies('glacier_basin'),
       },
+      tian_shan: {
+        ...tianSaved,
+        deskState: loadDeskState('tian_shan'),
+        housePerks: loadHousePerksState('tian_shan'),
+        trophies: loadTrophies('tian_shan'),
+      },
+      thunderhead_peaks: {
+        ...thSaved,
+        deskState: loadDeskState('thunderhead_peaks'),
+        housePerks: loadHousePerksState('thunderhead_peaks'),
+        trophies: loadTrophies('thunderhead_peaks'),
+      },
     };
 
     this.hotbar = save.hotbar;
@@ -401,6 +433,7 @@ export class HuntingEngine {
       ...this.hotbar,
       ...this.reserveBuckets.timberline.chestItems,
       ...this.reserveBuckets.glacier_basin.chestItems,
+      ...this.reserveBuckets.tian_shan.chestItems,
     ]) {
       if (item && item.kind === 'weapon') {
         this.magAmmoByUid.set(item.uid, getWeaponSpec(item.specId).magSize);
@@ -464,12 +497,26 @@ export class HuntingEngine {
     this.environment.updateCycle(this.cycleTimeSec / CYCLE_TOTAL_SEC);
     this.applyGraphicsQuality(true);
 
+    this.audio = new WildernessAudio();
+    this.audio.setEnabled(this.settings.soundEnabled);
+
     this.wildlife = createWildlifeSystem(
       this.scene,
       this.materials,
       this.isSoftwareGl,
       this.environment.obstacles,
-      this.activeReserveId
+      this.activeReserveId,
+      this.spawnDensity
+    );
+    this.lightningStorm = createLightningStormSystem(
+      this.scene,
+      this.activeReserveId,
+      this.audio,
+      {
+        onDirectLightningHit: () => this.handleLethalLightningHit(),
+        onSpookNearbyPredators: (sx, sz, radius) => this.spookPredatorsNear(sx, sz, radius),
+        onNotice: (msg, sec) => this.setNotice(msg, sec),
+      }
     );
     this.camp = createCampSystem(
       this.scene,
@@ -507,8 +554,6 @@ export class HuntingEngine {
     this.syncWeaponViewModel();
 
     this.ballistics = createBallisticsSystem(this.scene);
-    this.audio = new WildernessAudio();
-    this.audio.setEnabled(this.settings.soundEnabled);
 
     this.input = new UnifiedInputController(this.settings);
     this.input.attachPointerLockElement(this.renderer.domElement);
@@ -604,7 +649,7 @@ export class HuntingEngine {
     saveHousePerksState(this.housePerks, this.activeReserveId);
   }
 
-  private rebuildReserveWorld(targetReserveId: 'timberline' | 'glacier_basin'): void {
+  private rebuildReserveWorld(targetReserveId: PlayableReserveId): void {
     this.activeReserveId = targetReserveId;
     setActiveTerrainReserve(targetReserveId);
     this.materials.setReserveMode(targetReserveId);
@@ -635,7 +680,20 @@ export class HuntingEngine {
       this.materials,
       this.isSoftwareGl,
       this.environment.obstacles,
-      targetReserveId
+      targetReserveId,
+      this.spawnDensity
+    );
+
+    this.lightningStorm.dispose();
+    this.lightningStorm = createLightningStormSystem(
+      this.scene,
+      targetReserveId,
+      this.audio,
+      {
+        onDirectLightningHit: () => this.handleLethalLightningHit(),
+        onSpookNearbyPredators: (sx, sz, radius) => this.spookPredatorsNear(sx, sz, radius),
+        onNotice: (msg, sec) => this.setNotice(msg, sec),
+      }
     );
 
     this.camp.dispose();
@@ -673,8 +731,39 @@ export class HuntingEngine {
   }
 
   public switchReserve(targetReserveId: ReserveId): { ok: boolean; msg: string } {
-    if (targetReserveId !== 'timberline' && targetReserveId !== 'glacier_basin') {
+    if (
+      targetReserveId !== 'timberline' &&
+      targetReserveId !== 'glacier_basin' &&
+      targetReserveId !== 'tian_shan' &&
+      targetReserveId !== 'thunderhead_peaks'
+    ) {
       return { ok: false, msg: 'That reserve is not open for hunting permits yet.' };
+    }
+    if (targetReserveId === 'thunderhead_peaks' && !this.thunderheadUnlocked) {
+      this.syncCurrentBucket();
+      const timHouse = this.reserveBuckets.timberline.houseLevel;
+      const yukHouse = this.reserveBuckets.glacier_basin.houseLevel;
+      const tianHouse = this.reserveBuckets.tian_shan.houseLevel;
+      const timCoins = this.reserveBuckets.timberline.coins;
+      const yukCoins = this.reserveBuckets.glacier_basin.coins;
+      const tianCoins = this.reserveBuckets.tian_shan.coins;
+
+      if (timHouse < 4 || yukHouse < 4 || tianHouse < 4) {
+        return {
+          ok: false,
+          msg: 'Thunderhead Peaks is Locked! Requires Level 4 House in Timberline, Yukon, and Africa (Tian Shan).',
+        };
+      }
+      if (timCoins < 1000 || yukCoins < 1000 || tianCoins < 1000) {
+        return {
+          ok: false,
+          msg: 'Thunderhead Peaks requires 1000 DC, 1000 YN, and 1000 SS to charter!',
+        };
+      }
+      this.reserveBuckets.timberline.coins -= 1000;
+      this.reserveBuckets.glacier_basin.coins -= 1000;
+      this.reserveBuckets.tian_shan.coins -= 1000;
+      this.thunderheadUnlocked = true;
     }
     if (targetReserveId === this.activeReserveId) {
       return { ok: true, msg: `Already hunting in ${getReserveDefinition(targetReserveId).name}.` };
@@ -832,6 +921,7 @@ export class HuntingEngine {
       reserveBuckets: {
         timberline: cloneReserveBucket(this.reserveBuckets.timberline),
         glacier_basin: cloneReserveBucket(this.reserveBuckets.glacier_basin),
+        tian_shan: cloneReserveBucket(this.reserveBuckets.tian_shan),
       },
     };
   }
@@ -865,7 +955,7 @@ export class HuntingEngine {
   }
 
   private extractBucketFromSaveList(
-    resId: 'timberline' | 'glacier_basin',
+    resId: PlayableReserveId,
     saves: SavedGameFile[],
     minSavedAt = 0
   ): ReserveBucketState | null {
@@ -879,8 +969,7 @@ export class HuntingEngine {
           return candidate;
         }
       }
-      const saveReserve: 'timberline' | 'glacier_basin' =
-        s.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+      const saveReserve = resolvePlayableReserveId(s.reserveId);
       if (saveReserve === resId && s.career) {
         const def = createDefaultReserveBucket(resId);
         const candidate: ReserveBucketState = {
@@ -916,12 +1005,11 @@ export class HuntingEngine {
   ): SavedGameFile {
     this.syncCurrentBucket();
 
-    const fileReserve: 'timberline' | 'glacier_basin' =
-      baseFile.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
+    const fileReserve = resolvePlayableReserveId(baseFile.reserveId);
     const minTs = getLastManualResetAt();
     const allSaves = fallbackSaves ? [baseFile, ...fallbackSaves] : [baseFile];
 
-    const resolveBucket = (resId: 'timberline' | 'glacier_basin'): ReserveBucketState => {
+    const resolveBucket = (resId: PlayableReserveId): ReserveBucketState => {
       const fromFileMap = baseFile.reserveBuckets?.[resId]
         ? this.normalizeLoadedBucket(resId, baseFile.reserveBuckets[resId])
         : null;
@@ -991,7 +1079,13 @@ export class HuntingEngine {
 
     const timberlineBucket = resolveBucket('timberline');
     const yukonBucket = resolveBucket('glacier_basin');
-    const activeBucket = fileReserve === 'glacier_basin' ? yukonBucket : timberlineBucket;
+    const tianShanBucket = resolveBucket('tian_shan');
+    const activeBucket =
+      fileReserve === 'glacier_basin'
+        ? yukonBucket
+        : fileReserve === 'tian_shan'
+          ? tianShanBucket
+          : timberlineBucket;
 
     const houseSpec = getHouseUpgrade(activeBucket.houseLevel, fileReserve);
     const enrichedCareer = {
@@ -1021,6 +1115,7 @@ export class HuntingEngine {
       reserveBuckets: {
         timberline: timberlineBucket,
         glacier_basin: yukonBucket,
+        tian_shan: tianShanBucket,
       },
     };
   }
@@ -1029,7 +1124,7 @@ export class HuntingEngine {
     resId: ReserveId,
     saves: SavedGameFile[]
   ): boolean {
-    if (resId !== 'timberline' && resId !== 'glacier_basin') return false;
+    if (resId !== 'timberline' && resId !== 'glacier_basin' && resId !== 'tian_shan') return false;
     if (!saves || saves.length === 0) return false;
     if (!isReserveBucketEmpty(this.reserveBuckets[resId])) return false;
 
@@ -1091,21 +1186,41 @@ export class HuntingEngine {
 
     this.syncCurrentBucket();
 
-    const targetReserve: 'timberline' | 'glacier_basin' =
-      file.reserveId === 'glacier_basin' ? 'glacier_basin' : 'timberline';
-    const otherReserve: 'timberline' | 'glacier_basin' =
-      targetReserve === 'timberline' ? 'glacier_basin' : 'timberline';
+    const targetReserve = resolvePlayableReserveId(file.reserveId);
 
-    const savedOtherBucket = file.reserveBuckets?.[otherReserve];
-    if (savedOtherBucket) {
-      const normalizedOther = this.normalizeLoadedBucket(otherReserve, savedOtherBucket);
-      if (
-        isReserveBucketEmpty(normalizedOther) &&
-        !isReserveBucketEmpty(this.reserveBuckets[otherReserve])
-      ) {
-        // Keep richer existing in-memory bucket if incoming snapshot only recorded an empty one
+    for (const otherReserve of PLAYABLE_RESERVE_IDS) {
+      if (otherReserve === targetReserve) continue;
+      const savedOtherBucket = file.reserveBuckets?.[otherReserve];
+      if (savedOtherBucket) {
+        const normalizedOther = this.normalizeLoadedBucket(otherReserve, savedOtherBucket);
+        if (
+          isReserveBucketEmpty(normalizedOther) &&
+          !isReserveBucketEmpty(this.reserveBuckets[otherReserve])
+        ) {
+          // Keep richer existing in-memory bucket if incoming snapshot only recorded an empty one
+        } else if (
+          isReserveBucketEmpty(normalizedOther) &&
+          fallbackSaves &&
+          fallbackSaves.length > 0
+        ) {
+          const recovered = this.extractBucketFromSaveList(
+            otherReserve,
+            fallbackSaves,
+            getLastManualResetAt()
+          );
+          if (recovered) {
+            this.reserveBuckets[otherReserve] = recovered;
+          } else {
+            this.reserveBuckets[otherReserve] = normalizedOther;
+          }
+        } else {
+          this.reserveBuckets[otherReserve] = normalizedOther;
+        }
+        replaceAllTrophies(this.reserveBuckets[otherReserve].trophies, otherReserve);
+        saveDeskState(this.reserveBuckets[otherReserve].deskState, otherReserve);
+        saveHousePerksState(this.reserveBuckets[otherReserve].housePerks, otherReserve);
       } else if (
-        isReserveBucketEmpty(normalizedOther) &&
+        isReserveBucketEmpty(this.reserveBuckets[otherReserve]) &&
         fallbackSaves &&
         fallbackSaves.length > 0
       ) {
@@ -1116,30 +1231,10 @@ export class HuntingEngine {
         );
         if (recovered) {
           this.reserveBuckets[otherReserve] = recovered;
-        } else {
-          this.reserveBuckets[otherReserve] = normalizedOther;
+          replaceAllTrophies(recovered.trophies, otherReserve);
+          saveDeskState(recovered.deskState, otherReserve);
+          saveHousePerksState(recovered.housePerks, otherReserve);
         }
-      } else {
-        this.reserveBuckets[otherReserve] = normalizedOther;
-      }
-      replaceAllTrophies(this.reserveBuckets[otherReserve].trophies, otherReserve);
-      saveDeskState(this.reserveBuckets[otherReserve].deskState, otherReserve);
-      saveHousePerksState(this.reserveBuckets[otherReserve].housePerks, otherReserve);
-    } else if (
-      isReserveBucketEmpty(this.reserveBuckets[otherReserve]) &&
-      fallbackSaves &&
-      fallbackSaves.length > 0
-    ) {
-      const recovered = this.extractBucketFromSaveList(
-        otherReserve,
-        fallbackSaves,
-        getLastManualResetAt()
-      );
-      if (recovered) {
-        this.reserveBuckets[otherReserve] = recovered;
-        replaceAllTrophies(recovered.trophies, otherReserve);
-        saveDeskState(recovered.deskState, otherReserve);
-        saveHousePerksState(recovered.housePerks, otherReserve);
       }
     }
 
@@ -1208,12 +1303,15 @@ export class HuntingEngine {
     this.discoveredOutposts = loadedOutposts.length
       ? Array.from(new Set(['base_camp', ...loadedOutposts]))
       : ['base_camp'];
+    this.thunderheadUnlocked = (file as any).thunderheadUnlocked ?? false;
 
     this.magAmmoByUid.clear();
     for (const item of [
       ...this.hotbar,
       ...this.chestItems,
-      ...this.reserveBuckets[otherReserve].chestItems,
+      ...PLAYABLE_RESERVE_IDS.filter((r) => r !== targetReserve).flatMap(
+        (r) => this.reserveBuckets[r].chestItems
+      ),
     ]) {
       if (item && item.kind === 'weapon') {
         this.magAmmoByUid.set(item.uid, getWeaponSpec(item.specId).magSize);
@@ -1312,21 +1410,27 @@ export class HuntingEngine {
   }
 
   public completeRestart(targetReserveId?: ReserveId): void {
-    const nextReserve: 'timberline' | 'glacier_basin' =
-      targetReserveId === 'glacier_basin'
-        ? 'glacier_basin'
-        : targetReserveId === 'timberline'
-          ? 'timberline'
-          : this.activeReserveId;
+    const nextReserve: PlayableReserveId =
+      targetReserveId === 'glacier_basin' ||
+      targetReserveId === 'tian_shan' ||
+      targetReserveId === 'timberline'
+        ? targetReserveId
+        : this.activeReserveId;
     const fresh = resetActiveCareerStorage(nextReserve);
     this.reserveBuckets = {
       timberline: createDefaultReserveBucket('timberline'),
       glacier_basin: createDefaultReserveBucket('glacier_basin'),
+      tian_shan: createDefaultReserveBucket('tian_shan'),
+      thunderhead_peaks: createDefaultReserveBucket('thunderhead_peaks'),
     };
     resetDeskState('timberline');
     resetDeskState('glacier_basin');
+    resetDeskState('tian_shan');
+    resetDeskState('thunderhead_peaks');
     resetHousePerksState('timberline');
     resetHousePerksState('glacier_basin');
+    resetHousePerksState('tian_shan');
+    resetHousePerksState('thunderhead_peaks');
     this.deskState = this.reserveBuckets[nextReserve].deskState;
     this.contractRefreshSec = CONTRACT_ROTATION_SEC;
     this.lastContractPersistSec = CONTRACT_ROTATION_SEC;
@@ -1468,8 +1572,13 @@ export class HuntingEngine {
       spec.tier,
       hasScope,
       item?.attachedScopeId,
-      spec.reserveOrigin === 'glacier_basin'
+      spec.reserveOrigin ?? 'timberline'
     );
+  }
+
+  private isForeignFirearm(spec: WeaponSpec): boolean {
+    if (isMeleeCategory(spec.category)) return false;
+    return (spec.reserveOrigin ?? 'timberline') !== this.activeReserveId;
   }
 
   public selectHotbarSlot(slotIndex: number): void {
@@ -1575,7 +1684,12 @@ export class HuntingEngine {
   }
 
   public rentMotorBoat(): { ok: boolean; msg: string } {
-    const boatId: VehicleSpecId = this.activeReserveId === 'glacier_basin' ? 'glacier_skiff' : 'motor_boat';
+    const boatId: VehicleSpecId =
+      this.activeReserveId === 'glacier_basin'
+        ? 'glacier_skiff'
+        : this.activeReserveId === 'tian_shan'
+          ? 'jade_jet_boat'
+          : 'motor_boat';
     const boatName = this.getRentalBoatName();
     const curLabel = this.getCurrencyLabel();
     const curShort = this.getCurrencyShort();
@@ -1622,7 +1736,7 @@ export class HuntingEngine {
 
     let sx = this.playerPos.x + Math.sin(this.yaw) * 4.5 + 3.5;
     let sz = this.playerPos.z + Math.cos(this.yaw) * 4.5 + 2.5;
-    if (walkableHeightAt(sx, sz).y < CREEK_WATER_LEVEL + 0.1) {
+    if (walkableHeightAt(sx, sz, this.activeReserveId).y < CREEK_WATER_LEVEL + 0.1) {
       sx = this.playerPos.x + 2.5;
       sz = this.playerPos.z - 2.5;
     }
@@ -1707,7 +1821,7 @@ export class HuntingEngine {
     if (spec.reserveOrigin !== this.activeReserveId) {
       return {
         ok: false,
-        msg: `${spec.name} is only sold in ${getReserveDefinition(spec.reserveOrigin).name}`,
+        msg: `${spec.name} is only sold in ${getReserveDefinition(spec.reserveOrigin === 'global' ? 'timberline' : spec.reserveOrigin).name}`,
       };
     }
     if (this.coins < spec.price) {
@@ -2077,7 +2191,11 @@ export class HuntingEngine {
   private isRidingCanoe(): boolean {
     if (!this.activeVehicleId) return false;
     const v = this.vehicles.vehicles.find((x) => x.id === this.activeVehicleId);
-    return v?.specId === 'paddle_boat' || v?.specId === 'arctic_kayak';
+    return (
+      v?.specId === 'paddle_boat' ||
+      v?.specId === 'arctic_kayak' ||
+      v?.specId === 'asian_sampan'
+    );
   }
 
   private getBigCarryCount(): number {
@@ -2249,6 +2367,73 @@ export class HuntingEngine {
     this.audio.setEnabled(next.soundEnabled);
     if (qualityChanged || autoScaleChanged) {
       this.applyGraphicsQuality(qualityChanged || !next.autoResolutionScale);
+    }
+    if (next.spawnDensity && next.spawnDensity !== this.spawnDensity) {
+      this.setSpawnDensity(next.spawnDensity);
+    }
+  }
+
+  public setSpawnDensity(density: AnimalSpawnDensity): void {
+    this.spawnDensity = density;
+    this.wildlife.setSpawnDensity(density);
+    this.pushTelemetry();
+  }
+
+  public handlePlayerDeath(noticeMsg?: string): void {
+    const deathX = this.playerPos.x;
+    const deathZ = this.playerPos.z;
+    const droppedCount = this.carriedCarcasses.length + (this.carryingCanoe ? 1 : 0);
+    if (this.carriedCarcasses.length > 0) {
+      const count = this.carriedCarcasses.length;
+      this.carriedCarcasses.forEach((carcass, idx) => {
+        const angle = (idx / Math.max(1, count)) * Math.PI * 2;
+        const spread = count > 1 ? 0.95 + idx * 0.25 : 0;
+        this.vehicles.dropCarcassAt(
+          carcass,
+          deathX + Math.cos(angle) * spread,
+          deathZ + Math.sin(angle) * spread
+        );
+      });
+      this.carriedCarcasses = [];
+    }
+    if (this.carryingCanoe) {
+      this.vehicles.dropCanoeOnGroundAt(deathX + 1.4, deathZ + 1.1, this.yaw);
+      this.carryingCanoe = false;
+    }
+    this.health = 100;
+    this.jumpOffsetY = 0;
+    this.jumpVelY = 0;
+    this.landDip = 0;
+    this.isScoped = false;
+    this.scopeZoom = 1;
+    this.stance = 'standing';
+    const camp = getCampCoords(this.activeReserveId);
+    this.playerPos.set(camp.x, CAMP_ELEVATION, camp.z + 6.5);
+    this.setNotice(
+      noticeMsg ??
+        (droppedCount > 0
+          ? `Knocked out! Dropped ${droppedCount} carried item${droppedCount > 1 ? 's' : ''} where you fell (check Map [M]) — kept all weapons & gear.`
+          : 'Knocked out — respawned safely by the Base Camp fire (kept all weapons & gear)'),
+      5.2
+    );
+    this.pushTelemetry();
+  }
+
+  private handleLethalLightningHit(): void {
+    this.audio.playDamageHit();
+    this.handlePlayerDeath(
+      '⚡ Lethal lightning strike! Struck by high-voltage alpine bolt — dropped carried dead animals where you fell.'
+    );
+  }
+
+  private spookPredatorsNear(strikeX: number, strikeZ: number, radius: number): void {
+    const strikePos = new THREE.Vector3(strikeX, 0, strikeZ);
+    for (const animal of this.wildlife.animals) {
+      if (animal.harvested || animal.behavior === 'downed') continue;
+      const dist = Math.hypot(animal.group.position.x - strikeX, animal.group.position.z - strikeZ);
+      if (dist < radius) {
+        this.wildlife.spookAnimal(animal, strikePos);
+      }
     }
   }
 
@@ -2514,7 +2699,7 @@ export class HuntingEngine {
     this.wildlife.group.visible = true;
 
     this.playerPos.copy(this.outdoorSavedPos);
-    this.playerPos.y = walkableHeightAt(this.playerPos.x, this.playerPos.z).y;
+    this.playerPos.y = walkableHeightAt(this.playerPos.x, this.playerPos.z, this.activeReserveId).y;
     this.yaw = this.outdoorSavedYaw;
     this.environment.updateCycle(this.cycleTimeSec / CYCLE_TOTAL_SEC);
 
@@ -2571,7 +2756,7 @@ export class HuntingEngine {
     this.wildlife.group.visible = true;
 
     this.playerPos.copy(this.outdoorSavedPos);
-    this.playerPos.y = walkableHeightAt(this.playerPos.x, this.playerPos.z).y;
+    this.playerPos.y = walkableHeightAt(this.playerPos.x, this.playerPos.z, this.activeReserveId).y;
     this.yaw = this.outdoorSavedYaw;
     this.environment.updateCycle(this.cycleTimeSec / CYCLE_TOTAL_SEC);
 
@@ -2848,16 +3033,19 @@ export class HuntingEngine {
     if (spec.category === 'knife' || spec.category === 'dagger' || spec.category === 'saber') return;
     const cur = this.magAmmoByUid.get(item.uid) ?? spec.magSize;
     if (cur >= spec.magSize) return;
-    const coldBorePenalty =
-      this.activeReserveId === 'glacier_basin' && spec.reserveOrigin !== 'glacier_basin';
+    const foreignGun = this.isForeignFirearm(spec);
     this.isReloading = true;
-    this.reloadTimer = coldBorePenalty ? spec.reloadSec * 1.45 : spec.reloadSec;
+    this.reloadTimer = foreignGun ? spec.reloadSec * 1.45 : spec.reloadSec;
     this.isScoped = false;
     this.audio.playBoltCycle();
+    const reloadPenaltyTag =
+      this.activeReserveId === 'glacier_basin'
+        ? 'Frozen Bolt +45% Reload'
+        : this.activeReserveId === 'tian_shan'
+          ? 'Thin-Air Cycling +45% Reload'
+          : 'Foreign Bore +45% Reload';
     this.setNotice(
-      coldBorePenalty
-        ? `Reloading ${spec.name} (Frozen Bolt +45% Reload)`
-        : `Reloading ${spec.name}`,
+      foreignGun ? `Reloading ${spec.name} (${reloadPenaltyTag})` : `Reloading ${spec.name}`,
       1.9
     );
   }
@@ -2887,9 +3075,12 @@ export class HuntingEngine {
     const craftName = this.getWatercraftName();
     this.carryingCanoe = false;
     this.audio.playWaterSplash(true);
-    if (isWaterAt(dropX, dropZ) || isWaterAt(this.playerPos.x, this.playerPos.z)) {
-      const wx = isWaterAt(dropX, dropZ) ? dropX : this.playerPos.x;
-      const wz = isWaterAt(dropX, dropZ) ? dropZ : this.playerPos.z;
+    if (
+      isWaterAt(dropX, dropZ, this.activeReserveId) ||
+      isWaterAt(this.playerPos.x, this.playerPos.z, this.activeReserveId)
+    ) {
+      const wx = isWaterAt(dropX, dropZ, this.activeReserveId) ? dropX : this.playerPos.x;
+      const wz = isWaterAt(dropX, dropZ, this.activeReserveId) ? dropZ : this.playerPos.z;
       this.vehicles.activateCanoeInWater(wx, wz, this.yaw);
       this.setNotice(`${craftName} activated in water! Press [F] to paddle or load carcasses.`, 3.6);
     } else {
@@ -2946,7 +3137,9 @@ export class HuntingEngine {
 
     if (
       nearVeh &&
-      (nearVeh.vehicle.specId === 'paddle_boat' || nearVeh.vehicle.specId === 'arctic_kayak')
+      (nearVeh.vehicle.specId === 'paddle_boat' ||
+        nearVeh.vehicle.specId === 'arctic_kayak' ||
+        nearVeh.vehicle.specId === 'asian_sampan')
     ) {
       if (nearVeh.vehicle.cargo.length > 0) {
         this.setNotice(`Unload cargo ([G]) before picking up the ${craftName}!`, 3.2);
@@ -3367,7 +3560,10 @@ export class HuntingEngine {
             a.species === 'coyote' ||
             a.species === 'wolverine' ||
             a.species === 'lynx' ||
-            a.species === 'polar_bear';
+            a.species === 'polar_bear' ||
+            a.species === 'snow_leopard' ||
+            a.species === 'moon_bear' ||
+            a.species === 'cape_buffalo';
           if (isPredator) {
             a.alertLevel = 0.85;
             a.behavior = 'chasing';
@@ -3401,12 +3597,13 @@ export class HuntingEngine {
       return;
     }
 
-    const coldBorePenalty =
-      this.activeReserveId === 'glacier_basin' && spec.reserveOrigin !== 'glacier_basin';
+    const foreignGun = this.isForeignFirearm(spec);
+    const isTianShan = this.activeReserveId === 'tian_shan';
+    const isYukon = this.activeReserveId === 'glacier_basin';
     const baseCooldown = spec.category === 'pistol' ? 0.38 : spec.category === 'shotgun' ? 0.58 : 0.88;
 
     this.magAmmoByUid.set(item.uid, curAmmo - 1);
-    this.shotCooldown = coldBorePenalty ? baseCooldown * 1.45 : baseCooldown;
+    this.shotCooldown = foreignGun ? baseCooldown * 1.45 : baseCooldown;
     this.weaponModel.triggerRecoil(spec.category);
     this.audio.playRifleShot();
     if (spec.category === 'rifle') {
@@ -3422,11 +3619,13 @@ export class HuntingEngine {
     const windX = Math.sin(windRad);
     const windZ = -Math.cos(windRad);
 
-    const effectiveSpec: WeaponSpec = coldBorePenalty
+    const damageMult = isTianShan ? 0.4 : 0.62;
+    const spreadMult = isTianShan ? 1.45 : 1.3;
+    const effectiveSpec: WeaponSpec = foreignGun
       ? {
           ...spec,
-          damage: Math.round(spec.damage * 0.62),
-          spreadRad: spec.spreadRad * 1.3,
+          damage: Math.max(1, Math.round(spec.damage * damageMult)),
+          spreadRad: spec.spreadRad * spreadMult,
         }
       : spec;
 
@@ -3439,7 +3638,8 @@ export class HuntingEngine {
       this.windSpeedMs,
       effectiveSpec,
       this.wildlife,
-      this.environment.collidableMeshes
+      this.environment.collidableMeshes,
+      { disableVitals: foreignGun }
     );
 
     const scareRadius = spec.category === 'pistol' ? 165 : 260;
@@ -3450,25 +3650,38 @@ export class HuntingEngine {
       }
     }
 
+    const reserveDef = getReserveDefinition(this.activeReserveId);
     if (shotRes) {
-      if (shotRes.hitZone === 'vital' || shotRes.hitZone === 'head') {
+      if (!shotRes.vitalBlocked && (shotRes.hitZone === 'vital' || shotRes.hitZone === 'head')) {
         this.audio.playVitalHit();
       }
       this.callbacks.onShotResult(shotRes);
-      this.setNotice(
-        shotRes.harvested
-          ? shotRes.hitZone === 'vital'
-            ? `Perfect Vital Shot! Instant kill on ${shotRes.speciesName} (${shotRes.distanceMeters}m) — Field Dress`
-            : `Downed ${shotRes.speciesName} (${shotRes.distanceMeters}m) — Walk up to Field Dress`
-          : `Hit ${shotRes.speciesName} (${shotRes.distanceMeters}m)${coldBorePenalty ? ' [Subzero Bore -38% DMG]' : ''} — Keep firing or track blood!`,
-        4.2
-      );
+      if (shotRes.vitalBlocked) {
+        this.setNotice(
+          `Vital hit failed! Non-native firearm cannot pierce vitals in ${reserveDef.name} (${shotRes.distanceMeters}m) — use a native gun!`,
+          4.5
+        );
+      } else {
+        const dmgLabel = isTianShan
+          ? ' [Thin-Air -60% DMG · Vitals Locked]'
+          : isYukon
+            ? ' [Cold-Bore -38% DMG · Vitals Locked]'
+            : ' [Non-Native -38% DMG · Vitals Locked]';
+        this.setNotice(
+          shotRes.harvested
+            ? shotRes.hitZone === 'vital' || shotRes.hitZone === 'head'
+              ? `Perfect Vital Shot! Instant kill on ${shotRes.speciesName} (${shotRes.distanceMeters}m) — Field Dress`
+              : `Downed ${shotRes.speciesName} (${shotRes.distanceMeters}m) — Walk up to Field Dress`
+            : `Hit ${shotRes.speciesName} (${shotRes.distanceMeters}m)${foreignGun ? dmgLabel : ''} — Keep firing or track blood!`,
+          4.2
+        );
+      }
     } else {
       this.setNotice(
-        coldBorePenalty
-          ? 'Shot missed (Cold-Bore Dispersion +30% — upgrade to Yukon Foundry steel!)'
+        foreignGun
+          ? `Shot missed — non-native firearm penalized in ${reserveDef.name} (buy a native gun!)`
           : 'Shot missed — check distance, wind & spread',
-        2.4
+        2.6
       );
     }
   }
@@ -3649,7 +3862,12 @@ export class HuntingEngine {
     if (!this.isSleeping) {
       const prevCycleTime = this.cycleTimeSec;
       this.cycleTimeSec = (this.cycleTimeSec + dt) % CYCLE_TOTAL_SEC;
-      if (this.cycleTimeSec < prevCycleTime) {
+      const crossedDayToNight = prevCycleTime < DAY_DURATION_SEC && this.cycleTimeSec >= DAY_DURATION_SEC;
+      const crossedNightToDay = this.cycleTimeSec < prevCycleTime;
+      if (crossedDayToNight) {
+        this.lightningStorm.handleCycleBoundary(false);
+      } else if (crossedNightToDay) {
+        this.lightningStorm.handleCycleBoundary(true);
         const earned = this.accrueEstateDailyDividend();
         if (earned > 0) {
           this.setNotice(
@@ -3677,6 +3895,7 @@ export class HuntingEngine {
 
     if (!isIndoors) {
       this.environment.updateCycle(phase01);
+      this.lightningStorm.update(dt, this.playerPos.x, this.playerPos.y, this.playerPos.z);
     }
 
     this.windTimer += dt;
@@ -3913,7 +4132,7 @@ export class HuntingEngine {
       // ===================================================================
       // ON-FOOT + FLOATING WATER SWIMMING & BUOYANCY RULES
       // ===================================================================
-      const walkHere = walkableHeightAt(this.playerPos.x, this.playerPos.z);
+      const walkHere = walkableHeightAt(this.playerPos.x, this.playerPos.z, this.activeReserveId);
       this.isInWater = !walkHere.onDock && walkHere.y < CREEK_WATER_LEVEL - 0.35;
 
       const bigCount = this.getBigCarryCount();
@@ -3986,7 +4205,7 @@ export class HuntingEngine {
         this.playerPos.z *= s;
       }
 
-      const walk = walkableHeightAt(this.playerPos.x, this.playerPos.z);
+      const walk = walkableHeightAt(this.playerPos.x, this.playerPos.z, this.activeReserveId);
       this.isInWater = !walk.onDock && walk.y < CREEK_WATER_LEVEL - 0.35;
       if (this.isInWater) {
         // Float calmly on the water surface!
@@ -4178,7 +4397,8 @@ export class HuntingEngine {
       this.weaponModel.root.visible =
         (!this.activeVehicleId ||
           activeVehicle?.specId === 'paddle_boat' ||
-          activeVehicle?.specId === 'arctic_kayak') &&
+          activeVehicle?.specId === 'arctic_kayak' ||
+          activeVehicle?.specId === 'asian_sampan') &&
         !this.carryingCanoe;
       this.weaponModel.update(
         dt,
@@ -4242,41 +4462,7 @@ export class HuntingEngine {
         this.audio.playDamageHit();
         this.setNotice(`Attacked by ${wResult.attackerSpecies ?? 'Predator'}! Fight back or sprint!`, 3.0);
         if (this.health <= 0) {
-          const deathX = this.playerPos.x;
-          const deathZ = this.playerPos.z;
-          const droppedCount = this.carriedCarcasses.length + (this.carryingCanoe ? 1 : 0);
-          if (this.carriedCarcasses.length > 0) {
-            const count = this.carriedCarcasses.length;
-            this.carriedCarcasses.forEach((carcass, idx) => {
-              const angle = (idx / Math.max(1, count)) * Math.PI * 2;
-              const spread = count > 1 ? 0.95 + idx * 0.25 : 0;
-              this.vehicles.dropCarcassAt(
-                carcass,
-                deathX + Math.cos(angle) * spread,
-                deathZ + Math.sin(angle) * spread
-              );
-            });
-            this.carriedCarcasses = [];
-          }
-          if (this.carryingCanoe) {
-            this.vehicles.dropCanoeOnGroundAt(deathX + 1.4, deathZ + 1.1, this.yaw);
-            this.carryingCanoe = false;
-          }
-          this.health = 100;
-          this.jumpOffsetY = 0;
-          this.jumpVelY = 0;
-          this.landDip = 0;
-          this.isScoped = false;
-          this.scopeZoom = 1;
-          this.stance = 'standing';
-          const camp = getCampCoords(this.activeReserveId);
-          this.playerPos.set(camp.x, CAMP_ELEVATION, camp.z + 6.5);
-          this.setNotice(
-            droppedCount > 0
-              ? `Knocked out! Dropped ${droppedCount} carried item${droppedCount > 1 ? 's' : ''} where you fell (check Map [M]) — kept all weapons & gear.`
-              : 'Knocked out — respawned safely by the Base Camp fire (kept all weapons & gear)',
-            5.2
-          );
+          this.handlePlayerDeath();
         }
       } else if (this.damageRegenDelay > 0) {
         this.damageRegenDelay -= dt;
@@ -4474,7 +4660,9 @@ export class HuntingEngine {
       if (v.hasCanoeOnBack && !this.carryingCanoe && this.canCarrySize('big')) {
         canoeActionLabel = `Take ${craftName}`;
       } else if (
-        (v.specId === 'paddle_boat' || v.specId === 'arctic_kayak') &&
+        (v.specId === 'paddle_boat' ||
+          v.specId === 'arctic_kayak' ||
+          v.specId === 'asian_sampan') &&
         !this.carryingCanoe &&
         v.cargo.length === 0 &&
         this.canCarrySize('big')
@@ -4509,7 +4697,11 @@ export class HuntingEngine {
     const worldX = isIndoors ? this.outdoorSavedPos.x : this.playerPos.x;
     const worldZ = isIndoors ? this.outdoorSavedPos.z : this.playerPos.z;
     const rentalBoatId: VehicleSpecId =
-      this.activeReserveId === 'glacier_basin' ? 'glacier_skiff' : 'motor_boat';
+      this.activeReserveId === 'glacier_basin'
+        ? 'glacier_skiff'
+        : this.activeReserveId === 'tian_shan'
+          ? 'jade_jet_boat'
+          : 'motor_boat';
     const motorBoat = this.vehicles.vehicles.find((v) => v.specId === rentalBoatId);
 
     const activeRestedSpec =
@@ -4517,10 +4709,9 @@ export class HuntingEngine {
         ? getHouseUpgrade(this.housePerks.restedTier, this.activeReserveId)
         : null;
     const estateRateInfo = computeEstateDailyRate(this.houseLevel, this.placedMounts);
-    const coldBorePenaltyActive =
-      this.activeReserveId === 'glacier_basin' &&
-      !isMeleeCategory(activeSpec.category) &&
-      activeSpec.reserveOrigin !== 'glacier_basin';
+    const foreignFirearm = this.isForeignFirearm(activeSpec);
+    const coldBorePenaltyActive = foreignFirearm && this.activeReserveId === 'glacier_basin';
+    const northernDebuffActive = foreignFirearm && this.activeReserveId !== 'glacier_basin';
 
     this.callbacks.onTelemetry({
       activeReserveId: this.activeReserveId,
@@ -4528,6 +4719,8 @@ export class HuntingEngine {
       currencyLabel: reserveDef.currencyLabel,
       currencyShort: reserveDef.currencyShort,
       coldBorePenaltyActive,
+      northernDebuffActive,
+      foreignDebuffActive: foreignFirearm && this.activeReserveId === ('thunderhead_peaks' as ReserveId) && activeSpec.reserveOrigin !== 'thunderhead_peaks',
       activeWeaponOrigin: activeSpec.reserveOrigin,
       playerX: worldX,
       playerZ: worldZ,
@@ -4537,10 +4730,14 @@ export class HuntingEngine {
       stance: this.stance,
       isSprinting: this.lastSprinting,
       isInWater: this.isInWater && !activeVehicle,
+      isSwimming: this.isInWater,
       waterSpeedStatus: this.waterSpeedStatus,
       biome: getBiomeAt(worldX, worldZ, this.activeReserveId),
       health: Math.round(this.health),
       maxHealth: this.maxHealth,
+      healthUpgradeTier: this.houseLevel >= 5 ? 2 : 1,
+      stamina: 100,
+      maxStamina: 100,
       coins: this.coins,
       houseLevel: this.houseLevel,
       houseName: houseSpec.name,
@@ -4552,16 +4749,19 @@ export class HuntingEngine {
       hotbar: this.hotbar.map((h) => (h ? { ...h } : null)),
       chestItems: this.chestItems.map((c) => ({ ...c })),
       carriedCarcasses: [...this.carriedCarcasses],
+      butcherPileCarcasses: [],
       bigCarryCount: this.getBigCarryCount(),
       smallCarryCount: this.getSmallCarryCount(),
       carryUnitsUsed: this.getCarryUnitsUsed(),
       carryUnitsMax: 10,
-      carryingCanoe: this.carryingCanoe,
+      carryingCanoe: false,
       taxidermyOrders: this.taxidermyOrders.map((o) => ({ ...o })),
       placedMounts: [...this.placedMounts],
       activeWeaponCategory: activeSpec.category,
       activeWeaponName: activeSpec.name,
       hasScopeEquipped: Boolean(activeItem?.attachedScopeId && activeSpec.supportsScope),
+      isBinoculars: false,
+      isTelescopeActive: false,
       availableZooms: this.getAvailableZooms(),
       isScoped: this.isScoped,
       scopeZoom: this.scopeZoom,
@@ -4581,6 +4781,9 @@ export class HuntingEngine {
       canoeActionLabel,
       nearbyCampStation: nearbyStation,
       nearbyOutpostId: outpostHit?.outpostId ?? null,
+      nearbyWatchtowerId: null,
+      nearbyWatchtowerName: null,
+      activeWatchtowerPrompt: null,
       insideHome: this.insideHome,
       homeInteractTarget,
       insideShop: this.insideShop,
@@ -4620,9 +4823,24 @@ export class HuntingEngine {
       traderRefreshSec: Math.max(0, Math.ceil(this.traderRefreshSec)),
       contractsRefreshSec: Math.max(0, Math.ceil(this.contractRefreshSec)),
       discoveredOutposts: [...this.discoveredOutposts],
+      discoveredWatchtowers: [...(this.reserveBuckets[this.activeReserveId]?.discoveredWatchtowers ?? [])],
+      thunderheadUnlocked: this.thunderheadUnlocked,
+      reserveBalances: {
+        timberline: this.reserveBuckets.timberline.coins,
+        glacier_basin: this.reserveBuckets.glacier_basin.coins,
+        tian_shan: this.reserveBuckets.tian_shan.coins,
+        thunderhead_peaks: this.reserveBuckets.thunderhead_peaks.coins,
+      },
+      reserveHouseLevels: {
+        timberline: this.reserveBuckets.timberline.houseLevel,
+        glacier_basin: this.reserveBuckets.glacier_basin.houseLevel,
+        tian_shan: this.reserveBuckets.tian_shan.houseLevel,
+        thunderhead_peaks: this.reserveBuckets.thunderhead_peaks.houseLevel,
+      },
       cycleIsDay,
       cycleRemainingSec,
       timeOfDay: this.timeOfDay,
+      isStormActive: this.lightningStorm?.isStormActive() ?? false,
       gyroSupported: this.input.gyroSupported,
       gyroActive: this.input.gyroActive,
       gamepadConnected: this.input.gamepadConnected,
@@ -4645,6 +4863,7 @@ export class HuntingEngine {
     this.ballistics.dispose();
     this.weaponModel.dispose();
     this.wildlife.dispose();
+    this.lightningStorm.dispose();
     this.shopInterior.dispose();
     this.homeInterior.dispose();
     this.vehicles.dispose();
