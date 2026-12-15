@@ -832,7 +832,7 @@ export default function App() {
                 lastShot.vitalBlocked ? 'border-[#C84B31]/70' : 'border-[#D49B35]/50'
               } ${
                 deviceLayout.isPhone
-                  ? 'right-2 top-[max(46px,calc(env(safe-area-inset-top)+40px))] px-2.5 py-1.5 text-[11px]'
+                  ? `${deviceLayout.isPhonePortrait && settings.swapHands ? 'left-2' : 'right-2'} top-[max(48px,calc(env(safe-area-inset-top)+42px))] px-2.5 py-1.5 text-[11px]`
                   : 'right-4 top-20 px-4 py-2.5 text-xs sm:right-6'
               }`}
             >
@@ -896,6 +896,9 @@ export default function App() {
           scheme={settings.scheme}
           timeOfDay={timeOfDay}
           deviceLayout={deviceLayout}
+          thunderheadUnlocked={telemetry.thunderheadUnlocked}
+          reserveHouseLevels={telemetry.reserveHouseLevels}
+          reserveCoins={telemetry.reserveBalances}
           onSelectReserve={(id) => {
             const res = engineRef.current?.switchReserve(id);
             if (res && !res.ok) {

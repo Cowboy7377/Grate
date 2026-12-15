@@ -11,13 +11,14 @@ import {
   SpeciesId,
   TimeOfDay,
   TouchCustomLayout,
+  TouchLayoutMode,
   TrophyEntry,
   VehicleSpecId,
 } from '../types/game';
 import { generateInitialContracts } from './shopNpcData';
 
 const SETTINGS_KEY = 'timberline_control_settings_v1';
-const TOUCH_LAYOUT_KEY = 'timberline_touch_custom_layout_v1';
+const TOUCH_LAYOUT_KEY = 'timberline_touch_custom_layout_v2';
 const TROPHIES_KEY = 'timberline_trophies_v1';
 const ENV_KEY = 'timberline_env_pref_v1';
 const SAVE_KEY = 'timberline_hunter_career_v2';
@@ -623,17 +624,47 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   spawnDensity: 'normal',
 };
 
-export const DEFAULT_TOUCH_LAYOUT: TouchCustomLayout = {
-  joystick: { x: 14, y: 76, scale: 1.0 },
-  crouch: { x: 26, y: 74, scale: 1.0 },
-  sprint: { x: 33, y: 74, scale: 1.0 },
-  jump: { x: 40, y: 74, scale: 1.0 },
-  call: { x: 29, y: 86, scale: 1.0 },
-  cycleCall: { x: 39, y: 86, scale: 1.0 },
-  scope: { x: 74, y: 76, scale: 1.0 },
-  reload: { x: 84, y: 76, scale: 1.0 },
-  fire: { x: 86, y: 62, scale: 1.0 },
+export const DEFAULT_TOUCH_LAYOUT_PORTRAIT: TouchCustomLayout = {
+  joystick: { x: 18, y: 84, scale: 0.95 },
+  call: { x: 15, y: 69, scale: 0.9 },
+  cycleCall: { x: 33, y: 69, scale: 0.9 },
+  sprint: { x: 46, y: 78, scale: 0.9 },
+  crouch: { x: 46, y: 89, scale: 0.9 },
+  scope: { x: 68, y: 72, scale: 0.92 },
+  fire: { x: 86, y: 74, scale: 1.0 },
+  jump: { x: 68, y: 88, scale: 0.92 },
+  reload: { x: 86, y: 89, scale: 0.92 },
 };
+
+export const DEFAULT_TOUCH_LAYOUT_LANDSCAPE: TouchCustomLayout = {
+  joystick: { x: 10, y: 73, scale: 0.92 },
+  sprint: { x: 22.5, y: 63, scale: 0.88 },
+  crouch: { x: 22.5, y: 76, scale: 0.88 },
+  call: { x: 20, y: 90, scale: 0.88 },
+  cycleCall: { x: 29.5, y: 90, scale: 0.88 },
+  scope: { x: 76.5, y: 67, scale: 0.9 },
+  reload: { x: 76.5, y: 81, scale: 0.9 },
+  fire: { x: 90, y: 72, scale: 1.0 },
+  jump: { x: 89, y: 90, scale: 0.92 },
+};
+
+export const DEFAULT_TOUCH_LAYOUT: TouchCustomLayout = {
+  joystick: { x: 11, y: 78, scale: 1.0 },
+  sprint: { x: 22, y: 72, scale: 1.0 },
+  crouch: { x: 22, y: 82, scale: 1.0 },
+  call: { x: 22, y: 91, scale: 0.95 },
+  cycleCall: { x: 30, y: 91, scale: 0.95 },
+  scope: { x: 78, y: 73, scale: 1.0 },
+  reload: { x: 87, y: 73, scale: 1.0 },
+  fire: { x: 89, y: 86, scale: 1.05 },
+  jump: { x: 78, y: 86, scale: 1.0 },
+};
+
+export function getDefaultTouchLayout(mode: TouchLayoutMode = 'standard'): TouchCustomLayout {
+  if (mode === 'portrait') return { ...DEFAULT_TOUCH_LAYOUT_PORTRAIT };
+  if (mode === 'landscape') return { ...DEFAULT_TOUCH_LAYOUT_LANDSCAPE };
+  return { ...DEFAULT_TOUCH_LAYOUT };
+}
 
 export function loadControlSettings(): ControlSettings {
   try {
@@ -678,23 +709,27 @@ export function saveControlSettings(settings: ControlSettings): void {
   }
 }
 
-export function loadTouchCustomLayout(): TouchCustomLayout {
+export function loadTouchCustomLayout(mode: TouchLayoutMode = 'standard'): TouchCustomLayout {
+  const defaults = getDefaultTouchLayout(mode);
   try {
-    const raw = localStorage.getItem(TOUCH_LAYOUT_KEY);
-    if (!raw) return { ...DEFAULT_TOUCH_LAYOUT };
+    const raw = localStorage.getItem(`${TOUCH_LAYOUT_KEY}_${mode}`);
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<TouchCustomLayout>;
     return {
-      ...DEFAULT_TOUCH_LAYOUT,
+      ...defaults,
       ...parsed,
     } as TouchCustomLayout;
   } catch {
-    return { ...DEFAULT_TOUCH_LAYOUT };
+    return defaults;
   }
 }
 
-export function saveTouchCustomLayout(layout: TouchCustomLayout): void {
+export function saveTouchCustomLayout(layout: TouchCustomLayout, mode: TouchLayoutMode = 'standard'): void {
   try {
-    localStorage.setItem(TOUCH_LAYOUT_KEY, JSON.stringify(layout));
+    localStorage.setItem(`${TOUCH_LAYOUT_KEY}_${mode}`, JSON.stringify(layout));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('touch-layout-updated', { detail: { mode } }));
+    }
   } catch {
     // Ignore storage quota in private mode
   }

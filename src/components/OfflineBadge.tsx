@@ -73,7 +73,7 @@ export const OfflineIndicator: React.FC<{ deviceLayout?: DeviceLayoutInfo }> = (
     <div
       className={`pointer-events-none fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-[#D49B35]/40 bg-[#0D1410]/90 font-medium text-[#D49B35] whitespace-nowrap ${
         isPhone
-          ? 'top-[max(44px,calc(env(safe-area-inset-top)+38px))] px-2.5 py-0.5 text-[10px]'
+          ? 'top-[max(48px,calc(env(safe-area-inset-top)+42px))] px-2.5 py-0.5 text-[10px]'
           : 'top-16 px-3 py-1 text-xs'
       }`}
     >

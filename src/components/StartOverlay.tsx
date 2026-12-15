@@ -10,6 +10,9 @@ interface StartOverlayProps {
   scheme: ControlScheme;
   timeOfDay: TimeOfDay;
   deviceLayout: DeviceLayoutInfo;
+  thunderheadUnlocked?: boolean;
+  reserveHouseLevels?: Partial<Record<ReserveId, number>>;
+  reserveCoins?: Partial<Record<ReserveId, number>>;
   onSelectReserve: (id: ReserveId) => { ok: boolean; msg: string } | void;
   onSelectScheme: (scheme: ControlScheme) => void;
   onSelectTimeOfDay: (tod: TimeOfDay) => void;
@@ -19,6 +22,7 @@ interface StartOverlayProps {
 const MODES: Array<{
   id: ControlScheme;
   label: string;
+  phoneLabel: string;
   subtitle: string;
   detail: string;
   icon: React.ReactNode;
@@ -26,23 +30,26 @@ const MODES: Array<{
   {
     id: 'touch',
     label: 'Touch Only',
+    phoneLabel: 'Touch',
     subtitle: 'Finger Drag Look',
     detail: 'Left move stick, Shoot button & drag screen to look',
-    icon: <Smartphone className="h-4 w-4 text-[#D49B35]" />,
+    icon: <Smartphone className="h-4 w-4 shrink-0 text-[#D49B35]" />,
   },
   {
     id: 'motion_pad',
     label: 'Keyboard / Pad',
+    phoneLabel: 'Keys / Pad',
     subtitle: 'Arrows + Drag Look',
     detail: 'WASD + Arrows or finger-drag look + Space shoot / Enter jump',
-    icon: <Gamepad2 className="h-4 w-4 text-[#D49B35]" />,
+    icon: <Gamepad2 className="h-4 w-4 shrink-0 text-[#D49B35]" />,
   },
   {
     id: 'both',
     label: 'Both + Mouse Lock',
+    phoneLabel: 'Both',
     subtitle: 'Mouse · Keys · Touch',
     detail: 'Pointer-lock mouse look, keyboard, or finger-drag',
-    icon: <Compass className="h-4 w-4 text-[#D49B35]" />,
+    icon: <Compass className="h-4 w-4 shrink-0 text-[#D49B35]" />,
   },
 ];
 
@@ -51,6 +58,9 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
   scheme,
   timeOfDay,
   deviceLayout,
+  thunderheadUnlocked = false,
+  reserveHouseLevels,
+  reserveCoins,
   onSelectReserve,
   onSelectScheme,
   onSelectTimeOfDay,
@@ -66,6 +76,15 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
   const isPhone = deviceLayout.isPhone;
   const isPhoneLandscape = deviceLayout.isPhoneLandscape;
 
+  const thunderheadReqsMet =
+    thunderheadUnlocked ||
+    ((reserveHouseLevels?.timberline ?? 1) >= 4 &&
+      (reserveHouseLevels?.glacier_basin ?? 1) >= 4 &&
+      (reserveHouseLevels?.tian_shan ?? 1) >= 4 &&
+      (reserveCoins?.timberline ?? 0) >= 1000 &&
+      (reserveCoins?.glacier_basin ?? 0) >= 1000 &&
+      (reserveCoins?.tian_shan ?? 0) >= 1000);
+
   return (
     <div
       className={`fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#090F0B]/75 ${
@@ -74,11 +93,15 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
     >
       <div
         className={`my-auto w-full max-w-4xl rounded-2xl border border-white/15 bg-[#0D1410]/95 shadow-2xl ${
-          isPhone ? 'max-h-[94dvh] overflow-y-auto p-3.5' : 'p-6 sm:p-7'
+          isPhoneLandscape
+            ? 'max-h-[94dvh] overflow-y-auto p-3'
+            : isPhone
+              ? 'max-h-[94dvh] overflow-y-auto p-3.5'
+              : 'p-6 sm:p-7'
         }`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
             <p
               className={`flex items-center gap-1.5 font-medium tracking-wide ${
                 isPhone ? 'text-[11px]' : 'text-xs'
@@ -100,15 +123,23 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
               </span>
             </p>
             <h1
-              className={`mt-1 font-display font-bold tracking-tight text-[#F2EFE9] ${
-                isPhone ? 'text-2xl' : 'text-4xl sm:text-5xl'
+              className={`mt-0.5 font-display font-bold tracking-tight text-[#F2EFE9] ${
+                isPhoneLandscape
+                  ? 'text-xl'
+                  : isPhone
+                    ? 'text-2xl'
+                    : 'mt-1 text-4xl sm:text-5xl'
               }`}
             >
               {activeReserve.name}
             </h1>
             <p
-              className={`mt-1.5 max-w-2xl leading-relaxed text-[#9BB09F] ${
-                isPhone ? 'line-clamp-2 text-[11px]' : 'mt-2 text-xs sm:text-sm'
+              className={`max-w-2xl leading-relaxed text-[#9BB09F] ${
+                isPhoneLandscape
+                  ? 'mt-0.5 line-clamp-1 text-[11px]'
+                  : isPhone
+                    ? 'mt-1 line-clamp-2 text-[11px]'
+                    : 'mt-2 text-xs sm:text-sm'
               }`}
             >
               {isYukon
@@ -124,12 +155,12 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
         </div>
 
         {lockError && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-[#C84B31] bg-[#C84B31]/15 px-4 py-3 text-xs font-semibold text-[#E87A64]">
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#C84B31] bg-[#C84B31]/15 px-3 py-2 text-xs font-semibold text-[#E87A64]">
             <span>{lockError}</span>
             <button
               type="button"
               onClick={() => setLockError(null)}
-              className="text-xs text-[#F2EFE9] hover:underline"
+              className="shrink-0 text-xs text-[#F2EFE9] hover:underline"
             >
               Dismiss
             </button>
@@ -137,17 +168,17 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
         )}
 
         {/* Reserve Selector */}
-        <div className={isPhone ? 'mt-3' : 'mt-5'}>
+        <div className={isPhoneLandscape ? 'mt-2.5' : isPhone ? 'mt-3' : 'mt-5'}>
           <div className={`font-medium text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
             Select Hunting Reserve (Switch Anytime via Atlas Map)
           </div>
           <div
-            className={`mt-2 grid ${
+            className={`mt-1.5 grid ${
               isPhoneLandscape
-                ? 'grid-cols-4 gap-2'
+                ? 'grid-cols-2 gap-2'
                 : isPhone
                   ? 'grid-cols-1 gap-2'
-                  : 'gap-3 sm:grid-cols-2 lg:grid-cols-4'
+                  : 'mt-2 gap-3 sm:grid-cols-2 lg:grid-cols-4'
             }`}
           >
             {availableReserves.map((res) => {
@@ -155,11 +186,16 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
               const yukonCard = res.id === 'glacier_basin';
               const tianCard = res.id === 'tian_shan';
               const thunderCard = res.id === 'thunderhead_peaks';
+              const thunderLocked = thunderCard && !thunderheadReqsMet;
+
               return (
                 <button
                   key={res.id}
                   type="button"
+                  disabled={thunderLocked}
+                  aria-disabled={thunderLocked}
                   onClick={() => {
+                    if (thunderLocked) return;
                     const result = onSelectReserve(res.id);
                     if (result && !result.ok) {
                       setLockError(result.msg);
@@ -168,17 +204,19 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                     setLockError(null);
                   }}
                   className={`flex flex-col items-start rounded-xl border text-left transition-colors relative ${
-                    isPhone ? 'p-2.5' : 'p-3.5'
+                    isPhoneLandscape ? 'p-2' : isPhone ? 'p-2.5' : 'p-3.5'
                   } ${
-                    selected
-                      ? yukonCard
-                        ? 'border-[#7FB3D5] bg-[#7FB3D5]/15'
-                        : tianCard
-                          ? 'border-[#3A9D6A] bg-[#3A9D6A]/15'
-                          : thunderCard
-                            ? 'border-[#E2A944] bg-[#E2A944]/15'
-                            : 'border-[#D49B35] bg-[#D49B35]/15'
-                      : 'border-white/10 bg-[#152019] hover:border-white/25'
+                    thunderLocked
+                      ? 'cursor-not-allowed border-white/10 bg-[#121915] opacity-65'
+                      : selected
+                        ? yukonCard
+                          ? 'border-[#7FB3D5] bg-[#7FB3D5]/15'
+                          : tianCard
+                            ? 'border-[#3A9D6A] bg-[#3A9D6A]/15'
+                            : thunderCard
+                              ? 'border-[#E2A944] bg-[#E2A944]/15'
+                              : 'border-[#D49B35] bg-[#D49B35]/15'
+                        : 'border-white/10 bg-[#152019] hover:border-white/25'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between text-[11px]">
@@ -194,13 +232,13 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                       }`}
                     >
                       {yukonCard ? (
-                        <Snowflake className="h-3.5 w-3.5" />
+                        <Snowflake className="h-3.5 w-3.5 shrink-0" />
                       ) : tianCard ? (
-                        <Mountain className="h-3.5 w-3.5" />
+                        <Mountain className="h-3.5 w-3.5 shrink-0" />
                       ) : thunderCard ? (
-                        <Zap className="h-3.5 w-3.5" />
+                        <Zap className="h-3.5 w-3.5 shrink-0" />
                       ) : (
-                        <Trees className="h-3.5 w-3.5" />
+                        <Trees className="h-3.5 w-3.5 shrink-0" />
                       )}
                       <span>{res.region.split(' ')[0]}</span>
                     </span>
@@ -209,16 +247,20 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                     </span>
                   </div>
                   <div
-                    className={`mt-1 font-display font-semibold text-[#F2EFE9] ${
+                    className={`mt-0.5 font-display font-semibold text-[#F2EFE9] ${
                       isPhone ? 'text-sm' : 'mt-1.5 text-base'
                     }`}
                   >
                     {res.name}
                   </div>
-                  {thunderCard ? (
+                  {thunderLocked ? (
                     <div className="mt-1 flex items-center gap-1 rounded bg-[#C84B31]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#E87A64]">
-                      <Lock className="h-3 w-3" />
-                      <span>Locked: Max House Lv4 (Timberline, Yukon, Africa) + 1000 DC/YN/SS</span>
+                      <Lock className="h-3 w-3 shrink-0" />
+                      <span>
+                        {isPhone
+                          ? 'Locked: Lv4 Houses (All 3) + 1k DC/YN/SS'
+                          : 'Locked: Max House Lv4 (Timberline, Yukon, Africa) + 1000 DC/YN/SS'}
+                      </span>
                     </div>
                   ) : (
                     <p className="mt-0.5 text-[10px] text-[#9BB09F] line-clamp-1">{res.biome}</p>
@@ -230,17 +272,17 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
         </div>
 
         {/* 3 Changeable Control Modes */}
-        <div className={isPhone ? 'mt-3' : 'mt-5'}>
+        <div className={isPhoneLandscape ? 'mt-2.5' : isPhone ? 'mt-3' : 'mt-5'}>
           <div className={`font-medium text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
-            Choose Your Control Scheme (Changeable Anytime)
+            Control Scheme (Changeable Anytime)
           </div>
           <div
-            className={`mt-2 grid ${
+            className={`mt-1.5 grid ${
               isPhoneLandscape
                 ? 'grid-cols-3 gap-2'
                 : isPhone
-                  ? 'grid-cols-3 gap-1.5'
-                  : 'gap-3 sm:grid-cols-3'
+                  ? 'grid-cols-3 gap-2'
+                  : 'mt-2 gap-3 sm:grid-cols-3'
             }`}
           >
             {MODES.map((m) => {
@@ -250,8 +292,8 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                   key={m.id}
                   type="button"
                   onClick={() => onSelectScheme(m.id)}
-                  className={`flex flex-col items-start rounded-xl border text-left transition-colors ${
-                    isPhone ? 'p-2' : 'p-3'
+                  className={`flex min-h-[44px] flex-col items-start justify-center rounded-xl border text-left transition-colors ${
+                    isPhoneLandscape ? 'px-2.5 py-2' : isPhone ? 'px-2.5 py-2' : 'p-3'
                   } ${
                     active
                       ? 'border-[#D49B35] bg-[#D49B35]/15'
@@ -265,11 +307,11 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                     )}
                   </div>
                   <span
-                    className={`mt-1.5 font-display font-semibold text-[#F2EFE9] ${
-                      isPhone ? 'text-xs leading-tight' : 'text-base'
+                    className={`mt-1 font-display font-semibold text-[#F2EFE9] whitespace-nowrap ${
+                      isPhone ? 'text-xs' : 'mt-1.5 text-base'
                     }`}
                   >
-                    {m.label}
+                    {isPhone && !isPhoneLandscape ? m.phoneLabel : m.label}
                   </span>
                   {!isPhone && <span className="mt-0.5 text-[11px] text-[#9BB09F]">{m.detail}</span>}
                 </button>
@@ -280,35 +322,47 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
 
         {/* Time of Day + Enter Reserve */}
         <div
-          className={`flex flex-wrap items-center justify-between border-t border-white/10 ${
-            isPhone ? 'mt-3 gap-2.5 pt-3' : 'mt-5 gap-4 pt-4'
+          className={`flex border-t border-white/10 ${
+            isPhone && !isPhoneLandscape
+              ? 'mt-3 flex-col items-stretch gap-2.5 pt-3'
+              : isPhoneLandscape
+                ? 'mt-2.5 flex-wrap items-center justify-between gap-2.5 pt-2.5'
+                : 'mt-5 flex-wrap items-center justify-between gap-4 pt-4'
           }`}
         >
           <div className="flex items-center gap-1.5">
-            <span className={`text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>Time:</span>
-            {(['dawn', 'golden', 'dusk', 'night'] as TimeOfDay[]).map((tod) => (
-              <button
-                key={tod}
-                type="button"
-                onClick={() => onSelectTimeOfDay(tod)}
-                className={`rounded-lg font-medium capitalize transition-colors ${
-                  isPhone ? 'px-2 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
-                } ${
-                  timeOfDay === tod
-                    ? 'bg-[#D49B35] text-[#0D1410]'
-                    : 'border border-white/10 bg-[#152019] text-[#9BB09F] hover:text-white'
-                }`}
-              >
-                {tod}
-              </button>
-            ))}
+            <span className={`shrink-0 text-[#9BB09F] ${isPhone ? 'text-[11px]' : 'text-xs'}`}>
+              Time:
+            </span>
+            <div className="grid flex-1 grid-cols-4 gap-1.5 sm:flex sm:flex-initial">
+              {(['dawn', 'golden', 'dusk', 'night'] as TimeOfDay[]).map((tod) => (
+                <button
+                  key={tod}
+                  type="button"
+                  onClick={() => onSelectTimeOfDay(tod)}
+                  className={`min-h-[36px] rounded-lg font-medium capitalize transition-colors whitespace-nowrap ${
+                    isPhone ? 'px-2 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
+                  } ${
+                    timeOfDay === tod
+                      ? 'bg-[#D49B35] text-[#0D1410]'
+                      : 'border border-white/10 bg-[#152019] text-[#9BB09F] hover:text-white'
+                  }`}
+                >
+                  {tod}
+                </button>
+              ))}
+            </div>
           </div>
 
           <button
             type="button"
             onClick={onStart}
-            className={`flex items-center gap-2 rounded-xl bg-[#D49B35] font-bold text-[#0D1410] hover:bg-[#e0a840] shadow-lg ${
-              isPhone ? 'px-5 py-2.5 text-sm' : 'px-8 py-3 text-base'
+            className={`flex items-center justify-center gap-2 rounded-xl bg-[#D49B35] font-bold text-[#0D1410] hover:bg-[#e0a840] shadow-lg whitespace-nowrap ${
+              isPhone && !isPhoneLandscape
+                ? 'min-h-[44px] w-full px-5 py-2.5 text-sm'
+                : isPhoneLandscape
+                  ? 'min-h-[40px] px-5 py-2 text-sm'
+                  : 'px-8 py-3 text-base'
             }`}
           >
             <Play className="h-4 w-4 fill-current" />

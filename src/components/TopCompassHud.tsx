@@ -83,15 +83,16 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
   if (deviceLayout.isPhone) {
     const isYukon = telemetry.activeReserveId === 'glacier_basin';
     const isTianShan = telemetry.activeReserveId === 'tian_shan';
+    const isThunderhead = telemetry.activeReserveId === 'thunderhead_peaks';
     return (
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col items-stretch gap-1.5 pt-[max(6px,env(safe-area-inset-top))] pl-[max(8px,env(safe-area-inset-left))] pr-[max(8px,env(safe-area-inset-right))]">
         {/* Slim Phone Top Strip */}
         <div className="flex items-center justify-between gap-1.5">
           {/* Left Compact Vitals + Wind */}
-          <div className="pointer-events-auto flex h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#0D1410]/85 px-2.5 text-[11px] shadow-md">
+          <div className="pointer-events-auto flex h-9 min-w-0 items-center gap-1.5 rounded-xl border border-white/15 bg-[#0D1410]/85 px-2.5 text-[11px] shadow-md">
             <div className="flex items-center gap-1 whitespace-nowrap" title="Hunter Health">
               <Heart className={`h-3.5 w-3.5 shrink-0 ${healthTextColor}`} />
-              <div className="h-1.5 w-10 overflow-hidden rounded-full bg-white/10">
+              <div className="h-1.5 w-9 overflow-hidden rounded-full bg-white/10">
                 <div
                   className={`h-full rounded-full transition-all duration-200 ${healthBarColor}`}
                   style={{ width: `${healthPct}%` }}
@@ -123,6 +124,15 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
                 <span className="font-mono-tabular text-[10px] text-[#9BB09F] whitespace-nowrap">
                   {telemetry.rangeDistance !== null ? `${telemetry.rangeDistance}m` : '--m'}
                 </span>
+                <span className="hidden text-white/20 min-[680px]:inline">·</span>
+                <span className="hidden items-center gap-1 font-mono-tabular text-[10px] text-[#F2EFE9] whitespace-nowrap min-[680px]:flex">
+                  {telemetry.cycleIsDay ? (
+                    <Sun className="h-3 w-3 text-[#D49B35]" />
+                  ) : (
+                    <Moon className="h-3 w-3 text-sky-300" />
+                  )}
+                  {formatCountdown(telemetry.cycleRemainingSec)}
+                </span>
               </>
             )}
 
@@ -135,14 +145,16 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
           </div>
 
           {/* Right Compact Currency + Map + Quick Tools */}
-          <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
             <div
               className={`flex h-9 items-center gap-1 rounded-xl border bg-[#0D1410]/88 px-2 text-[11px] font-semibold whitespace-nowrap ${
                 isYukon
                   ? 'border-[#7FB3D5]/45 text-[#7FB3D5]'
                   : isTianShan
                     ? 'border-[#3A9D6A]/55 text-[#4ADE80]'
-                    : 'border-[#D49B35]/45 text-[#D49B35]'
+                    : isThunderhead
+                      ? 'border-[#E2A944]/55 text-[#E2A944]'
+                      : 'border-[#D49B35]/45 text-[#D49B35]'
               }`}
               title={`${telemetry.reserveName} · ${telemetry.currencyLabel}`}
             >
@@ -187,9 +199,9 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
           </div>
         </div>
 
-        {/* Expandable Quick-Tools Drawer (Phone Only) */}
+        {/* Expandable Quick-Tools Drawer (Phone Only, scrollable on short landscape screens) */}
         {toolsOpen && (
-          <div className="pointer-events-auto ml-auto w-full max-w-sm rounded-xl border border-white/15 bg-[#0D1410]/95 p-2.5 text-xs shadow-2xl backdrop-blur-md">
+          <div className="pointer-events-auto ml-auto max-h-[calc(100dvh-64px)] w-full max-w-sm overflow-y-auto rounded-xl border border-white/15 bg-[#0D1410]/95 p-2.5 text-xs shadow-2xl backdrop-blur-md">
             <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-2 text-[11px]">
               <span className="font-display text-sm font-semibold text-[#F2EFE9]">
                 {telemetry.insideHome ? telemetry.houseName : biomeLabel}

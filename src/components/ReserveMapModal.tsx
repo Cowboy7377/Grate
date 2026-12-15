@@ -526,6 +526,15 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
     }
   };
 
+  const thunderheadReqsMet =
+    Boolean(telemetry.thunderheadUnlocked) ||
+    ((telemetry.reserveHouseLevels?.timberline ?? 1) >= 4 &&
+      (telemetry.reserveHouseLevels?.glacier_basin ?? 1) >= 4 &&
+      (telemetry.reserveHouseLevels?.tian_shan ?? 1) >= 4 &&
+      (telemetry.reserveBalances?.timberline ?? 0) >= 1000 &&
+      (telemetry.reserveBalances?.glacier_basin ?? 0) >= 1000 &&
+      (telemetry.reserveBalances?.tian_shan ?? 0) >= 1000);
+
   return (
     <div
       className={`fixed inset-0 z-40 flex items-center justify-center bg-black/80 ${
@@ -540,10 +549,10 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
         {/* Header Bar */}
         <div
           className={`flex flex-wrap items-center justify-between border-b border-white/10 ${
-            isPhone ? 'gap-2 px-3 py-2.5' : 'gap-3 px-5 py-4'
+            isPhone ? 'gap-2 px-3 py-2' : 'gap-3 px-5 py-4'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <Compass className={`shrink-0 text-[#D49B35] ${isPhone ? 'h-4 w-4' : 'h-5 w-5'}`} />
             <div className="min-w-0">
               <h2
@@ -575,7 +584,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   setViewMode('valley');
                 }}
                 className={`flex items-center gap-1 rounded-lg font-medium transition-colors whitespace-nowrap ${
-                  isPhone ? 'px-2 py-1 text-[11px]' : 'gap-1.5 px-3 py-1.5 text-xs'
+                  isPhone ? 'min-h-[32px] px-2.5 py-1 text-[11px]' : 'gap-1.5 px-3 py-1.5 text-xs'
                 } ${
                   viewMode === 'valley'
                     ? 'bg-[#D49B35] text-[#0D1410]'
@@ -592,7 +601,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   setViewMode('reserves');
                 }}
                 className={`flex items-center gap-1 rounded-lg font-medium transition-colors whitespace-nowrap ${
-                  isPhone ? 'px-2 py-1 text-[11px]' : 'gap-1.5 px-3 py-1.5 text-xs'
+                  isPhone ? 'min-h-[32px] px-2.5 py-1 text-[11px]' : 'gap-1.5 px-3 py-1.5 text-xs'
                 } ${
                   viewMode === 'reserves'
                     ? 'bg-[#D49B35] text-[#0D1410]'
@@ -611,7 +620,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                 onClose();
               }}
               className={`flex items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#9BB09F] hover:text-white ${
-                isPhone ? 'h-8 w-8' : 'h-10 w-10'
+                isPhone ? 'h-9 w-9' : 'h-10 w-10'
               }`}
               aria-label="Close Reserve Map"
             >
@@ -625,24 +634,24 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
           <div
             className={`grid flex-1 overflow-y-auto ${
               isPhoneLandscape
-                ? 'grid-cols-[minmax(190px,54dvh)_1fr] gap-3 p-3'
+                ? 'grid-cols-[minmax(170px,50dvh)_1fr] gap-2.5 p-2.5'
                 : isPhone
-                  ? 'gap-3 p-3'
+                  ? 'gap-2.5 p-2.5'
                   : 'gap-5 p-5 lg:grid-cols-[1fr_310px]'
             }`}
           >
             {/* Full-Playable-Valley Topographic Canvas */}
             <div
               className={`flex flex-col items-center justify-center rounded-xl border border-white/15 bg-[#132018] ${
-                isPhone ? 'p-2' : 'p-3'
+                isPhone ? 'p-1.5' : 'p-3'
               }`}
             >
               <div
                 className={`relative w-full aspect-square overflow-hidden rounded-lg border border-white/25 shadow-lg ${
                   isPhoneLandscape
-                    ? 'max-w-[min(300px,56dvh)]'
+                    ? 'max-w-[min(280px,54dvh)]'
                     : isPhone
-                      ? 'max-w-[min(330px,46dvh)]'
+                      ? 'max-w-[min(320px,44dvh)]'
                       : 'max-w-[540px]'
                 }`}
               >
@@ -669,16 +678,18 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
             </div>
 
             {/* Right Waypoint Selector, Travel Button & Map Legend */}
-            <div className="flex flex-col justify-between gap-4">
-              <div className="space-y-4">
+            <div className={`flex flex-col justify-between ${isPhone ? 'gap-2.5' : 'gap-4'}`}>
+              <div className={isPhone ? 'space-y-2.5' : 'space-y-4'}>
                 <div>
                   <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">
                     4 Valley Waypoints (Fast-Travel)
                   </h3>
-                  <p className="mt-0.5 text-[11px] text-[#9BB09F]/80">
-                    Visit biome mini-campsites once to unlock fast-travel. Fast-travel is disabled while carrying animals.
-                  </p>
-                  <div className="mt-2.5 space-y-1.5">
+                  {!isPhoneLandscape && (
+                    <p className="mt-0.5 text-[11px] text-[#9BB09F]/80">
+                      Visit biome mini-campsites once to unlock fast-travel. Disabled while carrying animals.
+                    </p>
+                  )}
+                  <div className={`mt-2 space-y-1.5`}>
                     {outposts.map((op) => {
                       const dist = Math.round(
                         Math.hypot(telemetry.playerX - op.x, telemetry.playerZ - op.z)
@@ -696,7 +707,9 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                             setSelectedOutpostId(op.id);
                             setTravelError(null);
                           }}
-                          className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                          className={`flex min-h-[40px] w-full items-center justify-between rounded-xl border px-3 text-left text-xs transition-colors ${
+                            isPhone ? 'py-1.5' : 'py-2'
+                          } ${
                             isSel
                               ? 'border-[#D49B35] bg-[#D49B35]/15'
                               : 'border-white/10 bg-[#17241C] hover:border-white/30'
@@ -729,7 +742,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                 </div>
 
                 {/* Selected Waypoint Action Box */}
-                <div className="rounded-xl border border-white/15 bg-[#0D1410] p-3.5">
+                <div className={`rounded-xl border border-white/15 bg-[#0D1410] ${isPhone ? 'p-2.5' : 'p-3.5'}`}>
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#F2EFE9]">{selectedOutpost.name}</span>
                     <span
@@ -754,7 +767,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                       e.currentTarget.blur();
                       handleTravelClick();
                     }}
-                    className={`mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+                    className={`mt-2 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                       isSelectedUnlocked && !carryingAny
                         ? 'bg-[#D49B35] text-[#0D1410] hover:bg-[#e5ab44]'
                         : 'border border-white/15 bg-[#17241C] text-[#9BB09F]'
@@ -765,32 +778,36 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   </button>
                 </div>
 
-                <div className="border-t border-white/10 pt-3">
+                <div className="border-t border-white/10 pt-2.5">
                   <h3 className="text-xs font-semibold tracking-wide text-[#9BB09F]">Map Legend</h3>
-                  <div className="mt-2 grid grid-cols-2 gap-y-1.5 text-xs text-[#9BB09F]">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#F2EFE9]" />
-                      <span>You & View</span>
+                  <div
+                    className={`mt-1.5 grid gap-y-1 text-[#9BB09F] ${
+                      isPhone ? 'grid-cols-3 text-[10px]' : 'grid-cols-2 text-xs gap-y-1.5'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm bg-[#F2EFE9]" />
+                      <span className="truncate">You</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#38BDF8]" />
-                      <span>Boats & ATVs</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-[#38BDF8]" />
+                      <span className="truncate">Vehicles</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#D49B35]" />
-                      <span>Downed Game</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-[#D49B35]" />
+                      <span className="truncate">Downed</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#F59E0B]" />
-                      <span>Dropped Gear</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm bg-[#F59E0B]" />
+                      <span className="truncate">Dropped</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#C84B31]" />
-                      <span>Blood Spoor</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-[#C84B31]" />
+                      <span className="truncate">Blood</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#34D399] bg-[#142119]" />
-                      <span>Waypoints</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm border border-[#34D399] bg-[#142119]" />
+                      <span className="truncate">Waypoints</span>
                     </div>
                   </div>
                 </div>
@@ -802,47 +819,58 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                   e.currentTarget.blur();
                   setViewMode('reserves');
                 }}
-                className="flex items-center justify-between rounded-xl border border-[#D49B35]/40 bg-[#D49B35]/10 px-4 py-3 text-xs font-medium text-[#D49B35] hover:bg-[#D49B35]/20"
+                className="flex min-h-[40px] items-center justify-between rounded-xl border border-[#D49B35]/40 bg-[#D49B35]/10 px-3.5 py-2.5 text-xs font-medium text-[#D49B35] hover:bg-[#D49B35]/20"
               >
                 <span className="flex items-center gap-2">
-                  <Globe2 className="h-4 w-4" />
+                  <Globe2 className="h-4 w-4 shrink-0" />
                   <span>World Reserves Directory</span>
                 </span>
-                <span>{WORLD_RESERVES.length} Regions →</span>
+                <span className="whitespace-nowrap">{WORLD_RESERVES.length} Regions →</span>
               </button>
             </div>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-[#9BB09F]">
-                Charter flights carry your equipped hotbar weapons between reserves while keeping each reserve&apos;s currency (Dawn Coins / Yukon Nuggets / Silk Shillings), lodge, mounts, vehicles, and calls separate.
+          <div className={`flex-1 overflow-y-auto ${isPhone ? 'p-3' : 'p-5'}`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className={`text-[#9BB09F] ${isPhone ? 'text-xs' : 'text-sm'}`}>
+                Charter flights carry your equipped hotbar weapons between reserves while keeping each reserve&apos;s currency, lodge, mounts, vehicles, and calls separate.
               </p>
               <button
                 type="button"
                 onClick={() => setViewMode('valley')}
-                className="rounded-lg border border-white/15 bg-[#17241C] px-3 py-1.5 text-xs font-medium text-[#F2EFE9] hover:border-white/30"
+                className="min-h-[38px] rounded-lg border border-white/15 bg-[#17241C] px-3 py-1.5 text-xs font-medium text-[#F2EFE9] hover:border-white/30 whitespace-nowrap"
               >
                 ← Back to Valley Map
               </button>
             </div>
 
             {travelError && (
-              <div className="mb-4 rounded-xl border border-[#C84B31]/60 bg-[#C84B31]/15 px-4 py-2.5 text-xs font-medium text-[#F2EFE9]">
+              <div className="mb-3 rounded-xl border border-[#C84B31]/60 bg-[#C84B31]/15 px-3.5 py-2 text-xs font-medium text-[#F2EFE9]">
                 {travelError}
               </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div
+              className={`grid ${
+                isPhoneLandscape ? 'grid-cols-2 gap-2.5' : isPhone ? 'grid-cols-1 gap-2.5' : 'gap-3 sm:grid-cols-2'
+              }`}
+            >
               {WORLD_RESERVES.map((res) => {
                 const isActive = res.id === activeReserveId;
+                const isThunderhead = res.id === 'thunderhead_peaks';
+                const thunderLocked = isThunderhead && !thunderheadReqsMet;
+
                 return (
                   <div
                     key={res.id}
-                    className={`flex flex-col justify-between rounded-xl border p-4 ${
-                      isActive
-                        ? 'border-[#D49B35] bg-[#D49B35]/10'
-                        : 'border-white/10 bg-[#17241C]/80'
+                    className={`flex flex-col justify-between rounded-xl border ${
+                      isPhone ? 'p-3' : 'p-4'
+                    } ${
+                      thunderLocked
+                        ? 'border-white/10 bg-[#121915] opacity-75'
+                        : isActive
+                          ? 'border-[#D49B35] bg-[#D49B35]/10'
+                          : 'border-white/10 bg-[#17241C]/80'
                     }`}
                   >
                     <div>
@@ -852,24 +880,38 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                           {res.areaKm2} · {res.currencyShort}
                         </span>
                       </div>
-                      <h3 className="mt-1 font-display text-xl font-semibold text-[#F2EFE9]">
+                      <h3
+                        className={`mt-1 font-display font-semibold text-[#F2EFE9] ${
+                          isPhone ? 'text-base' : 'text-xl'
+                        }`}
+                      >
                         {res.name}
                       </h3>
-                      <p className="mt-1 text-xs text-[#9BB09F]">{res.biome}</p>
-                      <p className="mt-2.5 text-xs leading-relaxed text-[#F2EFE9]/85">
+                      <p className="mt-0.5 text-xs text-[#9BB09F]">{res.biome}</p>
+                      <p className="mt-2 text-xs leading-relaxed text-[#F2EFE9]/85">
                         {res.speciesSummary}
                       </p>
+                      {thunderLocked && (
+                        <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#C84B31]/40 bg-[#C84B31]/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#E87A64]">
+                          <Lock className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            Locked: Max House Lv 4 (Timberline, Yukon, Africa) + 1000 DC, 1000 YN, 1000 SS
+                          </span>
+                        </div>
+                      )}
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
                       <span className="text-xs font-medium text-[#9BB09F]">
                         {isActive
                           ? 'Active Hunting Zone'
-                          : res.available
-                            ? `${res.currencyLabel} Reserve`
-                            : 'Future Reserve Expansion'}
+                          : thunderLocked
+                            ? 'Requirements Pending'
+                            : res.available
+                              ? `${res.currencyLabel} Reserve`
+                              : 'Future Reserve Expansion'}
                       </span>
-                      {res.available ? (
+                      {res.available && !thunderLocked ? (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -886,12 +928,20 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                             setTravelError(null);
                             setViewMode('valley');
                           }}
-                          className="rounded-lg bg-[#D49B35] px-3.5 py-1.5 text-xs font-semibold text-[#0D1410]"
+                          className="min-h-[36px] rounded-lg bg-[#D49B35] px-3.5 py-1.5 text-xs font-semibold text-[#0D1410] whitespace-nowrap"
                         >
                           {isActive ? 'Inspect Map' : 'Charter Here'}
                         </button>
                       ) : (
-                        <span className="text-xs font-medium text-[#9BB09F]/70">Locked</span>
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          className="flex min-h-[36px] cursor-not-allowed items-center gap-1 rounded-lg border border-white/10 bg-[#0D1410] px-3 py-1.5 text-xs font-semibold text-[#9BB09F]/60 whitespace-nowrap"
+                        >
+                          <Lock className="h-3 w-3" />
+                          <span>Locked</span>
+                        </button>
                       )}
                     </div>
                   </div>

@@ -32,8 +32,8 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({
   const isPhone = deviceLayout.isPhone;
   const ironBarBottom = isPhone
     ? deviceLayout.isPhonePortrait
-      ? 'bottom-[max(138px,26%)]'
-      : 'bottom-[max(74px,19%)]'
+      ? 'bottom-[38%]'
+      : 'bottom-[52px]'
     : 'bottom-[18%]';
 
   if (!telemetry.hasScopeEquipped) {
@@ -77,13 +77,13 @@ export const ScopeReticle: React.FC<ScopeReticleProps> = ({
   const windOffsetPx = Math.round(relWind * telemetry.windSpeedMs * 3.2 * distFactor);
   const scopeSvgSize = isPhone
     ? deviceLayout.isPhonePortrait
-      ? 'h-[min(66vw,56vh)] w-[min(66vw,56vh)]'
-      : 'h-[min(56vw,64vh)] w-[min(56vw,64vh)]'
+      ? 'h-[min(64vw,52vh)] w-[min(64vw,52vh)]'
+      : 'h-[min(52vw,60vh)] w-[min(52vw,60vh)]'
     : 'h-[min(74vw,74vh)] w-[min(74vw,74vh)]';
   const scopeBarBottom = isPhone
     ? deviceLayout.isPhonePortrait
-      ? 'bottom-[max(132px,24%)]'
-      : 'bottom-[max(68px,17%)]'
+      ? 'bottom-[38%]'
+      : 'bottom-[52px]'
     : 'bottom-[15%]';
 
   return (

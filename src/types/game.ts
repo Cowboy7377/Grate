@@ -23,10 +23,12 @@ export type HudLayoutPreference = 'auto' | 'phone' | 'standard';
 
 export type AnimalSpawnDensity = 'normal' | 'hard';
 
+export type TouchLayoutMode = 'portrait' | 'landscape' | 'standard';
+
 export interface TouchElementLayout {
   x: number; // percentage from left [0..100]
   y: number; // percentage from top [0..100]
-  scale: number; // scale multiplier e.g. 0.6 to 2.0 (default 1.0)
+  scale: number; // scale multiplier e.g. 0.6 to 1.8 (default 1.0)
 }
 
 export type TouchCustomLayout = Record<string, TouchElementLayout>;

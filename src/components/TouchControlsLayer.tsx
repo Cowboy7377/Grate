@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { getSpeciesCallSpec, isMeleeCategory } from '../engine/shopCatalog';
-import { ControlSettings, HudTelemetry, TouchCustomLayout } from '../types/game';
+import { ControlSettings, HudTelemetry, TouchCustomLayout, TouchLayoutMode } from '../types/game';
 import { UnifiedInputController } from '../engine/input';
-import { loadTouchCustomLayout } from '../engine/storage';
+import { getDefaultTouchLayout, loadTouchCustomLayout } from '../engine/storage';
 
 interface TouchControlsLayerProps {
   settings: ControlSettings;
@@ -39,12 +39,17 @@ interface AnalogStickProps {
   onChange: (nx: number, ny: number) => void;
 }
 
-const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false, scale = 1.0, onChange }) => {
+const VirtualAnalogStick: React.FC<AnalogStickProps> = ({
+  label,
+  compact = false,
+  scale = 1.0,
+  onChange,
+}) => {
   const padRef = useRef<HTMLDivElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
 
-  const maxRadius = compact ? 28 : 46;
+  const maxRadius = compact ? 28 : 44;
 
   const updateStick = (clientX: number, clientY: number) => {
     const el = padRef.current;
@@ -55,13 +60,14 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false
     const dx = clientX - cx;
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(maxRadius, dist);
+    const clamped = Math.min(maxRadius * scale, dist);
     const angle = Math.atan2(dy, dx);
     const kx = Math.cos(angle) * clamped;
     const ky = Math.sin(angle) * clamped;
+    const denom = Math.max(1, maxRadius * scale);
 
-    setKnob({ x: kx, y: ky, active: true });
-    onChange(kx / maxRadius, -ky / maxRadius);
+    setKnob({ x: kx / scale, y: ky / scale, active: true });
+    onChange(kx / denom, -ky / denom);
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -87,7 +93,10 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false
   };
 
   return (
-    <div className="flex flex-col items-center gap-1.5" style={{ transform: `scale(${scale})`, transformOrigin: 'center' }}>
+    <div
+      className="flex flex-col items-center gap-1"
+      style={{ transform: `scale(${scale})`, transformOrigin: 'center' }}
+    >
       <div
         ref={padRef}
         onPointerDown={handlePointerDown}
@@ -95,17 +104,15 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         className={`relative flex touch-none items-center justify-center rounded-full border border-white/20 bg-[#0D1410]/75 shadow-lg ${
-          compact ? 'h-[82px] w-[82px]' : 'h-32 w-32'
+          compact ? 'h-[82px] w-[82px]' : 'h-28 w-28'
         }`}
       >
         <div
-          className={`rounded-full border border-white/10 ${
-            compact ? 'h-12 w-12' : 'h-20 w-20'
-          }`}
+          className={`rounded-full border border-white/10 ${compact ? 'h-12 w-12' : 'h-16 w-16'}`}
         />
         <div
           className={`absolute rounded-full border transition-colors ${
-            compact ? 'h-8 w-8' : 'h-12 w-12'
+            compact ? 'h-8 w-8' : 'h-11 w-11'
           } ${
             knob.active
               ? 'border-[#D49B35] bg-[#D49B35]/35'
@@ -115,7 +122,7 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({ label, compact = false
         />
       </div>
       {label && !compact && (
-        <span className="text-[11px] font-medium tracking-wide text-[#9BB09F]">{label}</span>
+        <span className="text-[10px] font-medium tracking-wide text-[#9BB09F]">{label}</span>
       )}
     </div>
   );
@@ -135,17 +142,28 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
   onReload,
 }) => {
   const [sprintToggled, setSprintToggled] = useState(false);
-  const [layout, setLayout] = useState<TouchCustomLayout>(() => loadTouchCustomLayout());
 
-  // Periodically or on storage update re-load custom layout
+  const layoutMode: TouchLayoutMode = deviceLayout.isPhonePortrait
+    ? 'portrait'
+    : deviceLayout.isPhoneLandscape
+      ? 'landscape'
+      : 'standard';
+
+  const [layout, setLayout] = useState<TouchCustomLayout>(() => loadTouchCustomLayout(layoutMode));
+
   useEffect(() => {
-    const interval = setInterval(() => {
-      setLayout(loadTouchCustomLayout());
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
+    setLayout(loadTouchCustomLayout(layoutMode));
+    const onUpdated = () => {
+      setLayout(loadTouchCustomLayout(layoutMode));
+    };
+    window.addEventListener('touch-layout-updated', onUpdated);
+    window.addEventListener('storage', onUpdated);
+    return () => {
+      window.removeEventListener('touch-layout-updated', onUpdated);
+      window.removeEventListener('storage', onUpdated);
+    };
+  }, [layoutMode]);
 
-  // Track finger-drag look anywhere on open viewport
   const dragPointerIdRef = useRef<number | null>(null);
   const dragLastPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -185,21 +203,31 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
   const isPhone = deviceLayout.isPhone;
   const actionButtonCls = isPhone
-    ? 'flex h-9 min-w-[34px] items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#0D1410]/85 px-2 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap'
-    : 'flex h-11 min-w-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/85 px-2.5 text-xs font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap';
+    ? 'flex h-9 min-w-[38px] items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#0D1410]/85 px-2 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap shadow-md'
+    : 'flex h-11 min-w-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/85 px-3 text-xs font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap shadow-md';
 
-  const phoneShortCall = callLabel.length > 9 ? callLabel.slice(0, 8) + '…' : callLabel;
+  const phoneShortCall = callLabel.length > 8 ? callLabel.slice(0, 7) + '…' : callLabel;
+  const defaults = getDefaultTouchLayout(layoutMode);
+  const swap = settings.swapHands;
 
-  // Element layouts with defaults
-  const joystickLayout = layout.joystick || { x: 14, y: 76, scale: 1.0 };
-  const crouchLayout = layout.crouch || { x: 26, y: 74, scale: 1.0 };
-  const sprintLayout = layout.sprint || { x: 33, y: 74, scale: 1.0 };
-  const jumpLayout = layout.jump || { x: 40, y: 74, scale: 1.0 };
-  const callLayout = layout.call || { x: 29, y: 86, scale: 1.0 };
-  const cycleCallLayout = layout.cycleCall || { x: 39, y: 86, scale: 1.0 };
-  const scopeLayout = layout.scope || { x: 74, y: 76, scale: 1.0 };
-  const reloadLayout = layout.reload || { x: 84, y: 76, scale: 1.0 };
-  const fireLayout = layout.fire || { x: 86, y: 62, scale: 1.0 };
+  const getPos = (key: string) => {
+    const raw = layout[key] || defaults[key] || { x: 50, y: 50, scale: 1.0 };
+    return {
+      x: swap ? 100 - raw.x : raw.x,
+      y: raw.y,
+      scale: raw.scale,
+    };
+  };
+
+  const joystickLayout = getPos('joystick');
+  const crouchLayout = getPos('crouch');
+  const sprintLayout = getPos('sprint');
+  const jumpLayout = getPos('jump');
+  const callLayout = getPos('call');
+  const cycleCallLayout = getPos('cycleCall');
+  const scopeLayout = getPos('scope');
+  const reloadLayout = getPos('reload');
+  const fireLayout = getPos('fire');
 
   return (
     <>
@@ -276,8 +304,8 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
                 sprintToggled ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
               }`}
             >
-              <Zap className="h-3 w-3" />
-              <span>Run</span>
+              <Zap className="h-3.5 w-3.5" />
+              <span>{isPhone ? 'Run' : 'Sprint'}</span>
             </button>
           </div>
 
@@ -302,6 +330,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
               aria-label="Jump"
             >
               <ArrowUp className="h-3.5 w-3.5 text-[#D49B35]" />
+              {!isPhone && <span>Jump</span>}
             </button>
           </div>
 
@@ -323,7 +352,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
               disabled={telemetry.callCooldown > 0}
               className={`${actionButtonCls} ${telemetry.callCooldown > 0 ? 'opacity-50' : ''}`}
             >
-              <Volume2 className="h-3.5 w-3.5 text-[#D49B35]" />
+              <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#D49B35]" />
               <span>{isPhone ? phoneShortCall : callLabel}</span>
             </button>
           </div>
@@ -345,9 +374,11 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
               }}
               aria-label="Switch animal call"
               title="Switch Call Type"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none"
+              className={`flex items-center justify-center rounded-lg border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none shadow-md ${
+                isPhone ? 'h-9 w-9' : 'h-11 w-10 rounded-xl'
+              }`}
             >
-              <Repeat className="h-3.5 w-3.5" />
+              <Repeat className={isPhone ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
             </button>
           </div>
 
@@ -403,7 +434,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
                 }}
                 className={actionButtonCls}
               >
-                <RotateCcw className="h-3 w-3 text-[#9BB09F]" />
+                <RotateCcw className="h-3.5 w-3.5 text-[#9BB09F]" />
                 <span className="font-mono-tabular">
                   {telemetry.isReloading ? '..' : `${telemetry.ammoInMag}/${telemetry.maxMag}`}
                 </span>
@@ -428,10 +459,16 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
                 e.currentTarget.blur();
                 onFire();
               }}
-              className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none"
+              className={`flex items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none ${
+                isPhone ? 'h-14 w-14' : 'h-16 w-16'
+              }`}
               aria-label={isMelee ? 'Slash Weapon' : 'Shoot Weapon'}
             >
-              {isMelee ? <Swords className="h-7 w-7" /> : <Crosshair className="h-7 w-7" />}
+              {isMelee ? (
+                <Swords className={isPhone ? 'h-6 w-6' : 'h-7 w-7'} />
+              ) : (
+                <Crosshair className={isPhone ? 'h-6 w-6' : 'h-7 w-7'} />
+              )}
             </button>
           </div>
         </div>

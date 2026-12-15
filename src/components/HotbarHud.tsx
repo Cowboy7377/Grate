@@ -182,11 +182,11 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
     );
 
     if (isPortrait) {
-      // Portrait Phone: Vertical 6-slot mini hotbar docked cleanly along side edge above thumbstick
+      // Portrait Phone: Vertical 6-slot mini hotbar docked cleanly along upper side edge (stops well above y=69% touch controls)
       return (
         <>
           <div
-            className={`pointer-events-none fixed top-[max(52px,calc(env(safe-area-inset-top)+44px))] z-20 flex max-h-[calc(100dvh-185px)] flex-col gap-1 overflow-y-auto no-scrollbar ${
+            className={`pointer-events-none fixed top-[max(52px,calc(env(safe-area-inset-top)+44px))] z-20 flex max-h-[calc(54dvh-48px)] flex-col gap-1 overflow-y-auto no-scrollbar ${
               swapHands
                 ? 'right-[max(6px,env(safe-area-inset-right))] items-end'
                 : 'left-[max(6px,env(safe-area-inset-left))] items-start'
@@ -204,7 +204,7 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
                       e.currentTarget.blur();
                       onSelectSlot(idx);
                     }}
-                    className={`relative flex h-10 w-[52px] flex-col justify-between rounded-lg border px-1.5 py-1 text-left transition-colors ${
+                    className={`relative flex h-9 w-[50px] flex-col justify-between rounded-lg border px-1.5 py-0.5 text-left transition-colors ${
                       isActive
                         ? 'border-[#D49B35] bg-[#D49B35]/22 text-[#F2EFE9]'
                         : item
@@ -240,8 +240,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
             </div>
           </div>
 
-          {/* Portrait Bottom-Center Contextual Actions & Call Chips (above touch controls) */}
-          <div className="pointer-events-none fixed inset-x-0 bottom-[max(122px,calc(env(safe-area-inset-bottom)+116px))] z-20 flex flex-col items-center gap-1.5 px-3">
+          {/* Portrait Contextual Actions & Alerts (positioned cleanly below crosshair and above 69% touch zone) */}
+          <div className="pointer-events-none fixed inset-x-0 bottom-[38%] z-20 flex flex-col items-center gap-1.5 px-3">
             {telemetry.taxidermyOrders.length > 0 && (
               <div className="flex flex-wrap items-center justify-center gap-1">
                 {telemetry.taxidermyOrders.map((ord) => (
@@ -263,7 +263,7 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
 
             {contextualBlock}
 
-            {telemetry.unlockedCalls.length > 0 && !telemetry.insideHome && !telemetry.insideShop && (
+            {!showInteractivePrompt && telemetry.unlockedCalls.length > 0 && !telemetry.insideHome && !telemetry.insideShop && (
               <div className="pointer-events-auto flex max-w-[90vw] items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-white/10 bg-[#0D1410]/85 px-2 py-1">
                 <Volume2 className="h-3 w-3 shrink-0 text-[#D49B35]" />
                 {telemetry.unlockedCalls.map((sp) => {
@@ -301,9 +301,9 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
       );
     }
 
-    // Landscape Phone: Ultra-slim bottom-center micro 6-slot hotbar tucked cleanly between left & right thumb controls
+    // Landscape Phone: Ultra-slim bottom-center micro 6-slot hotbar tucked cleanly inside center 33%..67% gap
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-[max(6px,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-1 px-2">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[max(4px,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-1 px-2">
         {telemetry.health < 75 && (
           <div className="flex items-center gap-1 rounded-md border border-[#C84B31]/50 bg-[#0D1410]/90 px-2 py-0.5 text-[10px] font-medium text-[#C84B31]">
             <ShieldAlert className="h-3 w-3" />
@@ -311,10 +311,12 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
           </div>
         )}
 
-        {contextualBlock}
+        <div className="flex max-w-[calc(100vw-350px)] flex-wrap items-center justify-center gap-1">
+          {contextualBlock}
+        </div>
 
-        {telemetry.unlockedCalls.length > 0 && !telemetry.insideHome && !telemetry.insideShop && (
-          <div className="pointer-events-auto flex max-w-[min(340px,calc(100vw-300px))] items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-white/10 bg-[#0D1410]/85 px-1.5 py-0.5">
+        {!showInteractivePrompt && telemetry.unlockedCalls.length > 0 && !telemetry.insideHome && !telemetry.insideShop && (
+          <div className="pointer-events-auto flex max-w-[min(300px,calc(100vw-340px))] items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-white/10 bg-[#0D1410]/85 px-1.5 py-0.5">
             <Volume2 className="h-2.5 w-2.5 shrink-0 text-[#D49B35]" />
             {telemetry.unlockedCalls.map((sp) => {
               const spec = getSpeciesCallSpec(sp);
@@ -338,7 +340,7 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
           </div>
         )}
 
-        <div className="pointer-events-auto flex max-w-[min(350px,calc(100vw-275px))] items-center gap-1 overflow-x-auto no-scrollbar rounded-xl border border-white/15 bg-[#0D1410]/88 p-1 shadow-xl">
+        <div className="pointer-events-auto flex max-w-[min(296px,calc(100vw-340px))] items-center gap-1 overflow-x-auto no-scrollbar rounded-xl border border-white/15 bg-[#0D1410]/88 p-1 shadow-xl">
           {telemetry.hotbar.map((item, idx) => {
             const isActive = idx === telemetry.activeHotbarSlot;
             const catBadge = getCatBadge(item);
@@ -350,7 +352,7 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
                   e.currentTarget.blur();
                   onSelectSlot(idx);
                 }}
-                className={`relative flex h-9 min-w-[42px] max-w-[56px] shrink-0 flex-col justify-between rounded-lg border px-1.5 py-0.5 text-left transition-colors ${
+                className={`relative flex h-9 min-w-[40px] max-w-[52px] shrink-0 flex-col justify-between rounded-lg border px-1.5 py-0.5 text-left transition-colors ${
                   isActive
                     ? 'border-[#D49B35] bg-[#D49B35]/20 text-[#F2EFE9]'
                     : item
