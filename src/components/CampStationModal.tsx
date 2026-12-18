@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { getReserveDefinition } from '../engine/reserves';
+import { computeDiscountedPrice } from '../engine/skills';
 import {
   getCallsForReserve,
   getHouseUpgrade,
@@ -113,6 +114,30 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
   const isYukon = reserveId === 'glacier_basin';
   const isTianShan = reserveId === 'tian_shan';
   const reserveDef = getReserveDefinition(reserveId);
+  const discountPct = telemetry.skillModifiers?.discountPct ?? 0;
+  const priceOf = (base: number) => computeDiscountedPrice(base, discountPct);
+  const renderPrice = (base: number, suffix?: string) => {
+    const finalPrice = priceOf(base);
+    const hasDiscount = discountPct > 0 && finalPrice < base;
+    return (
+      <span className="inline-flex items-baseline gap-1.5 font-mono-tabular">
+        {hasDiscount && (
+          <span className="text-[11px] font-normal text-[#9BB09F]/70 line-through">
+            {base}
+          </span>
+        )}
+        <span className="text-sm font-semibold text-[#D49B35]">
+          {finalPrice} {telemetry.currencyShort}
+          {suffix ? ` ${suffix}` : ''}
+        </span>
+        {hasDiscount && (
+          <span className="text-[10px] font-semibold text-emerald-300">
+            −{discountPct}%
+          </span>
+        )}
+      </span>
+    );
+  };
 
   const BASE_CAMP_TABS: Array<{ id: CampStationId; label: string; icon: React.ReactNode }> = [
     {
@@ -560,13 +585,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                           </div>
                         </div>
                         <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
-                          <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
-                            {w.price} {telemetry.currencyShort}
-                          </span>
+                          {renderPrice(w.price)}
                           <button
                             type="button"
                             onClick={() => flashMsg(onBuyWeapon(w.id))}
-                            disabled={telemetry.coins < w.price}
+                            disabled={telemetry.coins < priceOf(w.price)}
                             className="rounded-lg bg-[#D49B35] px-3.5 py-1.5 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                           >
                             Purchase
@@ -614,13 +637,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                           </div>
                         </div>
                         <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
-                          <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
-                            {w.price} {telemetry.currencyShort}
-                          </span>
+                          {renderPrice(w.price)}
                           <button
                             type="button"
                             onClick={() => flashMsg(onBuyWeapon(w.id))}
-                            disabled={telemetry.coins < w.price}
+                            disabled={telemetry.coins < priceOf(w.price)}
                             className="rounded-lg bg-[#D49B35] px-3.5 py-1.5 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                           >
                             Purchase
@@ -659,13 +680,11 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                         </div>
                       </div>
                       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
-                        <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
-                          {sc.price} {telemetry.currencyShort}
-                        </span>
+                        {renderPrice(sc.price)}
                         <button
                           type="button"
                           onClick={() => flashMsg(onBuyScope(sc.id))}
-                          disabled={telemetry.coins < sc.price}
+                          disabled={telemetry.coins < priceOf(sc.price)}
                           className="rounded-lg bg-[#D49B35] px-3 py-1.5 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                         >
                           Buy &amp; Fit
@@ -955,16 +974,20 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                         )}
                       </div>
                       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
-                        <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
-                          {u.price === 0 ? 'Starter' : `${u.price} ${telemetry.currencyShort}`}
-                        </span>
+                        {u.price === 0 ? (
+                          <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
+                            Starter
+                          </span>
+                        ) : (
+                          renderPrice(u.price)
+                        )}
                         {owned ? (
                           <span className="text-xs font-semibold text-emerald-400">Built</span>
                         ) : isNext ? (
                           <button
                             type="button"
                             onClick={() => flashMsg(onUpgradeHouse())}
-                            disabled={telemetry.coins < u.price}
+                            disabled={telemetry.coins < priceOf(u.price)}
                             className="rounded-lg bg-[#D49B35] px-3.5 py-1.5 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                           >
                             Build Upgrade
@@ -1050,10 +1073,13 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                         <button
                           type="button"
                           onClick={() => flashMsg(onStartTaxidermy(c.id))}
-                          disabled={telemetry.coins < c.taxidermyCost}
+                          disabled={telemetry.coins < priceOf(c.taxidermyCost)}
                           className="rounded-lg bg-[#D49B35] px-3 py-1.5 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                         >
-                          Mount ({c.taxidermyCost} {telemetry.currencyShort})
+                          Mount ({priceOf(c.taxidermyCost)} {telemetry.currencyShort})
+                          {discountPct > 0 && priceOf(c.taxidermyCost) < c.taxidermyCost
+                            ? ` −${discountPct}%`
+                            : ''}
                         </button>
                       </div>
                     ))}
@@ -1119,9 +1145,7 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                   </div>
 
                   <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-                    <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
-                      {MOTOR_BOAT_RENTAL_PRICE} {telemetry.currencyShort} / Trip
-                    </span>
+                    {renderPrice(MOTOR_BOAT_RENTAL_PRICE, '/ Trip')}
                     {telemetry.motorBoatRented ? (
                       <span className="text-xs font-semibold text-emerald-400">
                         Rented &amp; Moored at Pier End!
@@ -1130,10 +1154,10 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                       <button
                         type="button"
                         onClick={() => flashMsg(onRentMotorBoat())}
-                        disabled={telemetry.coins < MOTOR_BOAT_RENTAL_PRICE}
+                        disabled={telemetry.coins < priceOf(MOTOR_BOAT_RENTAL_PRICE)}
                         className="rounded-lg bg-[#D49B35] px-4 py-1.5 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                       >
-                        Rent {rentalBoatSpec.shortName} ({MOTOR_BOAT_RENTAL_PRICE}{' '}
+                        Rent {rentalBoatSpec.shortName} ({priceOf(MOTOR_BOAT_RENTAL_PRICE)}{' '}
                         {telemetry.currencyShort})
                       </button>
                     )}
@@ -1186,13 +1210,17 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                       </div>
 
                       <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-                        <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
-                          {owned ? 'Owned' : `${v.priceCoins} ${telemetry.currencyShort}`}
-                        </span>
+                        {owned ? (
+                          <span className="font-mono-tabular text-sm font-semibold text-[#D49B35]">
+                            Owned
+                          </span>
+                        ) : (
+                          renderPrice(v.priceCoins)
+                        )}
                         <button
                           type="button"
                           onClick={() => flashMsg(onBuyOrDeployVehicle(v.id))}
-                          disabled={!owned && telemetry.coins < v.priceCoins}
+                          disabled={!owned && telemetry.coins < priceOf(v.priceCoins)}
                           className="rounded-lg bg-[#D49B35] px-3.5 py-1.5 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                         >
                           {owned ? 'Deploy Outside' : 'Buy Once'}
@@ -1260,10 +1288,13 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                           <button
                             type="button"
                             onClick={() => flashMsg(onBuyTraderCall(offer.slotIndex, 'coins'))}
-                            disabled={telemetry.coins < offer.priceCoins}
+                            disabled={telemetry.coins < priceOf(offer.priceCoins)}
                             className="rounded-lg bg-[#D49B35] px-3 py-2 text-xs font-semibold text-[#0D1410] disabled:opacity-40"
                           >
-                            Buy ({offer.priceCoins} {telemetry.currencyShort})
+                            Buy ({priceOf(offer.priceCoins)} {telemetry.currencyShort})
+                            {discountPct > 0 && priceOf(offer.priceCoins) < offer.priceCoins
+                              ? ` −${discountPct}%`
+                              : ''}
                           </button>
                           <button
                             type="button"

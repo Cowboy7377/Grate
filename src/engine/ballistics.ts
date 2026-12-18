@@ -14,7 +14,7 @@ export interface BallisticsSystem {
     weapon: WeaponSpec,
     wildlife: WildlifeSystem,
     environmentColliders: THREE.Object3D[],
-    options?: { disableVitals?: boolean; reserveId?: ReserveId }
+    options?: { disableVitals?: boolean; reserveId?: ReserveId; vitalDamageMult?: number }
   ) => ShotEvaluation | null;
   performMeleeStrike: (
     origin: THREE.Vector3,
@@ -198,7 +198,11 @@ export function createBallisticsSystem(scene: THREE.Scene): BallisticsSystem {
                       : weapon.category === 'shotgun' && isAvian
                         ? 1.35
                         : 0.9;
-                const baseDmg = Math.max(1, Math.round(weapon.damage * mult));
+                const vitalBoost =
+                  !options?.disableVitals && (zone === 'vital' || zone === 'head')
+                    ? (options?.vitalDamageMult ?? 1)
+                    : 1;
+                const baseDmg = Math.max(1, Math.round(weapon.damage * mult * vitalBoost));
                 const dmg = vitalBlocked
                   ? Math.min(baseDmg, Math.max(1, Math.round(animal.maxHealth * 0.35)))
                   : effectiveZone === 'vital'

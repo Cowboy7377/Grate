@@ -2694,7 +2694,9 @@ export function createEnvironment(
     if (campTreePositions.some((t) => Math.hypot(x - t.x, z - t.z) < (isTianShan ? 3.4 : 4.2))) continue;
     const specIdx = isTianShan
       ? (attempt % 5 === 0 ? 3 : attempt % 5 === 1 ? 1 : 2) // Lush Bamboo Groves + Acacia/Fig framing Base Camp
-      : attempt % 4;
+      : isThunderhead
+        ? (attempt % 3 === 0 ? 4 : attempt % 3 === 1 ? 5 : 6) // Snow-Laden Black Spruce, Frosted Pine, Whitebark Pine
+        : attempt % 4;
     const scale = 0.8 + rand() * 0.45;
     campTreePositions.push({ x, z });
 
@@ -3243,7 +3245,7 @@ export function createEnvironment(
     disposables.push(grassGeo);
     const grassRecs: InstanceRecord[] = [];
     let gAttempts = 0;
-    while (grassRecs.length < 240 && gAttempts < 2400) {
+    while (grassRecs.length < (isThunderhead ? 0 : 240) && gAttempts < 2400) {
       gAttempts++;
       const angle = rand() * Math.PI * 2;
       const radius = 9.5 + rand() * 19.5;
@@ -3279,6 +3281,7 @@ export function createEnvironment(
       const radius = 38 + Math.pow(rand(), 0.78) * (playableRadius - 50);
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
+      if (isThunderhead && Math.hypot(x - camp.x, z - camp.z) < 85) continue;
       if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 16)) continue;
       if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 15)) continue;
       if (isPointNearForestBridge(x, z, 3.6, reserveId)) continue;
@@ -3337,7 +3340,7 @@ export function createEnvironment(
     const fernGeo = buildFernClumpGeo();
     disposables.push(fernGeo);
     const fernRecs: InstanceRecord[] = [];
-    for (let i = 0; i < 420 && fernRecs.length < 42; i++) {
+    for (let i = 0; i < 420 && !isThunderhead && fernRecs.length < 42; i++) {
       const a = rand() * Math.PI * 2;
       const r = 13.5 + rand() * 14.5;
       const x = camp.x + Math.cos(a) * r;
@@ -3363,6 +3366,7 @@ export function createEnvironment(
       const r = 38 + Math.pow(rand(), 0.75) * (playableRadius - 50);
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
+      if (isThunderhead && Math.hypot(x - camp.x, z - camp.z) < 85) continue;
       if (padCoords.some((p) => Math.hypot(x - p.x, z - p.z) < 16)) continue;
       if (isThunderhead && THUNDERHEAD_WATCHTOWERS.some((w) => Math.hypot(x - w.x, z - w.z) < 15)) continue;
       if (isPointNearForestBridge(x, z, 3.8, reserveId)) continue;
@@ -3392,6 +3396,84 @@ export function createEnvironment(
       fernRecs.push({ x, z, matrix: dummy.matrix.clone() });
     }
     addSpatialBatches(fernGeo, materials.fernMat, fernRecs, {
+      castShadow: false,
+      receiveShadow: true,
+      gridSpan: medGridSpan,
+      gridN: 8,
+      tier: 'scatter',
+    });
+  }
+
+  // 4B. Thunderhead Peaks Base Camp Alpine Snow Basin (Drifts + Frosted Sedge)
+  if (isThunderhead) {
+    const thDriftGeo = buildYukonSnowDriftGeo(rand);
+    const thBrushGeo = buildYukonWinterBrushGeo(rand);
+    disposables.push(thDriftGeo, thBrushGeo);
+    const thDriftRecs: InstanceRecord[] = [];
+    const thBrushRecs: InstanceRecord[] = [];
+
+    let dAttempts = 0;
+    while (thDriftRecs.length < 115 && dAttempts < 1800) {
+      dAttempts++;
+      const angle = rand() * Math.PI * 2;
+      const radius = 9.8 + rand() * 64.0;
+      const x = camp.x + Math.cos(angle) * radius;
+      const z = camp.z + Math.sin(angle) * radius;
+      if (!isStarterCampSpotClear(x, z, 4.8)) continue;
+      const yc = renderedTerrainHeightAt(x, z, reserveId);
+      if (yc < CREEK_WATER_LEVEL + 0.45) continue;
+      const s = 0.85 + rand() * 1.25;
+      const { minY, maxY } = sampleFootprintMinMax(x, z, 1.1 * s, yc);
+      if (maxY - minY > 0.65) continue;
+      groundNormalAt(x, z, tmpNorm, reserveId);
+      dummy.position.set(x, minY - 0.12 * s, z);
+      _tiltNorm.copy(_upVec).lerp(tmpNorm, 0.8).normalize();
+      _tiltQuat.setFromUnitVectors(_upVec, _tiltNorm);
+      _yawQuat.setFromAxisAngle(_upVec, rand() * Math.PI * 2);
+      dummy.quaternion.copy(_tiltQuat).multiply(_yawQuat);
+      dummy.scale.set(s, s * (0.75 + rand() * 0.45), s);
+      dummy.updateMatrix();
+      thDriftRecs.push({ x, z, matrix: dummy.matrix.clone() });
+    }
+
+    let bAttempts = 0;
+    while (thBrushRecs.length < 130 && bAttempts < 1900) {
+      bAttempts++;
+      const angle = rand() * Math.PI * 2;
+      const radius = 9.5 + rand() * 68.0;
+      const x = camp.x + Math.cos(angle) * radius;
+      const z = camp.z + Math.sin(angle) * radius;
+      if (!isStarterCampSpotClear(x, z, 4.5)) continue;
+      const yc = renderedTerrainHeightAt(x, z, reserveId);
+      if (yc < CREEK_WATER_LEVEL + 0.45) continue;
+      groundNormalAt(x, z, tmpNorm, reserveId);
+      const s = 0.72 + rand() * 0.55;
+      const { minY, maxY } = sampleFootprintMinMax(x, z, 0.45 * s, yc);
+      if (maxY - minY > 0.45) continue;
+      dummy.position.set(x, minY - 0.1 * s, z);
+      _tiltNorm.copy(_upVec).lerp(tmpNorm, 0.72).normalize();
+      _tiltQuat.setFromUnitVectors(_upVec, _tiltNorm);
+      _yawQuat.setFromAxisAngle(_upVec, rand() * Math.PI * 2);
+      dummy.quaternion.copy(_tiltQuat).multiply(_yawQuat);
+      dummy.scale.set(s, s * (0.8 + rand() * 0.35), s);
+      dummy.updateMatrix();
+      const fShade = 0.88 + rand() * 0.18;
+      thBrushRecs.push({
+        x,
+        z,
+        matrix: dummy.matrix.clone(),
+        color: new THREE.Color(0.92 * fShade, 0.95 * fShade, 1.0 * fShade),
+      });
+    }
+
+    addSpatialBatches(thDriftGeo, materials.yukonSnowMat, thDriftRecs, {
+      castShadow: false,
+      receiveShadow: true,
+      gridSpan: medGridSpan,
+      gridN: 8,
+      tier: 'scatter',
+    });
+    addSpatialBatches(thBrushGeo, materials.yukonWinterBrushMat, thBrushRecs, {
       castShadow: false,
       receiveShadow: true,
       gridSpan: medGridSpan,

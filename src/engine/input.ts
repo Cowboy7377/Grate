@@ -225,6 +225,23 @@ export class UnifiedInputController {
   private handleKeyDown = (e: KeyboardEvent) => {
     if (this.settings.scheme === 'touch' || this.paused) return;
 
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+
+    // Track bare ControlLeft/Right for sprint, but never hijack Mac Cmd+ or Windows Ctrl+/Alt+ combos
+    const isModifierHold = e.code === 'ControlLeft' || e.code === 'ControlRight';
+    if (!isModifierHold && (e.metaKey || e.ctrlKey || e.altKey)) {
+      return;
+    }
+
     const gameCodes = [
       'KeyW',
       'KeyA',

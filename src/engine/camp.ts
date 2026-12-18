@@ -439,12 +439,45 @@ export function createCampSystem(
       new THREE.Vector3(1.05, 0.42, 0),
     ]);
     const benchGeo = new THREE.TubeGeometry(benchCurve, 5, 0.18, 8, false);
-    const bench = new THREE.Mesh(benchGeo, isYukon ? materials.frostTimber : isTianShan ? materials.oakBark : materials.cedarWood);
+    const bench = new THREE.Mesh(benchGeo, isYukon || isThunderhead ? materials.frostTimber : isTianShan ? materials.oakBark : materials.cedarWood);
     bench.position.set(bx, 0, bz);
     bench.rotation.y = -ang + Math.PI * 0.5;
     bench.castShadow = true;
     root.add(bench);
     disposables.push(benchGeo);
+  }
+
+  const createSculptedSnowPillowGeo = (rx: number, ry: number, rz: number, seed = 1): THREE.SphereGeometry => {
+    const geo = new THREE.SphereGeometry(1, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.54);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const ripple = 1 + Math.sin(x * 4.2 + seed * 1.7) * 0.14 + Math.cos(z * 3.8 - seed) * 0.12;
+      pos.setXYZ(i, x * rx * ripple, y * ry, z * rz * ripple);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  if (isThunderhead) {
+    // Sculpted alpine snow banks flanking the campfire clearing and timber benches
+    for (const [bx, bz, rx, ry, rz, seed] of [
+      [5.2, 2.8, 1.8, 0.32, 1.4, 1.2],
+      [-5.4, 3.2, 1.9, 0.35, 1.3, 2.4],
+      [-4.6, -4.8, 1.7, 0.32, 1.5, 3.6],
+      [4.8, -4.5, 1.8, 0.34, 1.3, 4.8],
+      [0.0, -5.6, 2.1, 0.36, 1.4, 5.5],
+      [-1.8, 5.8, 2.0, 0.35, 1.3, 6.2],
+    ]) {
+      const pillowGeo = createSculptedSnowPillowGeo(rx, ry, rz, seed);
+      const pillow = new THREE.Mesh(pillowGeo, materials.yukonSnowMat);
+      pillow.position.set(bx, 0.04, bz);
+      pillow.receiveShadow = true;
+      root.add(pillow);
+      disposables.push(pillowGeo);
+    }
   }
 
   // =========================================================================
@@ -642,20 +675,6 @@ export function createCampSystem(
   );
 
   const yukonSnowLayerMat = materials.yukonSnowMat;
-
-  const createSculptedSnowPillowGeo = (rx: number, ry: number, rz: number, seed = 1): THREE.SphereGeometry => {
-    const geo = new THREE.SphereGeometry(1, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.54);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
-      const ripple = 1 + Math.sin(x * 4.2 + seed * 1.7) * 0.14 + Math.cos(z * 3.8 - seed) * 0.12;
-      pos.setXYZ(i, x * rx * ripple, y * ry, z * rz * ripple);
-    }
-    geo.computeVertexNormals();
-    return geo;
-  };
 
   const addYukonSnowAndIcicles = (
     holder: THREE.Group,
@@ -949,74 +968,141 @@ export function createCampSystem(
   // =========================================================================
   placeStation('butcher', -Math.PI * 0.2, 13.8, (holder) => {
     if (isThunderhead) {
-      const w = 5.4;
-      const d = 4.4;
+      // THUNDERHEAD SOVEREIGN BUTCHER PAVILION
+      // High-alpine open game-dressing pavilion with basalt ashlar plinth, heavy dark timber bent framing,
+      // rear basalt chimney flue, stainless steel dressing gantry, and deep snow-laden slate gable roof with icicles
+      const w = 5.8;
+      const d = 4.8;
       const hw = w * 0.5;
       const hd = d * 0.5;
 
-      const deckGeo = makeBeveledSlab(w, 0.28, d, 0.03);
-      const deck = new THREE.Mesh(deckGeo, thGraniteMat);
-      deck.position.y = 0.14;
-      deck.receiveShadow = true;
-      holder.add(deck);
-      disposables.push(deckGeo);
+      // 1. Basalt Ashlar Foundation Plinth & Front Approach Step
+      const plinthGeo = makeBeveledSlab(w + 0.5, 0.38, d + 0.6, 0.035);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.19, 0.12);
+      plinth.receiveShadow = true;
+      const stepGeo = makeBeveledSlab(2.4, 0.18, 0.72, 0.02);
+      const step = new THREE.Mesh(stepGeo, thGraniteMat);
+      step.position.set(0, 0.09, hd + 0.52);
+      step.receiveShadow = true;
+      holder.add(plinth, step);
+      disposables.push(plinthGeo, stepGeo);
 
-      const postGeo = new THREE.CylinderGeometry(0.11, 0.14, 2.7, 8);
-      for (const [px, pz] of [
-        [-hw + 0.26, -hd + 0.26],
-        [hw - 0.26, -hd + 0.26],
-        [-hw + 0.26, hd - 0.26],
-        [hw - 0.26, hd - 0.26],
-      ]) {
-        const post = new THREE.Mesh(postGeo, thWalnutMat);
-        post.position.set(px, 1.56, pz);
-        post.castShadow = !isSoftwareGl;
-        holder.add(post);
+      // 2. Heavy Basalt Corner Piers & Rear Smoke Hearth Wall
+      const pierGeo = makeBeveledSlab(0.44, 2.85, 0.44, 0.02);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const pier = new THREE.Mesh(pierGeo, thGraniteMat);
+          pier.position.set(sx * (hw - 0.28), 0.38 + 1.425, sz * (hd - 0.28));
+          pier.castShadow = !isSoftwareGl;
+          pier.receiveShadow = true;
+          holder.add(pier);
+        }
       }
-      const backWallGeo = makeBeveledSlab(w - 0.4, 2.35, 0.2, 0.015);
+      const backWallGeo = makeBeveledSlab(w - 0.7, 2.5, 0.28, 0.02);
       const backWall = new THREE.Mesh(backWallGeo, thGraniteMat);
-      backWall.position.set(0, 1.44, -hd + 0.26);
+      backWall.position.set(0, 0.38 + 1.25, -hd + 0.3);
       backWall.castShadow = !isSoftwareGl;
-      holder.add(backWall);
-      disposables.push(postGeo, backWallGeo);
+      const flueGeo = makeBeveledSlab(0.92, 4.4, 0.92, 0.03);
+      const flue = new THREE.Mesh(flueGeo, thGraniteMat);
+      flue.position.set(-hw + 0.8, 2.2, -hd + 0.45);
+      holder.add(backWall, flue);
+      disposables.push(pierGeo, backWallGeo, flueGeo);
 
+      // 3. Massive Heavy Timber Framing (Bents, Tie-Beams & Knee Braces)
+      const postGeo = new THREE.CylinderGeometry(0.12, 0.15, 2.85, 8);
+      for (const sx of [-1, 1]) {
+        const midPost = new THREE.Mesh(postGeo, thWalnutMat);
+        midPost.position.set(sx * (hw - 0.28), 0.38 + 1.425, 0);
+        midPost.castShadow = !isSoftwareGl;
+        holder.add(midPost);
+      }
+      const tieBeamGeo = makeBeveledSlab(w + 0.2, 0.22, 0.24, 0.015);
+      const tieFront = new THREE.Mesh(tieBeamGeo, thWalnutMat);
+      tieFront.position.set(0, 0.38 + 2.75, hd - 0.28);
+      const tieBack = new THREE.Mesh(tieBeamGeo, thWalnutMat);
+      tieBack.position.set(0, 0.38 + 2.75, -hd + 0.28);
+      holder.add(tieFront, tieBack);
+      disposables.push(postGeo, tieBeamGeo);
+
+      // Timber Knee Braces on front opening
+      const braceGeo = makeBeveledSlab(0.72, 0.12, 0.14, 0.01);
+      for (const side of [-1, 1]) {
+        const br = new THREE.Mesh(braceGeo, thWalnutMat);
+        br.position.set(side * (hw - 0.65), 0.38 + 2.45, hd - 0.28);
+        br.rotation.z = side * 0.78;
+        holder.add(br);
+      }
+      disposables.push(braceGeo);
+
+      // 4. Steep Alpine Slate Roof with Layered Snow Blanket, Eave Rolls & Icicles
       holder.add(
-        buildEnclosedGableRoof(w + 0.35, d + 0.35, 2.86, 4.35, thSlateMat, thWalnutMat, copperMat, disposables, !isSoftwareGl)
+        buildEnclosedGableRoof(w + 0.5, d + 0.5, 0.38 + 2.85, 4.85, thSlateMat, thWalnutMat, thCharcoalTrimMat, disposables, !isSoftwareGl)
       );
+      addYukonSnowAndIcicles(holder, w + 0.5, d + 0.5, 0.38 + 2.85, 4.85, disposables);
 
-      // Heavy Butcher Chopping Block & Steel Meat Crane Gantry
-      const blockGeo = new THREE.CylinderGeometry(0.42, 0.45, 0.86, 12);
-      const block = new THREE.Mesh(blockGeo, thWalnutMat);
-      block.position.set(-1.35, 0.71, -0.35);
-      const tableGeo = makeBeveledSlab(1.85, 0.1, 0.76, 0.015);
-      const table = new THREE.Mesh(tableGeo, materials.rifleSteel);
-      table.position.set(0.45, 1.06, -0.35);
-      const gantryPostGeo = new THREE.CylinderGeometry(0.05, 0.06, 2.35, 8);
-      const gantryArmGeo = makeBeveledSlab(1.45, 0.08, 0.08, 0.01);
+      // 5. Stainless Steel Carcass Hoist Gantry, Gambrel Bar & Hanging Hooks
+      const gantryH = 2.65;
+      const gantryPostGeo = new THREE.CylinderGeometry(0.06, 0.07, gantryH, 8);
       const gp = new THREE.Mesh(gantryPostGeo, materials.rifleSteel);
-      gp.position.set(hw + 0.55, 1.18, 0.4);
-      const ga = new THREE.Mesh(gantryArmGeo, materials.rifleSteel);
-      ga.position.set(hw + 1.05, 2.28, 0.4);
-      holder.add(block, table, gp, ga);
-      disposables.push(blockGeo, tableGeo, gantryPostGeo, gantryArmGeo);
+      gp.position.set(hw + 0.55, gantryH * 0.5, 0.4);
+      const gArmGeo = makeBeveledSlab(1.65, 0.09, 0.09, 0.01);
+      const ga = new THREE.Mesh(gArmGeo, materials.rifleSteel);
+      ga.position.set(hw + 1.15, gantryH - 0.05, 0.4);
+      const chainGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.95, 6);
+      const ch = new THREE.Mesh(chainGeo, materials.rifleSteel);
+      ch.position.set(hw + 1.55, gantryH - 0.55, 0.4);
+      const hoistHookGeo = new THREE.TorusGeometry(0.09, 0.016, 6, 12, Math.PI * 1.5);
+      const hh = new THREE.Mesh(hoistHookGeo, materials.brassAccent);
+      hh.position.set(hw + 1.55, gantryH - 1.05, 0.4);
+      holder.add(gp, ga, ch, hh);
+      disposables.push(gantryPostGeo, gArmGeo, chainGeo, hoistHookGeo);
 
-      const rackBarGeo = new THREE.CylinderGeometry(0.032, 0.032, 2.5, 8);
-      rackBarGeo.rotateZ(Math.PI * 0.5);
-      const rackBar = new THREE.Mesh(rackBarGeo, materials.rifleSteel);
-      rackBar.position.set(0.15, 2.34, -hd + 0.65);
-      const hookGeo = new THREE.TorusGeometry(0.08, 0.014, 6, 12, Math.PI * 1.4);
-      holder.add(rackBar);
-      for (const hx of [-0.65, 0.15, 0.95]) {
+      // Gambrel rail inside the pavilion
+      const railGeo = new THREE.CylinderGeometry(0.038, 0.038, 3.2, 8);
+      railGeo.rotateZ(Math.PI * 0.5);
+      const rail = new THREE.Mesh(railGeo, materials.rifleSteel);
+      rail.position.set(0, 2.45, -hd + 0.85);
+      holder.add(rail);
+      const hookGeo = new THREE.TorusGeometry(0.075, 0.014, 6, 12, Math.PI * 1.35);
+      for (const hx of [-1.1, -0.35, 0.35, 1.1]) {
         const hk = new THREE.Mesh(hookGeo, copperMat);
-        hk.position.set(hx, 2.22, -hd + 0.65);
+        hk.position.set(hx, 2.32, -hd + 0.85);
         holder.add(hk);
       }
-      const crate = buildWoodCrate(0.86, 0.54, 0.56, materials.cedarWood, thWalnutMat, disposables);
-      crate.position.set(-1.95, 0.28, 0.9);
-      const barrel = buildOakBarrel(materials, disposables, 0.95);
-      barrel.position.set(1.9, 0.28, -0.95);
-      holder.add(crate, barrel);
-      disposables.push(rackBarGeo, hookGeo);
+      disposables.push(railGeo, hookGeo);
+
+      // Heavy End-Grain Butcher Chopping Block & Steel Prep Table
+      const blockGeo = new THREE.CylinderGeometry(0.48, 0.52, 0.88, 14);
+      const block = new THREE.Mesh(blockGeo, thWalnutMat);
+      block.position.set(-1.45, 0.38 + 0.44, -0.2);
+      const cleaverBladeGeo = makeBeveledSlab(0.24, 0.12, 0.02, 0.005);
+      const cleaver = new THREE.Mesh(cleaverBladeGeo, materials.rifleSteel);
+      cleaver.position.set(-1.45, 0.38 + 0.94, -0.2);
+      cleaver.rotation.z = 0.25;
+      const tableGeo = makeBeveledSlab(2.1, 0.12, 0.84, 0.015);
+      const table = new THREE.Mesh(tableGeo, materials.rifleSteel);
+      table.position.set(0.55, 0.38 + 0.86, -0.2);
+      const tLegGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.86, 6);
+      for (const tx of [-0.9, 0.9]) {
+        for (const tz of [-0.32, 0.32]) {
+          const leg = new THREE.Mesh(tLegGeo, thCharcoalTrimMat);
+          leg.position.set(0.55 + tx, 0.38 + 0.43, -0.2 + tz);
+          holder.add(leg);
+        }
+      }
+      holder.add(block, cleaver, table);
+      disposables.push(blockGeo, cleaverBladeGeo, tableGeo, tLegGeo);
+
+      // Storage barrels, salt crates, and brass hanging lantern
+      const crate = buildWoodCrate(0.92, 0.56, 0.58, thWalnutMat, materials.rifleSteel, disposables);
+      crate.position.set(-1.85, 0.38, hd - 0.75);
+      const saltBarrel = buildOakBarrel(materials, disposables, 0.92);
+      saltBarrel.position.set(1.95, 0.38, -hd + 0.85);
+      holder.add(crate, saltBarrel);
+
+      buildLanternFixture(-1.25, 2.45, hd - 0.15, holder);
+      buildLanternFixture(1.25, 2.45, hd - 0.15, holder);
 
       const sign = buildHangingSignboard(
         'SOVEREIGN BUTCHER',
@@ -1027,10 +1113,8 @@ export function createCampSystem(
         materials,
         disposables
       );
-      sign.position.set(0, 3.05, hd + 0.34);
+      sign.position.set(0, 3.42, hd + 0.18);
       holder.add(sign);
-      buildLanternFixture(-hw + 0.26, 2.48, hd - 0.12, holder);
-      buildLanternFixture(hw - 0.26, 2.48, hd - 0.12, holder);
 
       const npc = buildSculptedNpc(
         materials.clothButcher,
@@ -1511,79 +1595,135 @@ export function createCampSystem(
   // =========================================================================
   placeStation('gunsmith', Math.PI * 0.22, 14.0, (holder) => {
     if (isThunderhead) {
-      const w = 6.0;
-      const d = 5.0;
+      // THUNDERHEAD SOVEREIGN ALPINE ARMORY
+      // Basalt ashlar foundation & dado, corner buttresses, heavy weathered timber framing,
+      // tall mullioned architectural glass, stone forge chimney, and deep snow-laden slate roof with icicles
+      const w = 6.2;
+      const d = 5.2;
       const hw = w * 0.5;
       const hd = d * 0.5;
-      const wallH = 2.85;
+      const wallH = 3.05;
 
-      const plinthGeo = makeBeveledSlab(w + 0.38, 0.38, d + 0.72, 0.03);
+      // 1. Basalt Ashlar Foundation & Front Threshold Step
+      const plinthGeo = makeBeveledSlab(w + 0.6, 0.42, d + 0.95, 0.035);
       const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
-      plinth.position.set(0, 0.19, 0.18);
+      plinth.position.set(0, 0.21, 0.24);
       plinth.receiveShadow = true;
-      holder.add(plinth);
-      disposables.push(plinthGeo);
+      const stepGeo = makeBeveledSlab(2.2, 0.2, 0.75, 0.02);
+      const step = new THREE.Mesh(stepGeo, thGraniteMat);
+      step.position.set(0, 0.1, hd + 0.62);
+      step.receiveShadow = true;
+      holder.add(plinth, step);
+      disposables.push(plinthGeo, stepGeo);
 
-      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
-      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
-      const backWall = new THREE.Mesh(fbWallGeo, thWalnutMat);
-      backWall.position.set(0, 0.38 + wallH * 0.5, -hd + 0.12);
-      const frontWall = new THREE.Mesh(fbWallGeo, thWalnutMat);
-      frontWall.position.set(0, 0.38 + wallH * 0.5, hd - 0.12);
-      const leftWall = new THREE.Mesh(sideWallGeo, thWalnutMat);
-      leftWall.position.set(-hw + 0.12, 0.38 + wallH * 0.5, 0);
-      const rightWall = new THREE.Mesh(sideWallGeo, thWalnutMat);
-      rightWall.position.set(hw - 0.12, 0.38 + wallH * 0.5, 0);
-      [backWall, frontWall, leftWall, rightWall].forEach((m) => {
+      // 2. Lower Basalt Stone Dado (1.35m height)
+      const dadoGeo = makeBeveledSlab(w + 0.1, 1.35, d + 0.1, 0.02);
+      const stoneDado = new THREE.Mesh(dadoGeo, thGraniteMat);
+      stoneDado.position.set(0, 0.42 + 0.675, 0);
+      stoneDado.castShadow = !isSoftwareGl;
+      stoneDado.receiveShadow = true;
+      holder.add(stoneDado);
+      disposables.push(dadoGeo);
+
+      // 3. Heavy Basalt Corner Buttresses (0.52 x 0.52)
+      const buttressGeo = makeBeveledSlab(0.52, 2.8, 0.52, 0.025);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const buttress = new THREE.Mesh(buttressGeo, thGraniteMat);
+          buttress.position.set(sx * (hw - 0.22), 0.42 + 1.4, sz * (hd - 0.22));
+          buttress.castShadow = !isSoftwareGl;
+          buttress.receiveShadow = true;
+          holder.add(buttress);
+        }
+      }
+      disposables.push(buttressGeo);
+
+      // 4. Upper Weathered Dark Walnut Timber Walls (1.7m height)
+      const fbUpperGeo = makeBeveledSlab(w, wallH - 1.35, 0.22, 0.015);
+      const sideUpperGeo = makeBeveledSlab(0.22, wallH - 1.35, d, 0.015);
+      const backUpper = new THREE.Mesh(fbUpperGeo, thWalnutMat);
+      backUpper.position.set(0, 0.42 + 1.35 + (wallH - 1.35) * 0.5, -hd + 0.11);
+      const frontUpper = new THREE.Mesh(fbUpperGeo, thWalnutMat);
+      frontUpper.position.set(0, 0.42 + 1.35 + (wallH - 1.35) * 0.5, hd - 0.11);
+      const leftUpper = new THREE.Mesh(sideUpperGeo, thWalnutMat);
+      leftUpper.position.set(-hw + 0.11, 0.42 + 1.35 + (wallH - 1.35) * 0.5, 0);
+      const rightUpper = new THREE.Mesh(sideUpperGeo, thWalnutMat);
+      rightUpper.position.set(hw - 0.11, 0.42 + 1.35 + (wallH - 1.35) * 0.5, 0);
+      [backUpper, frontUpper, leftUpper, rightUpper].forEach((m) => {
         m.castShadow = !isSoftwareGl;
         m.receiveShadow = true;
       });
-      holder.add(backWall, frontWall, leftWall, rightWall);
-      disposables.push(fbWallGeo, sideWallGeo);
+      holder.add(backUpper, frontUpper, leftUpper, rightUpper);
+      disposables.push(fbUpperGeo, sideUpperGeo);
 
-      const pilGeo = makeBeveledSlab(0.38, wallH + 0.08, 0.38, 0.02);
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          const p = new THREE.Mesh(pilGeo, thGraniteMat);
-          p.position.set(sx * hw, 0.38 + wallH * 0.5, sz * hd);
-          holder.add(p);
-        }
-      }
-      disposables.push(pilGeo);
+      // Timber horizontal girt band & intermediate studs
+      const girtGeo = makeBeveledSlab(w + 0.14, 0.18, d + 0.14, 0.015);
+      const girt = new THREE.Mesh(girtGeo, thCharcoalTrimMat);
+      girt.position.set(0, 0.42 + 1.35, 0);
+      holder.add(girt);
+      disposables.push(girtGeo);
 
+      // 5. Heavy Basalt Stone Forge Chimney Flue
+      const chimGeo = makeBeveledSlab(1.05, 5.3, 1.05, 0.035);
+      const chim = new THREE.Mesh(chimGeo, thGraniteMat);
+      chim.position.set(hw - 0.42, 2.65, -0.65);
+      chim.castShadow = !isSoftwareGl;
+      const chimCapGeo = makeBeveledSlab(1.3, 0.16, 1.3, 0.025);
+      const chimCap = new THREE.Mesh(chimCapGeo, thGraniteMat);
+      chimCap.position.set(hw - 0.42, 5.38, -0.65);
+      const chimSnowGeo = makeBeveledSlab(1.24, 0.14, 1.24, 0.035);
+      const chimSnow = new THREE.Mesh(chimSnowGeo, yukonSnowLayerMat);
+      chimSnow.position.set(hw - 0.42, 5.51, -0.65);
+      holder.add(chim, chimCap, chimSnow);
+      disposables.push(chimGeo, chimCapGeo, chimSnowGeo);
+
+      // 6. Steep Alpine Slate Roof with Layered Snow Blanket, Eave Rolls & Icicles
       holder.add(
-        buildEnclosedGableRoof(w, d, 0.38 + wallH, 4.7, thSlateMat, thCharcoalTrimMat, copperMat, disposables, !isSoftwareGl)
+        buildEnclosedGableRoof(w + 0.5, d + 0.5, 0.42 + wallH, 5.15, thSlateMat, thWalnutMat, thCharcoalTrimMat, disposables, !isSoftwareGl)
       );
+      addYukonSnowAndIcicles(holder, w + 0.5, d + 0.5, 0.42 + wallH, 5.15, disposables);
 
-      const door = buildHeavyEntryDoor(1.3, 2.22, thCharcoalTrimMat, materials.brassAccent, materials, disposables, warmGlassMat);
-      door.position.set(0, 0.38, hd + 0.02);
+      // 7. Heavy Entry Door & Tall Mullioned Architectural Glass
+      const door = buildHeavyEntryDoor(1.34, 2.28, thCharcoalTrimMat, materials.brassAccent, materials, disposables, warmGlassMat);
+      door.position.set(0, 0.42, hd + 0.02);
       holder.add(door);
 
-      for (const wx of [-1.92, 1.92]) {
-        const win = buildFramedWindow(1.08, 1.1, thCharcoalTrimMat, warmGlassMat, disposables, true, thGraniteMat);
-        win.position.set(wx, 1.75, hd + 0.02);
+      for (const wx of [-1.98, 1.98]) {
+        const win = buildFramedWindow(1.15, 1.35, thCharcoalTrimMat, warmGlassMat, disposables, true, thGraniteMat);
+        win.position.set(wx, 1.85, hd + 0.02);
         holder.add(win);
       }
 
-      const caseCrate = buildWoodCrate(1.1, 0.56, 0.58, thWalnutMat, materials.rifleSteel, disposables);
-      caseCrate.position.set(-1.85, 0.38, hd + 0.52);
-      const opticsCrate = buildWoodCrate(0.86, 0.48, 0.52, materials.cedarWood, copperMat, disposables);
-      opticsCrate.position.set(1.85, 0.38, hd + 0.52);
-      holder.add(caseCrate, opticsCrate);
+      // 8. Outdoor Smithy & Armory Props (Quench Trough, Ammo Crate & Rifle Shipping Box)
+      const quenchGeo = makeBeveledSlab(0.72, 0.58, 1.25, 0.03);
+      const quench = new THREE.Mesh(quenchGeo, thGraniteMat);
+      quench.position.set(hw + 0.48, 0.29, 0.85);
+      const waterGeo = makeBeveledSlab(0.56, 0.04, 1.05, 0.01);
+      const water = new THREE.Mesh(waterGeo, materials.rifleSteel);
+      water.position.set(hw + 0.48, 0.56, 0.85);
+      holder.add(quench, water);
+      disposables.push(quenchGeo, waterGeo);
 
+      const rifleBox = buildWoodCrate(1.25, 0.55, 0.58, thWalnutMat, materials.rifleSteel, disposables);
+      rifleBox.position.set(-1.95, 0.42, hd + 0.54);
+      const ammoBox = buildWoodCrate(0.85, 0.48, 0.52, materials.cedarWood, copperMat, disposables);
+      ammoBox.position.set(1.95, 0.42, hd + 0.54);
+      holder.add(rifleBox, ammoBox);
+
+      // 9. Signboard & Brass Alpine Lanterns
       const sign = buildHangingSignboard(
         'SOVEREIGN ARMORY',
-        'MAGNUM RIFLES · 60X OPTICS',
+        'MAGNUM RIFLES · BALLISTICS',
         '#1b232c',
         '#d9a441',
         '#f4efe4',
         materials,
         disposables
       );
-      sign.position.set(0, 3.38, hd + 0.42);
+      sign.position.set(0, 3.48, hd + 0.38);
       holder.add(sign);
-      buildLanternFixture(-1.05, 2.38, hd + 0.08, holder);
-      buildLanternFixture(1.05, 2.38, hd + 0.08, holder);
+      buildLanternFixture(-1.1, 2.45, hd + 0.08, holder);
+      buildLanternFixture(1.1, 2.45, hd + 0.08, holder);
       return;
     }
     if (isTianShan) {
@@ -1978,91 +2118,163 @@ export function createCampSystem(
   // =========================================================================
   placeStation('realestate', Math.PI * 0.65, 14.0, (holder) => {
     if (isThunderhead) {
-      const w = 5.8;
-      const d = 4.9;
+      // THUNDERHEAD ALPINE SURVEY HALL & HIGH-MOUNTAIN OBSERVATORY
+      // Basalt ashlar terrace, dark timber bents, tall double-height glass window bays,
+      // snow-loaded slate roof with icicles, glazed ridge monitor, and surveyor transit station
+      const w = 6.4;
+      const d = 5.2;
       const hw = w * 0.5;
       const hd = d * 0.5;
-      const wallH = 2.95;
+      const wallH = 3.15;
 
-      const plinthGeo = makeBeveledSlab(w + 0.4, 0.38, d + 0.9, 0.03);
+      // 1. Basalt Ashlar Terrace Plinth & Approach Stairs
+      const plinthGeo = makeBeveledSlab(w + 0.8, 0.44, d + 1.2, 0.035);
       const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
-      plinth.position.set(0, 0.19, 0.24);
+      plinth.position.set(0, 0.22, 0.35);
       plinth.receiveShadow = true;
-      holder.add(plinth);
-      disposables.push(plinthGeo);
+      const step1Geo = makeBeveledSlab(2.6, 0.22, 0.75, 0.02);
+      const step1 = new THREE.Mesh(step1Geo, thGraniteMat);
+      step1.position.set(0, 0.11, hd + 0.95);
+      step1.receiveShadow = true;
+      holder.add(plinth, step1);
+      disposables.push(plinthGeo, step1Geo);
 
-      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
-      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
-      const backWall = new THREE.Mesh(fbWallGeo, darkSlateWallMat);
-      backWall.position.set(0, 0.38 + wallH * 0.5, -hd + 0.12);
-      const frontWall = new THREE.Mesh(fbWallGeo, darkSlateWallMat);
-      frontWall.position.set(0, 0.38 + wallH * 0.5, hd - 0.12);
-      const leftWall = new THREE.Mesh(sideWallGeo, darkSlateWallMat);
-      leftWall.position.set(-hw + 0.12, 0.38 + wallH * 0.5, 0);
-      const rightWall = new THREE.Mesh(sideWallGeo, darkSlateWallMat);
-      rightWall.position.set(hw - 0.12, 0.38 + wallH * 0.5, 0);
-      holder.add(backWall, frontWall, leftWall, rightWall);
-      disposables.push(fbWallGeo, sideWallGeo);
+      // 2. Lower Basalt Stone Dado (1.15m height)
+      const dadoGeo = makeBeveledSlab(w + 0.1, 1.15, d + 0.1, 0.02);
+      const dado = new THREE.Mesh(dadoGeo, thGraniteMat);
+      dado.position.set(0, 0.44 + 0.575, 0);
+      dado.castShadow = !isSoftwareGl;
+      dado.receiveShadow = true;
+      holder.add(dado);
+      disposables.push(dadoGeo);
 
+      // 3. Dark Weathered Walnut Upper Framing & Side Walls
+      const fbUpperGeo = makeBeveledSlab(w, wallH - 1.15, 0.22, 0.015);
+      const sideUpperGeo = makeBeveledSlab(0.22, wallH - 1.15, d, 0.015);
+      const backUpper = new THREE.Mesh(fbUpperGeo, thWalnutMat);
+      backUpper.position.set(0, 0.44 + 1.15 + (wallH - 1.15) * 0.5, -hd + 0.11);
+      const frontUpper = new THREE.Mesh(fbUpperGeo, thWalnutMat);
+      frontUpper.position.set(0, 0.44 + 1.15 + (wallH - 1.15) * 0.5, hd - 0.11);
+      const leftUpper = new THREE.Mesh(sideUpperGeo, thWalnutMat);
+      leftUpper.position.set(-hw + 0.11, 0.44 + 1.15 + (wallH - 1.15) * 0.5, 0);
+      const rightUpper = new THREE.Mesh(sideUpperGeo, thWalnutMat);
+      rightUpper.position.set(hw - 0.11, 0.44 + 1.15 + (wallH - 1.15) * 0.5, 0);
+      [backUpper, frontUpper, leftUpper, rightUpper].forEach((m) => {
+        m.castShadow = !isSoftwareGl;
+        m.receiveShadow = true;
+      });
+      holder.add(backUpper, frontUpper, leftUpper, rightUpper);
+      disposables.push(fbUpperGeo, sideUpperGeo);
+
+      // 4. Steep Alpine Slate Gable Roof with Layered Snow & Icicles
       holder.add(
-        buildEnclosedGableRoof(w, d, 0.38 + wallH, 4.9, thCopperPatinaMat, thCharcoalTrimMat, copperMat, disposables, !isSoftwareGl)
+        buildEnclosedGableRoof(w + 0.5, d + 0.5, 0.44 + wallH, 5.25, thSlateMat, thWalnutMat, thCharcoalTrimMat, disposables, !isSoftwareGl)
       );
+      addYukonSnowAndIcicles(holder, w + 0.5, d + 0.5, 0.44 + wallH, 5.25, disposables);
 
-      const porticoGeo = makeBeveledSlab(2.4, 0.14, 1.35, 0.02);
-      const portico = new THREE.Mesh(porticoGeo, thCopperPatinaMat);
-      portico.position.set(0, 2.72, hd + 0.6);
-      const postGeo = new THREE.CylinderGeometry(0.1, 0.12, 2.34, 8);
-      for (const px of [-1.05, 1.05]) {
-        const post = new THREE.Mesh(postGeo, thGraniteMat);
-        post.position.set(px, 1.54, hd + 1.05);
-        holder.add(post);
+      // 5. Glazed Ridge Observatory Monitor / Cupola with Warm Transoms & Snow Cap
+      const monBaseGeo = makeBeveledSlab(2.2, 0.55, 2.0, 0.02);
+      const monBase = new THREE.Mesh(monBaseGeo, thWalnutMat);
+      monBase.position.set(0, 5.25, 0);
+      const monGlassGeo = makeBeveledSlab(2.05, 0.38, 1.85, 0.015);
+      const monGlass = new THREE.Mesh(monGlassGeo, warmGlassMat);
+      monGlass.position.set(0, 5.48, 0);
+      const monRoofGeo = makeBeveledSlab(2.5, 0.14, 2.3, 0.02);
+      const monRoof = new THREE.Mesh(monRoofGeo, thSlateMat);
+      monRoof.position.set(0, 5.75, 0);
+      const monSnowGeo = makeBeveledSlab(2.4, 0.12, 2.2, 0.03);
+      const monSnow = new THREE.Mesh(monSnowGeo, yukonSnowLayerMat);
+      monSnow.position.set(0, 5.86, 0);
+      holder.add(monBase, monGlass, monRoof, monSnow);
+      disposables.push(monBaseGeo, monGlassGeo, monRoofGeo, monSnowGeo);
+
+      // 6. Overhanging Heavy Timber Portico with Snow-Laden Pitched Roof & Icicles
+      const porticoW = 2.8;
+      const porticoD = 1.45;
+      const porticoY = 2.95;
+      const porticoZ = hd + 0.72;
+      const portRoofGeo = makeBeveledSlab(porticoW + 0.3, 0.14, porticoD + 0.25, 0.02);
+      const portRoof = new THREE.Mesh(portRoofGeo, thSlateMat);
+      portRoof.position.set(0, porticoY, porticoZ);
+      portRoof.rotation.x = 0.18;
+      holder.add(portRoof);
+      disposables.push(portRoofGeo);
+      addYukonMonoSlopeSnowAndIcicles(holder, porticoW + 0.3, porticoD + 0.25, porticoY, porticoZ, 0.18, disposables);
+
+      // Portico Heavy Timber Posts on Basalt Pedestals
+      const colBaseGeo = makeBeveledSlab(0.32, 0.55, 0.32, 0.02);
+      const colPostGeo = new THREE.CylinderGeometry(0.1, 0.11, 2.05, 8);
+      for (const px of [-1.22, 1.22]) {
+        const cb = new THREE.Mesh(colBaseGeo, thGraniteMat);
+        cb.position.set(px, 0.44 + 0.275, hd + 1.25);
+        const cp = new THREE.Mesh(colPostGeo, thWalnutMat);
+        cp.position.set(px, 0.44 + 0.55 + 1.025, hd + 1.25);
+        holder.add(cb, cp);
       }
-      holder.add(portico);
-      disposables.push(porticoGeo, postGeo);
+      disposables.push(colBaseGeo, colPostGeo);
 
-      const door = buildHeavyEntryDoor(1.24, 2.18, thWalnutMat, materials.brassAccent, materials, disposables, warmGlassMat);
-      door.position.set(0, 0.38, hd + 0.02);
+      // 7. Heavy Entry Door & Tall Double-Height Mullioned Architectural Glass Bays
+      const door = buildHeavyEntryDoor(1.3, 2.32, thWalnutMat, materials.brassAccent, materials, disposables, warmGlassMat);
+      door.position.set(0, 0.44, hd + 0.02);
       holder.add(door);
 
-      for (const wx of [-1.85, 1.85]) {
-        const win = buildFramedWindow(1.05, 1.1, creamTrimMat, warmGlassMat, disposables, true, thGraniteMat);
-        win.position.set(wx, 1.78, hd + 0.02);
+      for (const wx of [-2.05, 2.05]) {
+        const win = buildFramedWindow(1.22, 1.55, thCharcoalTrimMat, warmGlassMat, disposables, true, thGraniteMat);
+        win.position.set(wx, 1.95, hd + 0.02);
         holder.add(win);
       }
 
-      // Outdoor Brass Surveyor Transit beside Entry Portico
-      const triHeadGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.07, 10);
-      const scopeGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.44, 10);
+      // 8. Field Map Drafting Bench under Portico
+      const benchGeo = makeBeveledSlab(0.95, 0.08, 0.48, 0.01);
+      const benchLegGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.72, 6);
+      const bench = new THREE.Mesh(benchGeo, thWalnutMat);
+      bench.position.set(-1.82, 0.44 + 0.72, hd + 0.55);
+      const mapRollGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.65, 8);
+      mapRollGeo.rotateZ(Math.PI * 0.5);
+      const mapRoll = new THREE.Mesh(mapRollGeo, materials.canvasTent);
+      mapRoll.position.set(-1.82, 0.44 + 0.8, hd + 0.55);
+      holder.add(bench, mapRoll);
+      for (const bx of [-0.38, 0.38]) {
+        const bl = new THREE.Mesh(benchLegGeo, materials.rifleSteel);
+        bl.position.set(-1.82 + bx, 0.44 + 0.36, hd + 0.55);
+        holder.add(bl);
+      }
+      disposables.push(benchGeo, benchLegGeo, mapRollGeo);
+
+      // 9. Outdoor Brass Surveyor Transit on Timber Tripod
+      const triHeadGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.08, 10);
+      const scopeGeo = new THREE.CylinderGeometry(0.038, 0.045, 0.48, 10);
       scopeGeo.rotateX(Math.PI / 2);
-      const triLegGeo = new THREE.CylinderGeometry(0.018, 0.012, 1.25, 6);
       const triHead = new THREE.Mesh(triHeadGeo, materials.brassAccent);
-      triHead.position.set(1.85, 1.48, hd + 0.65);
+      triHead.position.set(1.95, 1.52, hd + 0.75);
       const scope = new THREE.Mesh(scopeGeo, materials.brassAccent);
-      scope.position.set(1.85, 1.56, hd + 0.65);
+      scope.position.set(1.95, 1.61, hd + 0.75);
       holder.add(triHead, scope);
+      const triLegGeo = new THREE.CylinderGeometry(0.02, 0.014, 1.3, 6);
       for (let i = 0; i < 3; i++) {
         const ang = (i / 3) * Math.PI * 2;
         const leg = new THREE.Mesh(triLegGeo, thWalnutMat);
-        leg.position.set(1.85 + Math.cos(ang) * 0.18, 0.96, hd + 0.65 + Math.sin(ang) * 0.18);
+        leg.position.set(1.95 + Math.cos(ang) * 0.2, 0.98, hd + 0.75 + Math.sin(ang) * 0.2);
         leg.rotation.z = Math.cos(ang) * 0.24;
         leg.rotation.x = -Math.sin(ang) * 0.24;
         holder.add(leg);
       }
       disposables.push(triHeadGeo, scopeGeo, triLegGeo);
 
+      // 10. Signboard & Brass Alpine Lanterns
       const sign = buildHangingSignboard(
         'ALPINE SURVEY HALL',
-        '7-TIER ESTATES · PERKS',
+        'TERRAIN & ESTATE PERKS',
         '#1b2a27',
         '#d9a441',
         '#f4efe4',
         materials,
         disposables
       );
-      sign.position.set(0, 3.24, hd + 1.08);
+      sign.position.set(0, 3.42, hd + 1.32);
       holder.add(sign);
-      buildLanternFixture(-1.05, 2.38, hd + 1.05, holder);
-      buildLanternFixture(1.05, 2.38, hd + 1.05, holder);
+      buildLanternFixture(-1.22, 2.45, hd + 1.25, holder);
+      buildLanternFixture(1.22, 2.45, hd + 1.25, holder);
       return;
     }
     if (isTianShan) {
@@ -2505,76 +2717,147 @@ export function createCampSystem(
   // =========================================================================
   placeStation('taxidermist', Math.PI * 1.12, 13.9, (holder) => {
     if (isThunderhead) {
-      const w = 6.0;
-      const d = 5.1;
+      // THUNDERHEAD PRESERVATION HALL & ALPINE TAXIDERMY STUDIO
+      // Basalt stone dado, heavy corner buttresses, dark walnut timber framing,
+      // high-bay glazed clerestory monitor with snow cap, steep slate roof with icicles, and studio curing props
+      const w = 6.2;
+      const d = 5.2;
       const hw = w * 0.5;
       const hd = d * 0.5;
-      const wallH = 2.95;
+      const wallH = 3.1;
 
-      const plinthGeo = makeBeveledSlab(w + 0.36, 0.38, d + 0.36, 0.03);
+      // 1. Basalt Ashlar Foundation & Front Threshold Step
+      const plinthGeo = makeBeveledSlab(w + 0.6, 0.44, d + 0.85, 0.035);
       const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
-      plinth.position.y = 0.19;
+      plinth.position.set(0, 0.22, 0.2);
       plinth.receiveShadow = true;
-      holder.add(plinth);
-      disposables.push(plinthGeo);
+      const stepGeo = makeBeveledSlab(2.4, 0.22, 0.75, 0.02);
+      const step = new THREE.Mesh(stepGeo, thGraniteMat);
+      step.position.set(0, 0.11, hd + 0.58);
+      step.receiveShadow = true;
+      holder.add(plinth, step);
+      disposables.push(plinthGeo, stepGeo);
 
-      const fbWallGeo = makeBeveledSlab(w, wallH, 0.24, 0.015);
-      const sideWallGeo = makeBeveledSlab(0.24, wallH, d, 0.015);
-      const backWall = new THREE.Mesh(fbWallGeo, materials.cedarWood);
-      backWall.position.set(0, 0.38 + wallH * 0.5, -hd + 0.12);
-      const frontWall = new THREE.Mesh(fbWallGeo, materials.cedarWood);
-      frontWall.position.set(0, 0.38 + wallH * 0.5, hd - 0.12);
-      const leftWall = new THREE.Mesh(sideWallGeo, materials.cedarWood);
-      leftWall.position.set(-hw + 0.12, 0.38 + wallH * 0.5, 0);
-      const rightWall = new THREE.Mesh(sideWallGeo, materials.cedarWood);
-      rightWall.position.set(hw - 0.12, 0.38 + wallH * 0.5, 0);
-      holder.add(backWall, frontWall, leftWall, rightWall);
-      disposables.push(fbWallGeo, sideWallGeo);
+      // 2. Lower Basalt Stone Dado (1.25m height)
+      const dadoGeo = makeBeveledSlab(w + 0.1, 1.25, d + 0.1, 0.02);
+      const dado = new THREE.Mesh(dadoGeo, thGraniteMat);
+      dado.position.set(0, 0.44 + 0.625, 0);
+      dado.castShadow = !isSoftwareGl;
+      dado.receiveShadow = true;
+      holder.add(dado);
+      disposables.push(dadoGeo);
 
+      // 3. Heavy Basalt Corner Buttresses
+      const buttressGeo = makeBeveledSlab(0.5, 2.85, 0.5, 0.025);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const buttress = new THREE.Mesh(buttressGeo, thGraniteMat);
+          buttress.position.set(sx * (hw - 0.2), 0.44 + 1.425, sz * (hd - 0.2));
+          buttress.castShadow = !isSoftwareGl;
+          buttress.receiveShadow = true;
+          holder.add(buttress);
+        }
+      }
+      disposables.push(buttressGeo);
+
+      // 4. Upper Weathered Dark Walnut Studio Framing
+      const fbUpperGeo = makeBeveledSlab(w, wallH - 1.25, 0.22, 0.015);
+      const sideUpperGeo = makeBeveledSlab(0.22, wallH - 1.25, d, 0.015);
+      const backUpper = new THREE.Mesh(fbUpperGeo, thWalnutMat);
+      backUpper.position.set(0, 0.44 + 1.25 + (wallH - 1.25) * 0.5, -hd + 0.11);
+      const frontUpper = new THREE.Mesh(fbUpperGeo, thWalnutMat);
+      frontUpper.position.set(0, 0.44 + 1.25 + (wallH - 1.25) * 0.5, hd - 0.11);
+      const leftUpper = new THREE.Mesh(sideUpperGeo, thWalnutMat);
+      leftUpper.position.set(-hw + 0.11, 0.44 + 1.25 + (wallH - 1.25) * 0.5, 0);
+      const rightUpper = new THREE.Mesh(sideUpperGeo, thWalnutMat);
+      rightUpper.position.set(hw - 0.11, 0.44 + 1.25 + (wallH - 1.25) * 0.5, 0);
+      [backUpper, frontUpper, leftUpper, rightUpper].forEach((m) => {
+        m.castShadow = !isSoftwareGl;
+        m.receiveShadow = true;
+      });
+      holder.add(backUpper, frontUpper, leftUpper, rightUpper);
+      disposables.push(fbUpperGeo, sideUpperGeo);
+
+      // Timber girt dividing band
+      const girtGeo = makeBeveledSlab(w + 0.14, 0.16, d + 0.14, 0.015);
+      const girt = new THREE.Mesh(girtGeo, thCharcoalTrimMat);
+      girt.position.set(0, 0.44 + 1.25, 0);
+      holder.add(girt);
+      disposables.push(girtGeo);
+
+      // 5. Steep Alpine Slate Gable Roof with Layered Snow & Icicles
       holder.add(
-        buildEnclosedGableRoof(w, d, 0.38 + wallH, 4.95, thSlateMat, thWalnutMat, thCopperPatinaMat, disposables, !isSoftwareGl)
+        buildEnclosedGableRoof(w + 0.5, d + 0.5, 0.44 + wallH, 5.2, thSlateMat, thWalnutMat, thCharcoalTrimMat, disposables, !isSoftwareGl)
       );
+      addYukonSnowAndIcicles(holder, w + 0.5, d + 0.5, 0.44 + wallH, 5.2, disposables);
 
-      // Raised Skylight Monitor Ridge on Roof
-      const monWallGeo = makeBeveledSlab(2.4, 0.55, 2.2, 0.02);
-      const monWall = new THREE.Mesh(monWallGeo, thWalnutMat);
-      monWall.position.set(0, 4.95, 0);
-      const monCapGeo = makeBeveledSlab(2.7, 0.14, 2.5, 0.02);
-      const monCap = new THREE.Mesh(monCapGeo, thCopperPatinaMat);
-      monCap.position.set(0, 5.28, 0);
-      holder.add(monWall, monCap);
-      disposables.push(monWallGeo, monCapGeo);
+      // 6. Raised North-Light Studio Clerestory Skylight Monitor Ridge with Snow Cap
+      const monBaseGeo = makeBeveledSlab(2.6, 0.6, 2.2, 0.02);
+      const monBase = new THREE.Mesh(monBaseGeo, thWalnutMat);
+      monBase.position.set(0, 5.2, 0);
+      const monGlassGeo = makeBeveledSlab(2.45, 0.42, 2.05, 0.015);
+      const monGlass = new THREE.Mesh(monGlassGeo, warmGlassMat);
+      monGlass.position.set(0, 5.45, 0);
+      const monRoofGeo = makeBeveledSlab(2.9, 0.14, 2.5, 0.02);
+      const monRoof = new THREE.Mesh(monRoofGeo, thSlateMat);
+      monRoof.position.set(0, 5.72, 0);
+      const monSnowGeo = makeBeveledSlab(2.8, 0.14, 2.4, 0.035);
+      const monSnow = new THREE.Mesh(monSnowGeo, yukonSnowLayerMat);
+      monSnow.position.set(0, 5.84, 0);
+      holder.add(monBase, monGlass, monRoof, monSnow);
+      disposables.push(monBaseGeo, monGlassGeo, monRoofGeo, monSnowGeo);
 
-      const door = buildHeavyEntryDoor(1.24, 2.18, thWalnutMat, materials.brassAccent, materials, disposables, frostedGlassMat);
-      door.position.set(0, 0.38, hd + 0.02);
+      // 7. Heavy Entry Door & Tall Mullioned Studio Windows
+      const door = buildHeavyEntryDoor(1.3, 2.26, thWalnutMat, materials.brassAccent, materials, disposables, frostedGlassMat);
+      door.position.set(0, 0.44, hd + 0.02);
       holder.add(door);
 
-      for (const wx of [-1.85, 1.85]) {
-        const win = buildFramedWindow(1.1, 1.15, thWalnutMat, frostedGlassMat, disposables, true, thGraniteMat);
-        win.position.set(wx, 1.76, hd + 0.02);
+      for (const wx of [-1.95, 1.95]) {
+        const win = buildFramedWindow(1.18, 1.45, thCharcoalTrimMat, warmGlassMat, disposables, true, thGraniteMat);
+        win.position.set(wx, 1.9, hd + 0.02);
         holder.add(win);
       }
 
-      // Outdoor Supply Crate & Tanning Cask Only (ZERO exterior animal mounts!)
-      const supplyCrate = buildWoodCrate(0.92, 0.54, 0.54, materials.cedarWood, thWalnutMat, disposables);
-      supplyCrate.position.set(1.75, 0.38, hd + 0.44);
-      const tanBarrel = buildOakBarrel(materials, disposables, 0.88);
-      tanBarrel.position.set(-1.75, 0.38, hd + 0.44);
-      holder.add(supplyCrate, tanBarrel);
+      // 8. Outdoor Studio Props (Oak Curing Barrels, Tanning Frame, Supply Crate)
+      const tanBarrel1 = buildOakBarrel(materials, disposables, 0.9);
+      tanBarrel1.position.set(-1.85, 0.44, hd + 0.48);
+      const tanBarrel2 = buildOakBarrel(materials, disposables, 0.78);
+      tanBarrel2.position.set(-2.25, 0.44, hd + 0.45);
+      const crate = buildWoodCrate(0.95, 0.52, 0.54, thWalnutMat, materials.rifleSteel, disposables);
+      crate.position.set(1.95, 0.44, hd + 0.48);
+      holder.add(tanBarrel1, tanBarrel2, crate);
 
+      // Wooden Hide Drying Frame leaned beside plinth
+      const rackPostGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.9, 6);
+      const rackCrossGeo = new THREE.CylinderGeometry(0.028, 0.028, 1.1, 6);
+      rackCrossGeo.rotateZ(Math.PI * 0.5);
+      for (const rx of [-0.45, 0.45]) {
+        const rp = new THREE.Mesh(rackPostGeo, thWalnutMat);
+        rp.position.set(hw + 0.28, 1.0, rx);
+        rp.rotation.z = 0.14;
+        holder.add(rp);
+      }
+      for (const ry of [0.65, 1.25, 1.65]) {
+        const rc = new THREE.Mesh(rackCrossGeo, thWalnutMat);
+        rc.position.set(hw + 0.28 + (ry - 1.0) * 0.14, ry, 0);
+        holder.add(rc);
+      }
+      disposables.push(rackPostGeo, rackCrossGeo);
+
+      // 9. Signboard & Brass Alpine Lanterns
       const sign = buildHangingSignboard(
         'PRESERVATION HALL',
-        'TAXIDERMY · LV5+ INSTANT',
+        'TAXIDERMY & SALT CURING',
         '#252c29',
         '#d9a441',
         '#f4efe4',
         materials,
         disposables
       );
-      sign.position.set(0, 3.32, hd + 0.36);
+      sign.position.set(0, 3.42, hd + 0.38);
       holder.add(sign);
-      buildLanternFixture(-1.02, 2.38, hd + 0.06, holder);
-      buildLanternFixture(1.02, 2.38, hd + 0.06, holder);
+      buildLanternFixture(-1.08, 2.45, hd + 0.08, holder);
+      buildLanternFixture(1.08, 2.45, hd + 0.08, holder);
       return;
     }
     if (isTianShan) {
@@ -3978,163 +4261,327 @@ export function createCampSystem(
     wrapper.add(g);
 
     if (level === 1) {
-      // THUNDERHEAD LV 1: Storm-Braced Cragside Coastal Outpost Tent on Granite Skirt
-      const w = 4.6;
-      const d = 5.0;
+      // THUNDERHEAD LV 1: Compact Storm-Braced Cragside Outpost Tent on Basalt Skirt (Small & Rugged)
+      const w = 4.4;
+      const d = 4.8;
       const hw = w * 0.5;
       const hd = d * 0.5;
-      const plinthGeo = makeBeveledSlab(w + 0.85, 0.36, d + 1.15, 0.03);
+      const plinthGeo = makeBeveledSlab(w + 0.6, 0.36, d + 0.9, 0.03);
       const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
-      plinth.position.set(0, 0.18, 0.25);
+      plinth.position.set(0, 0.18, 0.2);
       plinth.receiveShadow = true;
 
       const shellShape = new THREE.Shape();
       shellShape.moveTo(-hw, 0.36);
       shellShape.lineTo(hw, 0.36);
-      shellShape.lineTo(hw * 0.85, 2.05);
-      shellShape.lineTo(0, 3.22);
-      shellShape.lineTo(-hw * 0.85, 2.05);
+      shellShape.lineTo(hw * 0.82, 1.95);
+      shellShape.lineTo(0, 3.1);
+      shellShape.lineTo(-hw * 0.82, 1.95);
       shellShape.closePath();
       const shellGeo = new THREE.ExtrudeGeometry(shellShape, { depth: d, bevelEnabled: false });
       shellGeo.translate(0, 0, -hd);
       const shell = new THREE.Mesh(shellGeo, thCanvasStormMat);
       shell.castShadow = !isSoftwareGl;
 
-      const ribGeo = makeBeveledSlab(0.14, 2.9, 0.14, 0.01);
+      const ribGeo = makeBeveledSlab(0.12, 2.8, 0.12, 0.01);
       for (const rz of [-hd + 0.2, 0, hd - 0.2]) {
         for (const sx of [-1, 1]) {
-          const rib = new THREE.Mesh(ribGeo, copperMat);
-          rib.position.set(sx * (hw - 0.16), 1.68, rz);
+          const rib = new THREE.Mesh(ribGeo, thWalnutMat);
+          rib.position.set(sx * (hw - 0.14), 1.62, rz);
           rib.rotation.z = sx * 0.24;
           g.add(rib);
         }
       }
-      const chimneyGeo = new THREE.CylinderGeometry(0.14, 0.16, 3.25, 10);
+      // Ridge snow cap blanket
+      const ridgeSnowGeo = makeBeveledSlab(0.48, 0.14, d + 0.25, 0.035);
+      const ridgeSnow = new THREE.Mesh(ridgeSnowGeo, yukonSnowLayerMat);
+      ridgeSnow.position.set(0, 3.16, 0);
+      g.add(ridgeSnow);
+
+      const chimneyGeo = new THREE.CylinderGeometry(0.12, 0.14, 3.2, 10);
       const chimney = new THREE.Mesh(chimneyGeo, materials.rifleSteel);
       chimney.position.set(-hw * 0.45, 2.1, -hd * 0.45);
-      const door = buildHeavyEntryDoor(1.18, 1.98, thWalnutMat, copperMat, materials, houseDisposables, warmGlassMat);
+      const chimCapGeo = makeBeveledSlab(0.36, 0.06, 0.36, 0.01);
+      const chimCap = new THREE.Mesh(chimCapGeo, materials.rifleSteel);
+      chimCap.position.set(-hw * 0.45, 3.72, -hd * 0.45);
+      g.add(chimCap);
+
+      const door = buildHeavyEntryDoor(1.15, 1.95, thWalnutMat, copperMat, materials, houseDisposables, warmGlassMat);
       door.position.set(0, 0.36, hd + 0.02);
       g.add(plinth, shell, chimney, door);
-      buildLanternFixture(0.88, 2.08, hd + 0.16, g);
-      houseDisposables.push(plinthGeo, shellGeo, ribGeo, chimneyGeo);
+      buildLanternFixture(0.85, 2.05, hd + 0.14, g);
+      houseDisposables.push(plinthGeo, shellGeo, ribGeo, ridgeSnowGeo, chimneyGeo, chimCapGeo);
     } else if (level === 2) {
-      // THUNDERHEAD LV 2: Pine Ridge Timber & Slate Coastal Cabin
-      const w = 6.2;
-      const d = 5.4;
+      // THUNDERHEAD LV 2: Compact Weathered Timber & Slate Alpine Shelter (Small & Cozy)
+      const w = 5.8;
+      const d = 5.0;
       const hw = w * 0.5;
       const hd = d * 0.5;
-      const wallH = 2.8;
-      const plinthGeo = makeBeveledSlab(w + 0.6, 0.44, d + 1.4, 0.035);
+      const wallH = 2.65;
+      const plinthGeo = makeBeveledSlab(w + 0.55, 0.42, d + 1.25, 0.035);
       const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
-      plinth.position.set(0, 0.22, 0.38);
-      const bodyGeo = makeBeveledSlab(w, wallH, d, 0.02);
+      plinth.position.set(0, 0.21, 0.32);
+
+      const dadoGeo = makeBeveledSlab(w + 0.08, 0.95, d + 0.08, 0.02);
+      const dado = new THREE.Mesh(dadoGeo, thGraniteMat);
+      dado.position.set(0, 0.42 + 0.475, 0);
+
+      const bodyGeo = makeBeveledSlab(w, wallH - 0.95, d, 0.02);
       const body = new THREE.Mesh(bodyGeo, thWalnutMat);
-      body.position.set(0, 0.44 + wallH * 0.5, 0);
+      body.position.set(0, 0.42 + 0.95 + (wallH - 0.95) * 0.5, 0);
       body.castShadow = !isSoftwareGl;
-      const porchRoofGeo = makeBeveledSlab(w + 0.4, 0.14, 1.45, 0.02);
-      const porchRoof = new THREE.Mesh(porchRoofGeo, thSlateMat);
-      porchRoof.position.set(0, 2.75, hd + 0.65);
-      porchRoof.rotation.x = 0.2;
-      const chimGeo = makeBeveledSlab(0.82, 4.7, 0.82, 0.025);
+
+      // Chimney with snow cap
+      const chimGeo = makeBeveledSlab(0.85, 4.8, 0.85, 0.025);
       const chim = new THREE.Mesh(chimGeo, thGraniteMat);
-      chim.position.set(hw - 0.52, 2.72, -hd + 0.65);
-      const door = buildHeavyEntryDoor(1.26, 2.15, materials.cedarWood, materials.brassAccent, materials, houseDisposables, warmGlassMat);
-      door.position.set(0, 0.44, hd + 0.02);
-      g.add(plinth, body, porchRoof, chim, door);
-      g.add(buildEnclosedGableRoof(w, d, 0.44 + wallH, 4.95, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
-      for (const wx of [-1.88, 1.88]) {
-        const win = buildFramedWindow(1.06, 1.08, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+      chim.position.set(hw - 0.45, 2.6, -hd + 0.65);
+      const chimSnowGeo = makeBeveledSlab(1.05, 0.12, 1.05, 0.03);
+      const chimSnow = new THREE.Mesh(chimSnowGeo, yukonSnowLayerMat);
+      chimSnow.position.set(hw - 0.45, 5.06, -hd + 0.65);
+
+      // Entry Stoop with Firewood Stack
+      const stoopRoofGeo = makeBeveledSlab(2.2, 0.12, 1.2, 0.02);
+      const stoopRoof = new THREE.Mesh(stoopRoofGeo, thSlateMat);
+      stoopRoof.position.set(0, 2.65, hd + 0.55);
+      stoopRoof.rotation.x = 0.2;
+      addYukonMonoSlopeSnowAndIcicles(g, 2.2, 1.2, 2.65, hd + 0.55, 0.2, houseDisposables);
+
+      // Split firewood stack beside door
+      const logGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.9, 6);
+      logGeo.rotateZ(Math.PI * 0.5);
+      for (let ly = 0; ly < 3; ly++) {
+        for (let lz = 0; lz < 2; lz++) {
+          const log = new THREE.Mesh(logGeo, materials.cedarWood);
+          log.position.set(-1.85, 0.42 + 0.06 + ly * 0.11, hd + 0.35 + lz * 0.12);
+          g.add(log);
+        }
+      }
+
+      const door = buildHeavyEntryDoor(1.22, 2.12, thWalnutMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.42, hd + 0.02);
+      g.add(plinth, dado, body, chim, chimSnow, stoopRoof, door);
+      g.add(buildEnclosedGableRoof(w + 0.4, d + 0.4, 0.42 + wallH, 4.95, thSlateMat, thWalnutMat, thCharcoalTrimMat, houseDisposables, !isSoftwareGl));
+      addYukonSnowAndIcicles(g, w + 0.4, d + 0.4, 0.42 + wallH, 4.95, houseDisposables);
+
+      for (const wx of [-1.82, 1.82]) {
+        const win = buildFramedWindow(1.05, 1.12, thCharcoalTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
         win.position.set(wx, 1.82, hd + 0.02);
         g.add(win);
       }
-      buildLanternFixture(-0.98, 2.34, hd + 1.0, g);
-      buildLanternFixture(0.98, 2.34, hd + 1.0, g);
-      houseDisposables.push(plinthGeo, bodyGeo, porchRoofGeo, chimGeo);
+      buildLanternFixture(-0.95, 2.32, hd + 0.9, g);
+      buildLanternFixture(0.95, 2.32, hd + 0.9, g);
+      houseDisposables.push(plinthGeo, dadoGeo, bodyGeo, chimGeo, chimSnowGeo, stoopRoofGeo, logGeo);
     } else if (level === 3) {
-      // THUNDERHEAD LV 3: Alpine Stone & Cedar Two-Story Chalet + Side Wing
-      const w = 7.4;
-      const d = 6.2;
-      const hw = w * 0.5;
-      const hd = d * 0.5;
-      const wallH = 3.65;
-      const plinthGeo = makeBeveledSlab(w + 0.8, 0.52, d + 1.65, 0.035);
-      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
-      plinth.position.set(0, 0.26, 0.45);
-      const lowerGeo = makeBeveledSlab(w, 1.6, d, 0.02);
-      const lower = new THREE.Mesh(lowerGeo, thGraniteMat);
-      lower.position.set(0, 1.32, 0);
-      const upperGeo = makeBeveledSlab(w - 0.1, wallH - 1.5, d - 0.1, 0.02);
-      const upper = new THREE.Mesh(upperGeo, materials.cedarWood);
-      upper.position.set(0, 2.12 + (wallH - 1.5) * 0.5, 0);
-      const wingGeo = makeBeveledSlab(2.8, 3.0, 4.4, 0.02);
-      const wing = new THREE.Mesh(wingGeo, thWalnutMat);
-      wing.position.set(hw + 1.15, 2.02, -0.35);
-      const chimGeo = makeBeveledSlab(0.95, 5.8, 0.95, 0.03);
-      const chim = new THREE.Mesh(chimGeo, thGraniteMat);
-      chim.position.set(-hw + 0.48, 3.3, -hd + 0.72);
-      const door = buildHeavyEntryDoor(1.38, 2.28, thWalnutMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
-      door.position.set(0, 0.52, hd + 0.02);
-      g.add(plinth, lower, upper, wing, chim, door);
-      g.add(buildEnclosedGableRoof(w, d, 0.52 + wallH, 6.2, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
-      g.add(buildEnclosedGableRoof(2.8, 4.4, 3.52, 4.85, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
-      for (const wx of [-2.25, 2.25]) {
-        const w1 = buildFramedWindow(1.18, 1.15, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
-        w1.position.set(wx, 1.9, hd + 0.02);
-        const w2 = buildFramedWindow(1.05, 0.95, creamTrimMat, warmGlassMat, houseDisposables, false);
-        w2.position.set(wx * 0.72, 3.72, hd + 0.02);
-        g.add(w1, w2);
-      }
-      buildLanternFixture(-1.05, 2.52, hd + 1.0, g);
-      buildLanternFixture(1.05, 2.52, hd + 1.0, g);
-      houseDisposables.push(plinthGeo, lowerGeo, upperGeo, wingGeo, chimGeo);
-    } else if (level === 4) {
-      // THUNDERHEAD LV 4: Layton Crest Mountain Lodge (Stone Plinth, Vaulted Portico, Twin Chimneys)
-      const w = 8.6;
+      // THUNDERHEAD LV 3: Sovereign Two-Story Alpine Timber Chalet (Grand Hall Footprint)
+      const w = 8.2;
       const d = 6.8;
       const hw = w * 0.5;
       const hd = d * 0.5;
       const wallH = 4.25;
-      const plinthGeo = makeBeveledSlab(w + 1.1, 0.58, d + 2.0, 0.04);
+      const peakH = 6.95;
+
+      // 1. Basalt Ashlar Terrace & Approach Steps
+      const plinthGeo = makeBeveledSlab(w + 0.9, 0.52, d + 1.85, 0.035);
       const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
-      plinth.position.set(0, 0.29, 0.55);
-      const bodyGeo = makeBeveledSlab(w, wallH, d, 0.02);
-      const body = new THREE.Mesh(bodyGeo, thWalnutMat);
-      body.position.set(0, 0.58 + wallH * 0.5, 0);
-      const stoneDadoGeo = makeBeveledSlab(w + 0.14, 1.55, d + 0.14, 0.02);
-      const stoneDado = new THREE.Mesh(stoneDadoGeo, thGraniteMat);
-      stoneDado.position.set(0, 1.35, 0);
-      const porchRoofGeo = makeBeveledSlab(w + 0.6, 0.18, 2.1, 0.02);
-      const porchRoof = new THREE.Mesh(porchRoofGeo, thCopperPatinaMat);
-      porchRoof.position.set(0, 3.28, hd + 0.96);
-      porchRoof.rotation.x = 0.18;
-      const chimGeo = makeBeveledSlab(1.0, 6.8, 1.0, 0.03);
+      plinth.position.set(0, 0.26, 0.5);
+      plinth.receiveShadow = true;
+      const stepGeo = makeBeveledSlab(3.0, 0.24, 0.8, 0.02);
+      const step = new THREE.Mesh(stepGeo, thGraniteMat);
+      step.position.set(0, 0.12, hd + 1.35);
+      step.receiveShadow = true;
+      g.add(plinth, step);
+
+      // 2. Battered Basalt Ashlar Lower Story (1.85m height)
+      const lowerGeo = makeBeveledSlab(w + 0.1, 1.85, d + 0.1, 0.025);
+      const lower = new THREE.Mesh(lowerGeo, thGraniteMat);
+      lower.position.set(0, 0.52 + 0.925, 0);
+      lower.castShadow = !isSoftwareGl;
+      lower.receiveShadow = true;
+      g.add(lower);
+
+      // 3. Basalt Corner Buttresses
+      const buttGeo = makeBeveledSlab(0.55, 3.4, 0.55, 0.025);
       for (const sx of [-1, 1]) {
-        const ch = new THREE.Mesh(chimGeo, thGraniteMat);
-        ch.position.set(sx * (hw - 0.42), 3.68, -1.2);
-        g.add(ch);
+        for (const sz of [-1, 1]) {
+          const butt = new THREE.Mesh(buttGeo, thGraniteMat);
+          butt.position.set(sx * (hw - 0.22), 0.52 + 1.7, sz * (hd - 0.22));
+          g.add(butt);
+        }
       }
-      const door = buildHeavyEntryDoor(1.5, 2.42, thCharcoalTrimMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
-      door.position.set(0, 0.58, hd + 0.02);
-      g.add(plinth, body, stoneDado, porchRoof, door);
-      g.add(buildEnclosedGableRoof(w, d, 0.58 + wallH, 7.1, thSlateMat, thWalnutMat, thCopperPatinaMat, houseDisposables, !isSoftwareGl));
-      for (const wx of [-2.75, 2.75]) {
-        const w1 = buildFramedWindow(1.36, 1.32, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
-        w1.position.set(wx, 1.98, hd + 0.02);
-        const w2 = buildFramedWindow(1.22, 1.08, creamTrimMat, warmGlassMat, houseDisposables, false);
-        w2.position.set(wx, 3.92, hd + 0.02);
+
+      // 4. Upper Story Dark Walnut Timber Framing
+      const upperGeo = makeBeveledSlab(w, wallH - 1.85, d, 0.02);
+      const upper = new THREE.Mesh(upperGeo, thWalnutMat);
+      upper.position.set(0, 0.52 + 1.85 + (wallH - 1.85) * 0.5, 0);
+      upper.castShadow = !isSoftwareGl;
+      g.add(upper);
+
+      // 5. Cantilevered Upper Timber Balcony overlooking camp
+      const balcFloorGeo = makeBeveledSlab(w * 0.65, 0.14, 1.3, 0.02);
+      const balcFloor = new THREE.Mesh(balcFloorGeo, thWalnutMat);
+      balcFloor.position.set(0, 0.52 + 1.85, hd + 0.55);
+      const balcRailGeo = makeBeveledSlab(w * 0.65, 0.85, 0.08, 0.015);
+      const balcRail = new THREE.Mesh(balcRailGeo, thCharcoalTrimMat);
+      balcRail.position.set(0, 0.52 + 1.85 + 0.46, hd + 1.15);
+      g.add(balcFloor, balcRail);
+
+      // 6. Massive Basalt Stone Hearth Chimney
+      const chimGeo = makeBeveledSlab(1.15, peakH + 0.7, 1.15, 0.035);
+      const chim = new THREE.Mesh(chimGeo, thGraniteMat);
+      chim.position.set(-hw + 0.52, (peakH + 0.7) * 0.5, -0.65);
+      const chimCapGeo = makeBeveledSlab(1.4, 0.18, 1.4, 0.025);
+      const chimCap = new THREE.Mesh(chimCapGeo, thGraniteMat);
+      chimCap.position.set(-hw + 0.52, peakH + 0.78, -0.65);
+      const chimSnowGeo = makeBeveledSlab(1.35, 0.14, 1.35, 0.035);
+      const chimSnow = new THREE.Mesh(chimSnowGeo, yukonSnowLayerMat);
+      chimSnow.position.set(-hw + 0.52, peakH + 0.92, -0.65);
+      g.add(chim, chimCap, chimSnow);
+
+      // 7. Covered Timber Veranda Porch with Snow-Laden Pitched Roof & Icicles
+      const porchRoofGeo = makeBeveledSlab(w + 0.5, 0.16, 1.9, 0.02);
+      const porchRoof = new THREE.Mesh(porchRoofGeo, thSlateMat);
+      porchRoof.position.set(0, 3.25, hd + 0.95);
+      porchRoof.rotation.x = 0.18;
+      g.add(porchRoof);
+      addYukonMonoSlopeSnowAndIcicles(g, w + 0.5, 1.9, 3.25, hd + 0.95, 0.18, houseDisposables);
+
+      // Porch Heavy Timber Posts on Basalt Pedestals
+      const postBaseGeo = makeBeveledSlab(0.36, 0.65, 0.36, 0.02);
+      const postColGeo = new THREE.CylinderGeometry(0.11, 0.13, 2.25, 8);
+      for (const px of [-hw + 0.45, -1.35, 1.35, hw - 0.45]) {
+        const pb = new THREE.Mesh(postBaseGeo, thGraniteMat);
+        pb.position.set(px, 0.52 + 0.325, hd + 1.65);
+        const pc = new THREE.Mesh(postColGeo, thWalnutMat);
+        pc.position.set(px, 0.52 + 0.65 + 1.125, hd + 1.65);
+        g.add(pb, pc);
+      }
+
+      // 8. Steep Alpine Slate Gable Roof with Layered Snow & Icicles
+      g.add(buildEnclosedGableRoof(w + 0.5, d + 0.5, 0.52 + wallH, peakH, thSlateMat, thWalnutMat, thCharcoalTrimMat, houseDisposables, !isSoftwareGl));
+      addYukonSnowAndIcicles(g, w + 0.5, d + 0.5, 0.52 + wallH, peakH, houseDisposables);
+
+      // 9. Tall Double-Height Mullioned Architectural Glass & Heavy Door
+      const door = buildHeavyEntryDoor(1.42, 2.38, thWalnutMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.52, hd + 0.02);
+      g.add(door);
+
+      for (const wx of [-2.45, 2.45]) {
+        const w1 = buildFramedWindow(1.32, 1.45, thCharcoalTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        w1.position.set(wx, 1.95, hd + 0.02);
+        const w2 = buildFramedWindow(1.18, 1.25, thCharcoalTrimMat, warmGlassMat, houseDisposables, false);
+        w2.position.set(wx * 0.75, 3.75, hd + 0.02);
         g.add(w1, w2);
       }
-      buildLanternFixture(-1.12, 2.68, hd + 1.65, g);
-      buildLanternFixture(1.12, 2.68, hd + 1.65, g);
-      houseDisposables.push(plinthGeo, bodyGeo, stoneDadoGeo, porchRoofGeo, chimGeo);
-    } else {
-      // THUNDERHEAD LV 5, 6, 7: LAYTON-STYLE MULTI-WING SOVEREIGN LODGE & CROWN MANOR
-      const w = level === 5 ? 9.8 : level === 6 ? 11.2 : 12.6;
-      const d = level === 5 ? 7.2 : level === 6 ? 7.8 : 8.4;
+      buildLanternFixture(-1.12, 2.58, hd + 1.65, g);
+      buildLanternFixture(1.12, 2.58, hd + 1.65, g);
+      houseDisposables.push(plinthGeo, stepGeo, lowerGeo, buttGeo, upperGeo, balcFloorGeo, balcRailGeo, chimGeo, chimCapGeo, chimSnowGeo, porchRoofGeo, postBaseGeo, postColGeo);
+    } else if (level === 4) {
+      // THUNDERHEAD LV 4: Sovereign Mountain Lodge Manor (Grand Two-Story Timber Hall with Full Wings)
+      const w = 9.6;
+      const d = 7.6;
       const hw = w * 0.5;
       const hd = d * 0.5;
-      const wallH = level === 5 ? 4.5 : level === 6 ? 4.8 : 5.1;
-      const peakH = level === 5 ? 7.5 : level === 6 ? 8.1 : 8.8;
+      const wallH = 4.85;
+      const peakH = 8.1;
+
+      // 1. Basalt Ashlar Terrace Plinth with Dual Steps
+      const plinthGeo = makeBeveledSlab(w + 1.3, 0.62, d + 2.2, 0.04);
+      const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
+      plinth.position.set(0, 0.31, 0.65);
+      plinth.receiveShadow = true;
+      for (const sx of [-2.2, 2.2]) {
+        const stepGeo = makeBeveledSlab(2.4, 0.24, 0.85, 0.02);
+        const step = new THREE.Mesh(stepGeo, thGraniteMat);
+        step.position.set(sx, 0.12, hd + 1.65);
+        g.add(step);
+      }
+
+      // 2. Basalt Stone Lower Dado (2.0m height) with Flared Chamfer
+      const stoneDadoGeo = makeBeveledSlab(w + 0.16, 2.0, d + 0.16, 0.025);
+      const stoneDado = new THREE.Mesh(stoneDadoGeo, thGraniteMat);
+      stoneDado.position.set(0, 0.62 + 1.0, 0);
+      stoneDado.castShadow = !isSoftwareGl;
+      g.add(plinth, stoneDado);
+
+      // 3. Heavy Basalt Corner Buttresses
+      const buttGeo = makeBeveledSlab(0.65, 4.0, 0.65, 0.03);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const butt = new THREE.Mesh(buttGeo, thGraniteMat);
+          butt.position.set(sx * (hw - 0.25), 0.62 + 2.0, sz * (hd - 0.25));
+          g.add(butt);
+        }
+      }
+
+      // 4. Upper Dark Weathered Timber Structure
+      const upperGeo = makeBeveledSlab(w, wallH - 2.0, d, 0.025);
+      const upper = new THREE.Mesh(upperGeo, thWalnutMat);
+      upper.position.set(0, 0.62 + 2.0 + (wallH - 2.0) * 0.5, 0);
+      upper.castShadow = !isSoftwareGl;
+      g.add(upper);
+
+      // 5. Twin Towering Basalt Stone Hearth Chimneys with Snow Caps
+      const chimGeo = makeBeveledSlab(1.22, peakH + 0.85, 1.22, 0.035);
+      const chimCapGeo = makeBeveledSlab(1.5, 0.18, 1.5, 0.025);
+      const chimSnowGeo = makeBeveledSlab(1.42, 0.15, 1.42, 0.035);
+      for (const sx of [-1, 1]) {
+        const ch = new THREE.Mesh(chimGeo, thGraniteMat);
+        ch.position.set(sx * (hw - 0.55), (peakH + 0.85) * 0.5, -1.2);
+        const cc = new THREE.Mesh(chimCapGeo, thGraniteMat);
+        cc.position.set(sx * (hw - 0.55), peakH + 0.92, -1.2);
+        const cs = new THREE.Mesh(chimSnowGeo, yukonSnowLayerMat);
+        cs.position.set(sx * (hw - 0.55), peakH + 1.06, -1.2);
+        g.add(ch, cc, cs);
+      }
+
+      // 6. Grand Vaulted Timber Entrance Portico
+      const porticoW = 4.2;
+      const porticoD = 2.1;
+      const porticoRoofGeo = makeBeveledSlab(porticoW + 0.4, 0.18, porticoD + 0.3, 0.025);
+      const porticoRoof = new THREE.Mesh(porticoRoofGeo, thSlateMat);
+      porticoRoof.position.set(0, 3.65, hd + 1.15);
+      porticoRoof.rotation.x = 0.18;
+      g.add(porticoRoof);
+      addYukonMonoSlopeSnowAndIcicles(g, porticoW + 0.4, porticoD + 0.3, 3.65, hd + 1.15, 0.18, houseDisposables);
+
+      // Portico Pillars
+      const colBaseGeo = makeBeveledSlab(0.42, 0.75, 0.42, 0.025);
+      const colPostGeo = new THREE.CylinderGeometry(0.14, 0.16, 2.5, 8);
+      for (const px of [-porticoW * 0.45, porticoW * 0.45]) {
+        const cb = new THREE.Mesh(colBaseGeo, thGraniteMat);
+        cb.position.set(px, 0.62 + 0.375, hd + 2.05);
+        const cp = new THREE.Mesh(colPostGeo, thWalnutMat);
+        cp.position.set(px, 0.62 + 0.75 + 1.25, hd + 2.05);
+        g.add(cb, cp);
+      }
+
+      // 7. Steep Alpine Slate Roof with Layered Snow Blanket, Eave Rolls & Icicles
+      g.add(buildEnclosedGableRoof(w + 0.6, d + 0.6, 0.62 + wallH, peakH, thSlateMat, thWalnutMat, thCharcoalTrimMat, houseDisposables, !isSoftwareGl));
+      addYukonSnowAndIcicles(g, w + 0.6, d + 0.6, 0.62 + wallH, peakH, houseDisposables);
+
+      // 8. Heavy Grand Entry Door & Tall Mullioned Architectural Glass Bays
+      const door = buildHeavyEntryDoor(1.62, 2.65, thCharcoalTrimMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
+      door.position.set(0, 0.62, hd + 0.02);
+      g.add(door);
+
+      for (const wx of [-3.15, 3.15]) {
+        const w1 = buildFramedWindow(1.48, 1.62, thCharcoalTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        w1.position.set(wx, 2.15, hd + 0.02);
+        const w2 = buildFramedWindow(1.35, 1.35, thCharcoalTrimMat, warmGlassMat, houseDisposables, false);
+        w2.position.set(wx, 4.25, hd + 0.02);
+        g.add(w1, w2);
+      }
+      buildLanternFixture(-1.25, 2.85, hd + 2.05, g);
+      buildLanternFixture(1.25, 2.85, hd + 2.05, g);
+      houseDisposables.push(plinthGeo, stoneDadoGeo, buttGeo, upperGeo, chimGeo, chimCapGeo, chimSnowGeo, porticoRoofGeo, colBaseGeo, colPostGeo);
+    } else {
+      // THUNDERHEAD LV 5, 6, 7: MULTI-WING SOVEREIGN MANOR (Unified Alpine Architecture)
+      const w = level === 5 ? 10.2 : level === 6 ? 11.6 : 13.0;
+      const d = level === 5 ? 7.6 : level === 6 ? 8.2 : 8.8;
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const wallH = level === 5 ? 4.7 : level === 6 ? 5.0 : 5.3;
+      const peakH = level === 5 ? 7.8 : level === 6 ? 8.4 : 9.0;
 
       const plinthGeo = makeBeveledSlab(w + 3.2, 0.62, d + 2.4, 0.04);
       const plinth = new THREE.Mesh(plinthGeo, thGraniteMat);
@@ -4146,24 +4593,26 @@ export function createCampSystem(
       body.position.set(0, 0.62 + wallH * 0.5, 0);
       body.castShadow = !isSoftwareGl;
 
-      const stoneDadoGeo = makeBeveledSlab(w + 0.16, 1.75, d + 0.16, 0.025);
+      const stoneDadoGeo = makeBeveledSlab(w + 0.16, 1.85, d + 0.16, 0.025);
       const stoneDado = new THREE.Mesh(stoneDadoGeo, thGraniteMat);
-      stoneDado.position.set(0, 1.48, 0);
+      stoneDado.position.set(0, 1.54, 0);
       g.add(plinth, body, stoneDado);
-      g.add(buildEnclosedGableRoof(w, d, 0.62 + wallH, peakH, thSlateMat, thWalnutMat, thCopperPatinaMat, houseDisposables, !isSoftwareGl));
+      g.add(buildEnclosedGableRoof(w, d, 0.62 + wallH, peakH, thSlateMat, thWalnutMat, thCharcoalTrimMat, houseDisposables, !isSoftwareGl));
+      addYukonSnowAndIcicles(g, w, d, 0.62 + wallH, peakH, houseDisposables);
 
       // East Dedicated Trophy Gallery Wing (Lv 5+)
-      const eastWingW = 3.8;
-      const eastWingD = 5.6;
-      const eastWingH = 3.7;
+      const eastWingW = 4.0;
+      const eastWingD = 5.8;
+      const eastWingH = 3.8;
       const eastWing = new THREE.Group();
       eastWing.position.set(hw + eastWingW * 0.45, 0, -0.35);
       const ewBodyGeo = makeBeveledSlab(eastWingW, eastWingH, eastWingD, 0.02);
-      const ewBody = new THREE.Mesh(ewBodyGeo, materials.cedarWood);
+      const ewBody = new THREE.Mesh(ewBodyGeo, thWalnutMat);
       ewBody.position.y = 0.62 + eastWingH * 0.5;
       eastWing.add(ewBody);
-      eastWing.add(buildEnclosedGableRoof(eastWingW, eastWingD, 0.62 + eastWingH, 6.0, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
-      const ewWin = buildFramedWindow(1.5, 1.45, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+      eastWing.add(buildEnclosedGableRoof(eastWingW, eastWingD, 0.62 + eastWingH, 6.1, thSlateMat, thWalnutMat, thCharcoalTrimMat, houseDisposables, !isSoftwareGl));
+      addYukonSnowAndIcicles(eastWing, eastWingW, eastWingD, 0.62 + eastWingH, 6.1, houseDisposables);
+      const ewWin = buildFramedWindow(1.5, 1.45, thCharcoalTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
       ewWin.position.set(0, 2.2, eastWingD * 0.5 + 0.02);
       eastWing.add(ewWin);
       g.add(eastWing);
@@ -4172,17 +4621,18 @@ export function createCampSystem(
       if (level >= 6) {
         const westWing = new THREE.Group();
         westWing.position.set(-(hw + eastWingW * 0.45), 0, -0.35);
-        const wwBody = new THREE.Mesh(ewBodyGeo, materials.cedarWood);
+        const wwBody = new THREE.Mesh(ewBodyGeo, thWalnutMat);
         wwBody.position.y = 0.62 + eastWingH * 0.5;
         westWing.add(wwBody);
-        westWing.add(buildEnclosedGableRoof(eastWingW, eastWingD, 0.62 + eastWingH, 6.0, thSlateMat, thWalnutMat, copperMat, houseDisposables, !isSoftwareGl));
-        const wwWin = buildFramedWindow(1.5, 1.45, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        westWing.add(buildEnclosedGableRoof(eastWingW, eastWingD, 0.62 + eastWingH, 6.1, thSlateMat, thWalnutMat, thCharcoalTrimMat, houseDisposables, !isSoftwareGl));
+        addYukonSnowAndIcicles(westWing, eastWingW, eastWingD, 0.62 + eastWingH, 6.1, houseDisposables);
+        const wwWin = buildFramedWindow(1.5, 1.45, thCharcoalTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
         wwWin.position.set(0, 2.2, eastWingD * 0.5 + 0.02);
         westWing.add(wwWin);
         g.add(westWing);
       }
 
-      // Level 7 Crown Observatory Glass Cupola & North Conservatory Apse
+      // Level 7 Crown Observatory Glass Cupola
       if (level >= 7) {
         const cupBaseGeo = new THREE.CylinderGeometry(1.75, 1.9, 1.35, 8);
         const cupGlassGeo = new THREE.CylinderGeometry(1.58, 1.58, 1.15, 8);
@@ -4192,7 +4642,7 @@ export function createCampSystem(
         cupBase.position.set(0, peakH - 0.4, 0);
         const cupGlass = new THREE.Mesh(cupGlassGeo, warmGlassMat);
         cupGlass.position.set(0, peakH + 0.42, 0);
-        const cupRoof = new THREE.Mesh(cupRoofGeo, thCopperPatinaMat);
+        const cupRoof = new THREE.Mesh(cupRoofGeo, thSlateMat);
         cupRoof.position.set(0, peakH + 1.65, 0);
         const finial = new THREE.Mesh(finialGeo, materials.brassAccent);
         finial.position.set(0, peakH + 2.55, 0);
@@ -4200,7 +4650,7 @@ export function createCampSystem(
         houseDisposables.push(cupBaseGeo, cupGlassGeo, cupRoofGeo, finialGeo);
       }
 
-      const chimGeo = makeBeveledSlab(1.08, peakH + 0.9, 1.08, 0.03);
+      const chimGeo = makeBeveledSlab(1.15, peakH + 0.9, 1.15, 0.035);
       for (const sx of [-1, 1]) {
         const ch = new THREE.Mesh(chimGeo, thGraniteMat);
         ch.position.set(sx * (hw - 0.52), (peakH + 0.9) * 0.5, -1.4);
@@ -4208,9 +4658,12 @@ export function createCampSystem(
       }
 
       const verRoofGeo = makeBeveledSlab(w + 0.7, 0.2, 2.25, 0.025);
-      const verRoof = new THREE.Mesh(verRoofGeo, thCopperPatinaMat);
+      const verRoof = new THREE.Mesh(verRoofGeo, thSlateMat);
       verRoof.position.set(0, 3.45, hd + 1.02);
       verRoof.rotation.x = 0.18;
+      g.add(verRoof);
+      addYukonMonoSlopeSnowAndIcicles(g, w + 0.7, 2.25, 3.45, hd + 1.02, 0.18, houseDisposables);
+
       const colGeo = new THREE.CylinderGeometry(0.14, 0.18, 2.85, 10);
       for (const px of [-hw + 0.5, -2.5, -1.15, 1.15, 2.5, hw - 0.5]) {
         const col = new THREE.Mesh(colGeo, thGraniteMat);
@@ -4219,12 +4672,12 @@ export function createCampSystem(
       }
       const door = buildHeavyEntryDoor(1.68, 2.58, thCharcoalTrimMat, materials.brassAccent, materials, houseDisposables, warmGlassMat);
       door.position.set(0, 0.62, hd + 0.02);
-      g.add(verRoof, door);
+      g.add(door);
 
       for (const wx of [-3.25, 3.25]) {
-        const w1 = buildFramedWindow(1.48, 1.38, creamTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
+        const w1 = buildFramedWindow(1.48, 1.38, thCharcoalTrimMat, warmGlassMat, houseDisposables, true, thGraniteMat);
         w1.position.set(wx, 2.06, hd + 0.02);
-        const w2 = buildFramedWindow(1.36, 1.12, creamTrimMat, warmGlassMat, houseDisposables, false);
+        const w2 = buildFramedWindow(1.36, 1.12, thCharcoalTrimMat, warmGlassMat, houseDisposables, false);
         w2.position.set(wx, 4.18, hd + 0.02);
         g.add(w1, w2);
       }

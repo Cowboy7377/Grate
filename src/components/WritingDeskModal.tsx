@@ -7,6 +7,7 @@ import {
   Coins,
   Compass,
   FileText,
+  GitBranch,
   Plus,
   Search,
   Trash2,
@@ -15,7 +16,8 @@ import {
 import { getReserveBiomeLabel } from '../engine/reserves';
 import { getSpeciesAlmanac } from '../engine/shopNpcData';
 import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
-import { BiomeId, DeskNote, DeskState, ReserveId } from '../types/game';
+import { BiomeId, DeskNote, DeskState, HunterSkillsState, ReserveId, SkillId } from '../types/game';
+import { SkillTreeChart } from './SkillTreeChart';
 
 interface WritingDeskModalProps {
   open: boolean;
@@ -26,13 +28,16 @@ interface WritingDeskModalProps {
   currencyLabel: string;
   currencyShort: string;
   houseName: string;
+  skills: HunterSkillsState;
   deviceLayout: DeviceLayoutInfo;
   onClaimContract: (contractId: string) => { ok: boolean; msg: string };
   onUpdateNotes: (notes: DeskNote[]) => void;
+  onUpgradeSkill: (skillId: SkillId) => { ok: boolean; msg: string };
+  onResetSkills: () => { ok: boolean; msg: string };
   onClose: () => void;
 }
 
-type DeskTab = 'contracts' | 'almanac' | 'notes';
+type DeskTab = 'contracts' | 'skills' | 'almanac' | 'notes';
 
 export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
   open,
@@ -43,9 +48,12 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
   currencyLabel,
   currencyShort,
   houseName,
+  skills,
   deviceLayout,
   onClaimContract,
   onUpdateNotes,
+  onUpgradeSkill,
+  onResetSkills,
   onClose,
 }) => {
   const [tab, setTab] = useState<DeskTab>('contracts');
@@ -129,9 +137,9 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
       }`}
     >
       <div
-        className={`flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#D49B35]/40 bg-[#0D1410] shadow-2xl ${
-          isPhone ? 'max-h-[94dvh]' : 'max-h-[88vh]'
-        }`}
+        className={`flex w-full flex-col overflow-hidden rounded-2xl border border-[#D49B35]/40 bg-[#0D1410] shadow-2xl ${
+          tab === 'skills' ? 'max-w-6xl' : 'max-w-3xl'
+        } ${isPhone ? 'max-h-[94dvh]' : 'max-h-[90dvh]'}`}
       >
         {/* Header */}
         <div
@@ -189,6 +197,27 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
           >
             <Award className="h-3.5 w-3.5" />
             <span>Hunting Contracts</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('skills')}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              tab === 'skills'
+                ? 'bg-[#D49B35] text-[#0D1410]'
+                : 'bg-[#142019] text-[#9BB09F] hover:text-[#F2EFE9]'
+            }`}
+          >
+            <GitBranch className="h-3.5 w-3.5" />
+            <span>Skills Tree</span>
+            {skills.skillPoints > 0 && (
+              <span
+                className={`font-mono-tabular text-[10px] font-bold ${
+                  tab === 'skills' ? 'text-[#0D1410]' : 'text-emerald-300'
+                }`}
+              >
+                +{skills.skillPoints} SP
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -315,6 +344,16 @@ export const WritingDeskModal: React.FC<WritingDeskModalProps> = ({
                 })}
               </div>
             </div>
+          )}
+
+          {tab === 'skills' && (
+            <SkillTreeChart
+              skills={skills}
+              compact
+              onUpgradeSkill={onUpgradeSkill}
+              onResetSkills={onResetSkills}
+              onFeedback={flashFeedback}
+            />
           )}
 
           {tab === 'almanac' && (

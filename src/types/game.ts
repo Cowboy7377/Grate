@@ -23,6 +23,83 @@ export type HudLayoutPreference = 'auto' | 'phone' | 'standard';
 
 export type AnimalSpawnDensity = 'normal' | 'hard';
 
+export type SkillBranch = 'stalker' | 'marksman' | 'survival' | 'outfitter';
+
+export type SkillId =
+  // Stalker branch (5)
+  | 'trail_stride'
+  | 'ghost_step'
+  | 'soft_landing'
+  | 'scent_mask'
+  | 'wind_runner'
+  // Marksman branch (5)
+  | 'vital_precision'
+  | 'quick_hands'
+  | 'steady_breath'
+  | 'master_caller'
+  | 'apex_predator'
+  // Survival branch (5)
+  | 'iron_constitution'
+  | 'thick_hide'
+  | 'deep_lungs'
+  | 'heavy_pack'
+  | 'apex_resilience'
+  // Outfitter branch (5)
+  | 'field_barter'
+  | 'butcher_craft'
+  | 'trail_mechanic'
+  | 'master_appraiser'
+  | 'guild_patron';
+
+export interface SkillNodeSpec {
+  id: SkillId;
+  name: string;
+  shortStat: string;
+  branch: SkillBranch;
+  maxRank: number;
+  effectPerRankLabel: string;
+  summary: string;
+  requires: Array<{ id: SkillId; minRank: number }>;
+  /** Normalized 0..100 coordinates inside the branching SVG tree canvas */
+  x: number;
+  y: number;
+  accent: 'emerald' | 'amber' | 'terracotta' | 'sky';
+}
+
+export interface HunterSkillsState {
+  xp: number;
+  level: number;
+  skillPoints: number;
+  ranks: Record<SkillId, number>;
+}
+
+export interface SkillStatModifiers {
+  moveSpeedMult: number;
+  crouchSpeedMult: number;
+  staminaDrainMult: number;
+  staminaRegenMult: number;
+  maxStaminaBonus: number;
+  maxHealthBonus: number;
+  regenMult: number;
+  regenDelayBonusSec: number;
+  damageDealtMult: number;
+  vitalDamageMult: number;
+  reloadTimeMult: number;
+  swayMult: number;
+  callCooldownMult: number;
+  damageTakenMult: number;
+  noiseMult: number;
+  landingNoiseMult: number;
+  spookRadiusMult: number;
+  smallCarryBonus: number;
+  sellValueMult: number;
+  vehicleSpeedMult: number;
+  discountPct: number;
+  xpMult: number;
+  contractBonusMult: number;
+  estateBonusMult: number;
+}
+
 export type TouchLayoutMode = 'portrait' | 'landscape' | 'standard';
 
 export interface TouchElementLayout {
@@ -513,6 +590,7 @@ export interface SavedGameFile {
     ownedLandVehicles: VehicleSpecId[];
     discoveredOutposts: string[];
     discoveredWatchtowers?: string[];
+    skills?: HunterSkillsState;
   };
   playerX: number;
   playerZ: number;
@@ -529,6 +607,7 @@ export interface SavedGameFile {
   taxidermyOrders: TaxidermyOrder[];
   trophies: TrophyEntry[];
   reserveBuckets?: Partial<Record<ReserveId, ReserveBucketState>>;
+  skills?: HunterSkillsState;
 }
 
 export interface ActiveWatchtowerPrompt {
@@ -577,6 +656,7 @@ export interface HudTelemetry {
   butcherPileCarcasses: CarriedCarcass[];
   bigCarryCount: number;
   smallCarryCount: number;
+  smallCarryMax: number;
   carryUnitsUsed: number;
   carryUnitsMax: number;
   carryingCanoe: boolean;
@@ -660,4 +740,6 @@ export interface HudTelemetry {
   pointerLocked: boolean;
   activeInputSource: 'touch' | 'keyboard';
   lastNotice: string | null;
+  skills: HunterSkillsState;
+  skillModifiers: SkillStatModifiers;
 }

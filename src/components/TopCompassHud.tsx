@@ -4,6 +4,7 @@ import {
   Car,
   ChevronDown,
   Coins,
+  GitBranch,
   Heart,
   Map as MapIcon,
   Moon,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { DeviceLayoutInfo } from '../hooks/useDeviceLayout';
 import { getReserveBiomeLabel, getReserveDefinition } from '../engine/reserves';
+import { xpForNextLevel } from '../engine/skills';
 import { ControlScheme, GraphicsQuality, HudTelemetry } from '../types/game';
 
 interface TopCompassHudProps {
@@ -29,6 +31,7 @@ interface TopCompassHudProps {
   onChangeScheme: (scheme: ControlScheme) => void;
   onToggleGraphicsQuick: () => void;
   onOpenMap: () => void;
+  onOpenSkills: () => void;
   onOpenSettings: () => void;
   onOpenTrophies: () => void;
 }
@@ -56,12 +59,19 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
   onChangeScheme,
   onToggleGraphicsQuick,
   onOpenMap,
+  onOpenSkills,
   onOpenSettings,
   onOpenTrophies,
 }) => {
   const [toolsOpen, setToolsOpen] = useState(false);
 
   const windRelDeg = (telemetry.windDirectionDeg - telemetry.headingDeg + 360) % 360;
+  const skillNextXp = xpForNextLevel(telemetry.skills.level);
+  const skillXpPct = Math.max(
+    0,
+    Math.min(100, (telemetry.skills.xp / Math.max(1, skillNextXp)) * 100)
+  );
+  const unspentSp = telemetry.skills.skillPoints;
   const healthPct = Math.max(
     0,
     Math.min(100, (telemetry.health / Math.max(1, telemetry.maxHealth)) * 100)
@@ -75,10 +85,10 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
   const biomeLabel = getReserveBiomeLabel(telemetry.biome, telemetry.activeReserveId);
 
   const carryLabel = telemetry.carryingCanoe
-    ? `${reserveDef.watercraftName} (Big 1/1) · Small ${telemetry.smallCarryCount}/5`
+    ? `${reserveDef.watercraftName} (Big 1/1) · Small ${telemetry.smallCarryCount}/${telemetry.smallCarryMax}`
     : telemetry.carriedCarcasses.length === 0
       ? 'Pack Empty'
-      : `Big ${telemetry.bigCarryCount}/1 · Small ${telemetry.smallCarryCount}/5`;
+      : `Big ${telemetry.bigCarryCount}/1 · Small ${telemetry.smallCarryCount}/${telemetry.smallCarryMax}`;
 
   if (deviceLayout.isPhone) {
     const isYukon = telemetry.activeReserveId === 'glacier_basin';
@@ -176,6 +186,31 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
               <MapIcon className="h-4 w-4 text-[#D49B35]" />
               {deviceLayout.isPhoneLandscape && <span>Map</span>}
             </button>
+
+            {deviceLayout.isPhoneLandscape && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setToolsOpen(false);
+                  onOpenSkills();
+                }}
+                aria-label="Open Hunter Skills (K)"
+                className={`flex h-9 items-center justify-center gap-1 rounded-xl border px-2.5 text-[11px] font-medium active:scale-95 transition-transform whitespace-nowrap ${
+                  unspentSp > 0
+                    ? 'border-emerald-400/55 bg-[#0D1410]/88 text-emerald-300'
+                    : 'border-white/15 bg-[#0D1410]/88 text-[#F2EFE9]'
+                }`}
+              >
+                <GitBranch className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="font-mono-tabular">Lv {telemetry.skills.level}</span>
+                {unspentSp > 0 && (
+                  <span className="font-mono-tabular text-[10px] font-bold text-emerald-300">
+                    +{unspentSp}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -304,7 +339,27 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
             </div>
 
             {/* Quick Actions Row */}
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setToolsOpen(false);
+                  onOpenSkills();
+                }}
+                className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap ${
+                  unspentSp > 0
+                    ? 'border-emerald-400/55 bg-emerald-500/15 text-emerald-200'
+                    : 'border-white/15 bg-[#142019] text-[#F2EFE9]'
+                }`}
+              >
+                <GitBranch className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <span className="font-mono-tabular">
+                  Skills Lv {telemetry.skills.level}
+                  {unspentSp > 0 ? ` (+${unspentSp})` : ''}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={(e) => {
@@ -361,7 +416,7 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
   }
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-4 px-4 pt-3 sm:px-6 sm:pt-4">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 pt-[max(12px,env(safe-area-inset-top))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] sm:gap-3 sm:pt-[max(14px,env(safe-area-inset-top))] sm:pl-[max(20px,env(safe-area-inset-left))] sm:pr-[max(20px,env(safe-area-inset-right))]">
       {/* Left: Biome, Health Bar, Wind, Water/Vehicle & Carry Telemetry */}
       <div className="pointer-events-auto flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-white/15 bg-[#0D1410]/85 px-3.5 py-2 text-xs">
@@ -540,7 +595,7 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
         </div>
 
         <div
-          className="hidden items-center gap-1 rounded-xl border border-white/15 bg-[#0D1410]/85 p-1 sm:flex"
+          className="hidden items-center gap-1 rounded-xl border border-white/15 bg-[#0D1410]/85 p-1 xl:flex"
           role="group"
           aria-label="Control scheme"
         >
@@ -600,12 +655,44 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
                   : 'text-[#9BB09F]'
             }`}
           />
-          <span className="whitespace-nowrap">
+          <span className="hidden whitespace-nowrap lg:inline">
             {graphicsQuality === 'ultra_smooth'
               ? 'Ultra Smooth'
               : graphicsQuality === 'high'
                 ? 'High'
                 : 'Balanced'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onOpenSkills();
+          }}
+          aria-label="Open Hunter Skills Tree (K)"
+          title={`Hunter Skills (K) · Level ${telemetry.skills.level} · ${telemetry.skills.xp}/${skillNextXp} XP${unspentSp > 0 ? ` · ${unspentSp} SP available` : ''}`}
+          className={`relative flex h-10 shrink-0 items-center gap-1.5 overflow-hidden rounded-xl border bg-[#0D1410]/85 px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+            unspentSp > 0
+              ? 'border-emerald-400/60 text-emerald-200 hover:border-emerald-300'
+              : 'border-white/15 text-[#F2EFE9] hover:border-white/30'
+          }`}
+        >
+          <GitBranch className="h-4 w-4 shrink-0 text-emerald-400" />
+          <span className="hidden sm:inline">Skills</span>
+          <span className="font-mono-tabular text-[11px] text-[#9BB09F]">
+            L{telemetry.skills.level}
+          </span>
+          {unspentSp > 0 && (
+            <span className="font-mono-tabular text-[11px] font-bold text-emerald-300">
+              +{unspentSp}
+            </span>
+          )}
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/10">
+            <span
+              className="block h-full bg-emerald-400 transition-all duration-300"
+              style={{ width: `${skillXpPct}%` }}
+            />
           </span>
         </button>
 

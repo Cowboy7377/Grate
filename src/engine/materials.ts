@@ -745,6 +745,13 @@ export function createMaterialLibrary(
           vec3 hillyTreedCol = mix(floorCol * vec3(0.66, 0.92, 0.48), alpineGranite, clamp(max(cliffSlope, altRock * 0.72), 0.0, 0.92));
           hillyTreedCol = mix(hillyTreedCol, deepSnow, smoothstep(56.0, 78.0, vWorldPosition.y) * smoothstep(0.55, 0.82, upDot));
 
+          // Base Camp Alpine Snow Basin at (-265, 0): heavy snowpack basin across coastal plateau & framing pine slopes
+          float dCamp = length(vWorldPosition.xz - vec2(-265.0, 0.0));
+          float campSnowMask = (1.0 - smoothstep(68.0, 102.0, dCamp)) * smoothstep(0.42, 0.84, upDot);
+          float campSnowRipple = sin(vWorldPosition.x * 0.12 + cos(vWorldPosition.z * 0.09) * 2.2) * 0.5 + 0.5;
+          vec3 campBasinSnow = mix(vec3(0.86, 0.92, 0.98), vec3(0.97, 0.99, 1.0), campSnowRipple * 0.45 + 0.55);
+          hillyTreedCol = mix(hillyTreedCol, campBasinSnow, campSnowMask);
+
           // 2. Snowy Boreal Ridges: snow-draped pine floor + dark boreal soil patches + snowy crags
           float borePatch = smoothstep(0.42, 0.78, sin(vWorldPosition.x * 0.045) * cos(vWorldPosition.z * 0.045) * 0.5 + 0.5);
           vec3 borealBase = mix(deepSnow, floorCol * vec3(0.58, 0.66, 0.52), borePatch * 0.32 * smoothstep(0.75, 0.95, upDot) * (1.0 - smoothstep(18.0, 42.0, vWorldPosition.y)));

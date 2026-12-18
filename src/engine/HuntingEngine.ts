@@ -10,6 +10,7 @@ import {
   HomeFeatureModalKind,
   HousePerksState,
   HudTelemetry,
+  HunterSkillsState,
   InventoryItem,
   MapMarker,
   PlacedMount,
@@ -18,6 +19,8 @@ import {
   SavedGameFile,
   ScopeZoom,
   ShotEvaluation,
+  SkillId,
+  SkillStatModifiers,
   SpeciesId,
   Stance,
   TaxidermyOrder,
@@ -58,6 +61,18 @@ import {
   VEHICLE_CATALOG,
   WEAPON_CATALOG,
 } from './shopCatalog';
+import {
+  addXpToSkills,
+  canUpgradeSkill,
+  cloneSkillsState,
+  computeDiscountedPrice,
+  computeSkillModifiers,
+  countSpentSkillPoints,
+  createDefaultSkillsState,
+  createEmptyRanks,
+  normalizeSkillsState,
+  SKILL_NODE_MAP,
+} from './skills';
 import { createShopInteriorSystem, ShopInteriorSystem } from './shopInteriors';
 import { getShopAccessKind, getShopNpcProfile, pickReplacementContract } from './shopNpcData';
 import {
@@ -295,7 +310,10 @@ export class HuntingEngine {
   private bobPhase = 0;
   private health = 100;
   private maxHealth = 100;
+  private stamina = 100;
+  private maxStamina = 100;
   private damageRegenDelay = 0;
+  private skills: HunterSkillsState = createDefaultSkillsState();
 
   // Career, Economy, Vehicles, Calls & Discovery (per-reserve isolated except carried hotbar!)
   private coins = 0;
@@ -428,6 +446,8 @@ export class HuntingEngine {
     this.deskState = this.reserveBuckets[this.activeReserveId].deskState;
     this.housePerks = this.reserveBuckets[this.activeReserveId].housePerks;
     this.hydrateFromActiveBucket();
+    this.skills = normalizeSkillsState(save.skills, this.harvestedCount);
+    this.recalcMaxHealth(true);
 
     for (const item of [
       ...this.hotbar,
@@ -844,8 +864,110 @@ export class HuntingEngine {
       unlockedCalls: this.unlockedCalls,
       ownedLandVehicles: this.ownedLandVehicles,
       discoveredOutposts: this.discoveredOutposts,
+      skills: cloneSkillsState(this.skills),
       reserveBuckets: this.reserveBuckets,
     });
+  }
+
+  private getSkillMods(): SkillStatModifiers {
+    return computeSkillModifiers(this.skills);
+  }
+
+  private getDiscountedPrice(basePrice: number): number {
+    return computeDiscountedPrice(basePrice, this.getSkillMods().discountPct);
+  }
+
+  private recalcMaxHealth(healToFull = false): void {
+    const mods = this.getSkillMods();
+    const baseMax = this.houseLevel >= 5 ? 200 : 100;
+    const prevMax = this.maxHealth;
+    const nextMax = baseMax + mods.maxHealthBonus;
+    this.maxHealth = nextMax;
+    if (healToFull) {
+      this.health = nextMax;
+    } else if (nextMax > prevMax) {
+      this.health = Math.min(nextMax, this.health + (nextMax - prevMax));
+    } else {
+      this.health = Math.min(nextMax, this.health);
+    }
+
+    const prevStamMax = this.maxStamina;
+    const nextStamMax = 100 + mods.maxStaminaBonus;
+    this.maxStamina = nextStamMax;
+    if (healToFull) {
+      this.stamina = nextStamMax;
+    } else if (nextStamMax > prevStamMax) {
+      this.stamina = Math.min(nextStamMax, this.stamina + (nextStamMax - prevStamMax));
+    } else {
+      this.stamina = Math.min(nextStamMax, this.stamina);
+    }
+  }
+
+  private awardXp(rawXp: number, reason: string): number {
+    const mods = this.getSkillMods();
+    const res = addXpToSkills(this.skills, rawXp, mods.xpMult);
+    this.skills = res.next;
+    this.persistCareer();
+    if (res.levelsGained > 0) {
+      this.audio.playMorningAwaken();
+      const spWord = res.levelsGained === 1 ? 'Skill Point' : 'Skill Points';
+      this.setNotice(
+        `Level ${this.skills.level} Reached (+${res.levelsGained} ${spWord})! Press [K] to open Skills · +${res.xpAdded} XP (${reason})`,
+        5.2
+      );
+    }
+    return res.xpAdded;
+  }
+
+  public upgradeSkill(skillId: SkillId): { ok: boolean; msg: string } {
+    const node = SKILL_NODE_MAP[skillId];
+    if (!node) return { ok: false, msg: 'Unknown skill' };
+    if (!canUpgradeSkill(this.skills, skillId)) {
+      if ((this.skills.ranks[skillId] ?? 0) >= node.maxRank) {
+        return { ok: false, msg: `${node.name} is already maxed` };
+      }
+      if (this.skills.skillPoints <= 0) {
+        return { ok: false, msg: 'Earn more XP from hunts to unlock a Skill Point' };
+      }
+      return { ok: false, msg: `Upgrade prerequisite skills first to unlock ${node.name}` };
+    }
+    const nextRank = (this.skills.ranks[skillId] ?? 0) + 1;
+    this.skills = {
+      ...this.skills,
+      skillPoints: this.skills.skillPoints - 1,
+      ranks: {
+        ...this.skills.ranks,
+        [skillId]: nextRank,
+      },
+    };
+    this.recalcMaxHealth(false);
+    this.persistCareer();
+    this.audio.playScopeClick();
+    this.pushTelemetry();
+    return {
+      ok: true,
+      msg: `Upgraded ${node.name} to Rank ${nextRank}/${node.maxRank} (${node.shortStat})`,
+    };
+  }
+
+  public resetSkills(): { ok: boolean; msg: string } {
+    const spent = countSpentSkillPoints(this.skills);
+    if (spent === 0) {
+      return { ok: false, msg: 'No skill points allocated yet' };
+    }
+    this.skills = {
+      ...this.skills,
+      skillPoints: this.skills.skillPoints + spent,
+      ranks: createEmptyRanks(),
+    };
+    this.recalcMaxHealth(false);
+    this.persistCareer();
+    this.audio.playScopeClick();
+    this.pushTelemetry();
+    return {
+      ok: true,
+      msg: `Reset all skills — refunded ${spent} Skill ${spent === 1 ? 'Point' : 'Points'}`,
+    };
   }
 
   public createSaveSnapshot(trophies: TrophyEntry[]): SavedGameFile {
@@ -904,7 +1026,9 @@ export class HuntingEngine {
         unlockedCalls: [...this.unlockedCalls],
         ownedLandVehicles: [...this.ownedLandVehicles],
         discoveredOutposts: [...this.discoveredOutposts],
+        skills: cloneSkillsState(this.skills),
       },
+      skills: cloneSkillsState(this.skills),
       playerX: this.insideShop ? this.outdoorSavedPos.x : this.playerPos.x,
       playerZ: this.insideShop ? this.outdoorSavedPos.z : this.playerPos.z,
       outdoorSavedX: this.outdoorSavedPos.x,
@@ -1331,7 +1455,12 @@ export class HuntingEngine {
       file.harvestedCount ?? 0,
       normalizedTargetExtra?.harvestedCount ?? 0
     );
-    this.health = Math.max(10, Math.min(this.maxHealth, file.health ?? 100));
+    this.skills = normalizeSkillsState(
+      file.skills ?? file.career.skills,
+      this.harvestedCount
+    );
+    this.recalcMaxHealth(false);
+    this.health = Math.max(10, Math.min(this.maxHealth, file.health ?? this.maxHealth));
     this.stance = file.stance ?? 'standing';
     this.yaw = file.yaw ?? Math.PI * 0.1;
     this.pitch = file.pitch ?? -0.02;
@@ -1494,7 +1623,9 @@ export class HuntingEngine {
     this.carriedCarcasses = [];
     this.taxidermyOrders = [];
     this.harvestedCount = 0;
-    this.health = 100;
+    this.skills = createDefaultSkillsState();
+    this.recalcMaxHealth(true);
+    this.stamina = this.maxStamina;
     this.stance = 'standing';
     const camp = getCampCoords(this.activeReserveId);
     this.playerPos.set(
@@ -1698,16 +1829,17 @@ export class HuntingEngine {
     if (boat.motorRented) {
       return { ok: true, msg: `${boatName} is already rented for this trip — board at the dock!` };
     }
-    if (this.coins < MOTOR_BOAT_RENTAL_PRICE) {
-      return { ok: false, msg: `Need ${MOTOR_BOAT_RENTAL_PRICE} ${curLabel} to rent ${boatName}` };
+    const rentalCost = this.getDiscountedPrice(MOTOR_BOAT_RENTAL_PRICE);
+    if (this.coins < rentalCost) {
+      return { ok: false, msg: `Need ${rentalCost} ${curLabel} to rent ${boatName}` };
     }
-    this.coins -= MOTOR_BOAT_RENTAL_PRICE;
+    this.coins -= rentalCost;
     boat.motorRented = true;
     boat.motorHadCargo = false;
     this.persistCareer();
     this.audio.playScopeClick();
     this.setNotice(
-      `Rented ${boatName} for ${MOTOR_BOAT_RENTAL_PRICE} ${curShort}! Valid for 1 round trip until cargo is emptied.`,
+      `Rented ${boatName} for ${rentalCost} ${curShort}! Valid for 1 round trip until cargo is emptied.`,
       4.0
     );
     this.pushTelemetry();
@@ -1726,10 +1858,11 @@ export class HuntingEngine {
 
     const alreadyOwned = this.ownedLandVehicles.includes(specId);
     if (!alreadyOwned) {
-      if (this.coins < spec.priceCoins) {
-        return { ok: false, msg: `Need ${spec.priceCoins} ${this.getCurrencyLabel()} for ${spec.name}` };
+      const vehCost = this.getDiscountedPrice(spec.priceCoins);
+      if (this.coins < vehCost) {
+        return { ok: false, msg: `Need ${vehCost} ${this.getCurrencyLabel()} for ${spec.name}` };
       }
-      this.coins -= spec.priceCoins;
+      this.coins -= vehCost;
       this.ownedLandVehicles.push(specId);
       this.persistCareer();
     }
@@ -1762,10 +1895,11 @@ export class HuntingEngine {
     }
 
     if (mode === 'coins') {
-      if (this.coins < offer.priceCoins) {
-        return { ok: false, msg: `Need ${offer.priceCoins} ${this.getCurrencyLabel()} for ${offer.callName}` };
+      const callCost = this.getDiscountedPrice(offer.priceCoins);
+      if (this.coins < callCost) {
+        return { ok: false, msg: `Need ${callCost} ${this.getCurrencyLabel()} for ${offer.callName}` };
       }
-      this.coins -= offer.priceCoins;
+      this.coins -= callCost;
     } else {
       // Accept barter carcass from player hands OR nearby parked vehicle cargo!
       const handIdx = this.carriedCarcasses.findIndex(
@@ -1824,13 +1958,14 @@ export class HuntingEngine {
         msg: `${spec.name} is only sold in ${getReserveDefinition(spec.reserveOrigin === 'global' ? 'timberline' : spec.reserveOrigin).name}`,
       };
     }
-    if (this.coins < spec.price) {
-      return { ok: false, msg: `Need ${spec.price} ${this.getCurrencyLabel()}` };
+    const weaponCost = this.getDiscountedPrice(spec.price);
+    if (this.coins < weaponCost) {
+      return { ok: false, msg: `Need ${weaponCost} ${this.getCurrencyLabel()}` };
     }
     if (this.hotbar.every((x) => x !== null) && this.chestItems.length >= 12) {
       return { ok: false, msg: 'Hotbar (6) and Lodge Chest (12) are both full' };
     }
-    this.coins -= spec.price;
+    this.coins -= weaponCost;
     const newItem: InventoryItem = {
       uid: `wpn_${Date.now()}_${Math.floor(Math.random() * 999)}`,
       kind: 'weapon',
@@ -1861,13 +1996,14 @@ export class HuntingEngine {
         msg: `${spec.name} is only sold in ${getReserveDefinition(spec.reserveOrigin).name}`,
       };
     }
-    if (this.coins < spec.price) {
-      return { ok: false, msg: `Need ${spec.price} ${this.getCurrencyLabel()}` };
+    const scopeCost = this.getDiscountedPrice(spec.price);
+    if (this.coins < scopeCost) {
+      return { ok: false, msg: `Need ${scopeCost} ${this.getCurrencyLabel()}` };
     }
 
     const active = this.getActiveWeaponItem();
     if (active && getWeaponSpec(active.specId).supportsScope && !active.attachedScopeId) {
-      this.coins -= spec.price;
+      this.coins -= scopeCost;
       active.attachedScopeId = spec.id;
       this.syncWeaponViewModel();
       this.persistCareer();
@@ -1879,7 +2015,7 @@ export class HuntingEngine {
     if (this.hotbar.every((x) => x !== null) && this.chestItems.length >= 12) {
       return { ok: false, msg: 'Hotbar and Chest are full' };
     }
-    this.coins -= spec.price;
+    this.coins -= scopeCost;
     this.addItemToInventory({
       uid: `scp_${Date.now()}_${Math.floor(Math.random() * 999)}`,
       kind: 'scope',
@@ -2082,11 +2218,13 @@ export class HuntingEngine {
     const upgrades = getHouseUpgradesForReserve(this.activeReserveId);
     const nextSpec = upgrades.find((h) => h.level === this.houseLevel + 1);
     if (!nextSpec) return { ok: false, msg: `Already at ${upgrades[upgrades.length - 1].name} (Max Level)` };
-    if (this.coins < nextSpec.price) {
-      return { ok: false, msg: `Need ${nextSpec.price} ${this.getCurrencyLabel()}` };
+    const houseCost = this.getDiscountedPrice(nextSpec.price);
+    if (this.coins < houseCost) {
+      return { ok: false, msg: `Need ${houseCost} ${this.getCurrencyLabel()}` };
     }
-    this.coins -= nextSpec.price;
+    this.coins -= houseCost;
     this.houseLevel = nextSpec.level;
+    this.recalcMaxHealth(false);
     this.persistCareer();
     this.audio.playVitalHit();
     this.setNotice(`Upgraded home to ${nextSpec.name}!`, 4.0);
@@ -2098,10 +2236,11 @@ export class HuntingEngine {
     const idx = this.carriedCarcasses.findIndex((c) => c.id === carcassId && !c.isMountReady);
     if (idx === -1) return { ok: false, msg: 'No fresh carcass selected' };
     const carcass = this.carriedCarcasses[idx];
-    if (this.coins < carcass.taxidermyCost) {
-      return { ok: false, msg: `Need ${carcass.taxidermyCost} ${this.getCurrencyLabel()} for taxidermy` };
+    const taxiCost = this.getDiscountedPrice(carcass.taxidermyCost);
+    if (this.coins < taxiCost) {
+      return { ok: false, msg: `Need ${taxiCost} ${this.getCurrencyLabel()} for taxidermy` };
     }
-    this.coins -= carcass.taxidermyCost;
+    this.coins -= taxiCost;
     this.carriedCarcasses.splice(idx, 1);
     const totalSec = carcass.sizeClass === 'small' ? 10 : 15;
     this.taxidermyOrders.push({
@@ -2209,10 +2348,14 @@ export class HuntingEngine {
     return this.carriedCarcasses.filter((c) => c.sizeClass === 'small').length;
   }
 
+  private getSmallCarryMax(): number {
+    return SMALL_CARRY_MAX + this.getSkillMods().smallCarryBonus;
+  }
+
   private canCarrySize(sizeClass: 'small' | 'big'): boolean {
     return sizeClass === 'big'
       ? this.getBigCarryCount() < BIG_CARRY_MAX
-      : this.getSmallCarryCount() < SMALL_CARRY_MAX;
+      : this.getSmallCarryCount() < this.getSmallCarryMax();
   }
 
   private getCarryUnitsUsed(): number {
@@ -2466,7 +2609,10 @@ export class HuntingEngine {
     if (!contract.completed || contract.claimed) {
       return { ok: false, msg: 'Finish the harvest objective first' };
     }
-    this.coins += contract.rewardCoins;
+    const contractMult = this.getSkillMods().contractBonusMult;
+    const rewardCoins = Math.round(contract.rewardCoins * contractMult);
+    this.coins += rewardCoins;
+    this.awardXp(95, contract.title);
     this.persistCareer();
 
     const otherSpecies = this.deskState.contracts
@@ -2487,7 +2633,7 @@ export class HuntingEngine {
     });
     this.audio.playVitalHit();
     this.setNotice(
-      `Claimed +${contract.rewardCoins} ${this.getCurrencyLabel()} for ${contract.title}!`,
+      `Claimed +${rewardCoins} ${this.getCurrencyLabel()} for ${contract.title}!`,
       3.8
     );
     this.pushTelemetry();
@@ -2524,13 +2670,14 @@ export class HuntingEngine {
   private accrueEstateDailyDividend(): number {
     if (this.houseLevel < 4) return 0;
     const breakdown = computeEstateDailyRate(this.houseLevel, this.placedMounts);
-    if (breakdown.dailyTotal <= 0 || this.housePerks.bankedEstateDays >= 7) return 0;
+    const boostedDaily = Math.round(breakdown.dailyTotal * this.getSkillMods().estateBonusMult);
+    if (boostedDaily <= 0 || this.housePerks.bankedEstateDays >= 7) return 0;
     this.housePerks.bankedEstateDays = Math.min(7, this.housePerks.bankedEstateDays + 1);
-    this.housePerks.unclaimedEstateCoins += breakdown.dailyTotal;
+    this.housePerks.unclaimedEstateCoins += boostedDaily;
     this.housePerks.lastEstatePayoutCount = this.placedMounts.length;
-    this.housePerks.lastEstateDailyRate = breakdown.dailyTotal;
+    this.housePerks.lastEstateDailyRate = boostedDaily;
     saveHousePerksState(this.housePerks, this.activeReserveId);
-    return breakdown.dailyTotal;
+    return boostedDaily;
   }
 
   public refillAllOwnedWeaponsFree(): { ok: boolean; msg: string } {
@@ -3015,7 +3162,7 @@ export class HuntingEngine {
     const spec = getSpeciesCallSpec(call);
     this.audio.unlock();
     this.audio.playGameCall(call, false);
-    this.callCooldown = 3.6;
+    this.callCooldown = 3.6 * this.getSkillMods().callCooldownMult;
     const count = this.wildlife.attractWithCall(this.playerPos, call);
     this.setNotice(
       count > 0
@@ -3035,7 +3182,8 @@ export class HuntingEngine {
     if (cur >= spec.magSize) return;
     const foreignGun = this.isForeignFirearm(spec);
     this.isReloading = true;
-    this.reloadTimer = foreignGun ? spec.reloadSec * 1.45 : spec.reloadSec;
+    const reloadBase = foreignGun ? spec.reloadSec * 1.45 : spec.reloadSec;
+    this.reloadTimer = Math.max(0.45, reloadBase * this.getSkillMods().reloadTimeMult);
     this.isScoped = false;
     this.audio.playBoltCycle();
     const reloadPenaltyTag =
@@ -3228,7 +3376,11 @@ export class HuntingEngine {
 
     // 0. Inside Home Tent / Lodge Interactions
     if (this.insideHome) {
-      const target = this.homeInterior.checkInteraction(this.playerPos.x, this.playerPos.z);
+      const target = this.homeInterior.checkInteraction(
+        this.playerPos.x,
+        this.playerPos.z,
+        this.playerPos.y
+      );
       if (target === 'bed') {
         this.sleepUntilMorning();
         return;
@@ -3307,7 +3459,7 @@ export class HuntingEngine {
             ? this.carryingCanoe
               ? `Big game slot occupied by ${craftName}! Set watercraft down ([V]) or load it first.`
               : 'Already carrying 1 big carcass! Load into a vehicle or drop with [G].'
-            : 'Small game satchel full (5/5)! Load into a vehicle or sell at Base Camp.',
+            : `Small game satchel full (${this.getSmallCarryCount()}/${this.getSmallCarryMax()})! Load into a vehicle or sell at Base Camp.`,
           4.0
         );
         return;
@@ -3317,8 +3469,12 @@ export class HuntingEngine {
       if (harvested) {
         this.harvestedCount++;
         const mult = BIOME_REWARD_MULT[harvested.biome] ?? 1.0;
+        const harvestSkillMods = this.getSkillMods();
         const sellValue = roundToSolid5(
-          econ.baseCoins * mult * (harvested.sex === 'male' ? 1.15 : 1.0)
+          econ.baseCoins *
+            mult *
+            (harvested.sex === 'male' ? 1.15 : 1.0) *
+            harvestSkillMods.sellValueMult
         );
         const taxidermyCost = roundToSolid5(econ.taxidermyFee * (0.85 + mult * 0.15));
 
@@ -3350,6 +3506,11 @@ export class HuntingEngine {
           timeOfDay: this.timeOfDay,
         };
         this.callbacks.onHarvest(trophy);
+        const harvestXpBase = econ.sizeClass === 'big' ? 58 : 34;
+        const harvestXp = Math.round(
+          harvestXpBase * (harvested.sex === 'male' ? 1.25 : 1.0)
+        );
+        this.awardXp(harvestXp, harvested.speciesName);
 
         // Advance active Writing Desk Hunting Contracts matching harvested species
         let deskChanged = false;
@@ -3537,22 +3698,28 @@ export class HuntingEngine {
 
     // Close-range melee blade slash (Knife, Dagger, Saber)
     if (spec.category === 'knife' || spec.category === 'dagger' || spec.category === 'saber') {
-      this.shotCooldown = spec.reloadSec;
+      const skillModsMelee = this.getSkillMods();
+      this.shotCooldown = Math.max(0.28, spec.reloadSec * skillModsMelee.reloadTimeMult);
       this.weaponModel.triggerRecoil(spec.category);
       this.camera.getWorldDirection(_lookDir);
+      const boostedMeleeSpec: WeaponSpec = {
+        ...spec,
+        damage: Math.max(1, Math.round(spec.damage * skillModsMelee.damageDealtMult)),
+      };
       const slashRes = this.ballistics.performMeleeStrike(
         this.camera.position,
         _lookDir,
         this.windSpeedMs,
-        spec,
+        boostedMeleeSpec,
         this.wildlife
       );
       this.audio.playMeleeSlash(Boolean(slashRes), spec.category);
 
-      // Quiet close-range blade only alerts animals within 10m
+      // Quiet close-range blade alert radius scaled by Silence skill
+      const meleeAlertDist = 10 * skillModsMelee.spookRadiusMult;
       for (const a of this.wildlife.animals) {
         if (a.harvested || a.behavior === 'downed' || a.behavior === 'chasing') continue;
-        if (a.group.position.distanceTo(this.playerPos) < 10 && a.behavior !== 'wounded') {
+        if (a.group.position.distanceTo(this.playerPos) < meleeAlertDist && a.behavior !== 'wounded') {
           const isPredator =
             a.species === 'bear' ||
             a.species === 'wolf' ||
@@ -3577,12 +3744,15 @@ export class HuntingEngine {
       if (slashRes) {
         if (slashRes.hitZone === 'vital' || slashRes.hitZone === 'head') {
           this.audio.playVitalHit();
+          if (slashRes.harvested) {
+            this.awardXp(22, 'Clean Strike');
+          }
         }
         this.callbacks.onShotResult(slashRes);
         this.setNotice(
           slashRes.harvested
             ? `Slain ${slashRes.speciesName} with ${spec.name}! Walk up to Field Dress`
-            : `Slashed ${slashRes.speciesName} with ${spec.name} (${spec.damage} DMG)!`,
+            : `Slashed ${slashRes.speciesName} with ${spec.name} (${boostedMeleeSpec.damage} DMG)!`,
           3.4
         );
       } else {
@@ -3619,7 +3789,8 @@ export class HuntingEngine {
     const windX = Math.sin(windRad);
     const windZ = -Math.cos(windRad);
 
-    const damageMult = isTianShan ? 0.4 : 0.62;
+    const skillModsShot = this.getSkillMods();
+    const damageMult = (isTianShan ? 0.4 : 0.62) * skillModsShot.damageDealtMult;
     const spreadMult = isTianShan ? 1.45 : 1.3;
     const effectiveSpec: WeaponSpec = foreignGun
       ? {
@@ -3627,7 +3798,10 @@ export class HuntingEngine {
           damage: Math.max(1, Math.round(spec.damage * damageMult)),
           spreadRad: spec.spreadRad * spreadMult,
         }
-      : spec;
+      : {
+          ...spec,
+          damage: Math.max(1, Math.round(spec.damage * skillModsShot.damageDealtMult)),
+        };
 
     this.camera.getWorldDirection(_lookDir);
     const shotRes = this.ballistics.fireShot(
@@ -3639,10 +3813,11 @@ export class HuntingEngine {
       effectiveSpec,
       this.wildlife,
       this.environment.collidableMeshes,
-      { disableVitals: foreignGun }
+      { disableVitals: foreignGun, vitalDamageMult: skillModsShot.vitalDamageMult }
     );
 
-    const scareRadius = spec.category === 'pistol' ? 165 : 260;
+    const scareRadius =
+      (spec.category === 'pistol' ? 165 : 260) * skillModsShot.spookRadiusMult;
     for (const a of this.wildlife.animals) {
       if (a.harvested || a.behavior === 'downed' || a.behavior === 'chasing') continue;
       if (a.group.position.distanceTo(this.playerPos) < scareRadius) {
@@ -3654,6 +3829,7 @@ export class HuntingEngine {
     if (shotRes) {
       if (!shotRes.vitalBlocked && (shotRes.hitZone === 'vital' || shotRes.hitZone === 'head')) {
         this.audio.playVitalHit();
+        this.awardXp(shotRes.harvested ? 24 : 10, shotRes.hitZone === 'head' ? 'Headshot' : 'Vital Hit');
       }
       this.callbacks.onShotResult(shotRes);
       if (shotRes.vitalBlocked) {
@@ -4012,7 +4188,7 @@ export class HuntingEngine {
         this.audio.playFootstep(this.stance, moveMag * 0.6);
       }
 
-      for (const obs of this.homeInterior.getObstacles()) {
+      for (const obs of this.homeInterior.getObstacles(this.playerPos.y)) {
         const dx = this.playerPos.x - obs.x;
         const dz = this.playerPos.z - obs.z;
         const d = Math.hypot(dx, dz);
@@ -4025,7 +4201,12 @@ export class HuntingEngine {
       const b = this.homeInterior.getBounds();
       this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x, -b.halfW, b.halfW);
       this.playerPos.z = THREE.MathUtils.clamp(this.playerPos.z, -b.halfD, b.halfD);
-      this.playerPos.y = 0;
+      const targetY = this.homeInterior.getWalkableY(
+        this.playerPos.x,
+        this.playerPos.z,
+        this.playerPos.y
+      );
+      this.playerPos.y = THREE.MathUtils.damp(this.playerPos.y, targetY, 15, dt);
     } else if (this.insideShop) {
       this.isInWater = false;
       this.waterSpeedStatus = 'none';
@@ -4075,7 +4256,11 @@ export class HuntingEngine {
         const v = activeVehicle;
         const throttle = axes.moveY;
         const steer = axes.moveX;
-        const targetSpeed = throttle >= 0 ? throttle * v.spec.speedMs : throttle * v.spec.speedMs * 0.45;
+        const vSpeedMult = this.getSkillMods().vehicleSpeedMult;
+        const targetSpeed =
+          throttle >= 0
+            ? throttle * v.spec.speedMs * vSpeedMult
+            : throttle * v.spec.speedMs * 0.45 * vSpeedMult;
         v.speed = THREE.MathUtils.damp(v.speed, targetSpeed, Math.abs(throttle) > 0.08 ? 4.8 : 3.2, dt);
         v.steerAngle = THREE.MathUtils.damp(v.steerAngle, -steer, 9, dt);
 
@@ -4138,12 +4323,23 @@ export class HuntingEngine {
       const bigCount = this.getBigCarryCount();
       const smallCount = this.getSmallCarryCount();
 
+      const moveSkillMods = this.getSkillMods();
       isSprinting =
         !this.isInWater &&
         this.input.isSprinting() &&
         this.stance === 'standing' &&
         moveMag > 0.1 &&
-        !this.isScoped;
+        !this.isScoped &&
+        this.stamina > 2;
+
+      if (isSprinting) {
+        this.stamina = Math.max(0, this.stamina - dt * 11 * moveSkillMods.staminaDrainMult);
+      } else {
+        this.stamina = Math.min(
+          this.maxStamina,
+          this.stamina + dt * 16 * moveSkillMods.staminaRegenMult
+        );
+      }
 
       let baseSpeed: number;
       if (this.isInWater) {
@@ -4158,6 +4354,7 @@ export class HuntingEngine {
           baseSpeed = 4.85; // Slightly slower than land walking (6.4 m/s)
           this.waterSpeedStatus = 'normal';
         }
+        baseSpeed *= moveSkillMods.moveSpeedMult;
       } else {
         this.waterSpeedStatus = 'none';
         const restedSpec =
@@ -4165,13 +4362,14 @@ export class HuntingEngine {
             ? getHouseUpgrade(this.housePerks.restedTier, this.activeReserveId)
             : null;
         const sprintBoost = 1 + (restedSpec?.restedSpeedBonusPct ?? 0) / 100;
-        baseSpeed = isSprinting
-          ? 10.6 * sprintBoost
-          : this.stance === 'prone'
-            ? 2.0
-            : this.stance === 'crouch'
-              ? 3.6
-              : 6.4;
+        baseSpeed =
+          (isSprinting
+            ? 10.6 * sprintBoost
+            : this.stance === 'prone'
+              ? 2.0 * moveSkillMods.crouchSpeedMult
+              : this.stance === 'crouch'
+                ? 3.6 * moveSkillMods.crouchSpeedMult
+                : 6.4) * moveSkillMods.moveSpeedMult;
       }
 
       const targetEye = this.isInWater
@@ -4228,7 +4426,10 @@ export class HuntingEngine {
           if (this.isInWater) {
             this.audio.playWaterSplash(false);
           } else {
-            this.audio.playFootstep(this.stance, 1.15);
+            this.audio.playFootstep(
+              this.stance,
+              1.15 * this.getSkillMods().landingNoiseMult
+            );
           }
         }
       }
@@ -4286,7 +4487,9 @@ export class HuntingEngine {
                 ? 0.55
                 : isSprinting
                   ? 1.45
-                  : 0.9) * swayRestedFactor;
+                  : 0.9) *
+      swayRestedFactor *
+      this.getSkillMods().swayMult;
     const swayX = Math.sin(elapsed * 1.6) * 0.0028 * swayMult;
     const swayY = Math.cos(elapsed * 2.3) * 0.0034 * swayMult;
 
@@ -4322,7 +4525,8 @@ export class HuntingEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    const noiseLevel = activeVehicle
+    const loopSkillMods = this.getSkillMods();
+    const rawNoiseLevel = activeVehicle
       ? Math.abs(activeVehicle.speed) > 1.5
         ? 0.85
         : 0.1
@@ -4335,6 +4539,7 @@ export class HuntingEngine {
             : this.stance === 'crouch'
               ? 0.28
               : 0.55;
+    const noiseLevel = activeVehicle ? rawNoiseLevel : rawNoiseLevel * loopSkillMods.noiseMult;
 
     let wResult: {
       downwindAlert: boolean;
@@ -4362,7 +4567,7 @@ export class HuntingEngine {
         false
       );
       if (this.health < this.maxHealth) {
-        this.health = Math.min(this.maxHealth, this.health + dt * 7.0);
+        this.health = Math.min(this.maxHealth, this.health + dt * 7.0 * loopSkillMods.regenMult);
       }
       this.rangeDistance = null;
       this.rangeTargetSpecies = null;
@@ -4383,7 +4588,7 @@ export class HuntingEngine {
         false
       );
       if (this.health < this.maxHealth) {
-        this.health = Math.min(this.maxHealth, this.health + dt * 5.0);
+        this.health = Math.min(this.maxHealth, this.health + dt * 5.0 * loopSkillMods.regenMult);
       }
       this.rangeDistance = null;
       this.rangeTargetSpecies = null;
@@ -4423,6 +4628,7 @@ export class HuntingEngine {
       );
       if (newlyDiscovered) {
         this.discoveredOutposts.push(newlyDiscovered);
+        this.awardXp(80, 'Outpost Discovered');
         this.persistCareer();
         const op = getOutpostsForReserve(this.activeReserveId).find((o) => o.id === newlyDiscovered);
         this.audio.playMorningAwaken();
@@ -4457,17 +4663,24 @@ export class HuntingEngine {
       }
 
       if (wResult.playerDamage > 0 && !this.activeVehicleId) {
-        this.health = Math.max(0, this.health - wResult.playerDamage);
-        this.damageRegenDelay = 5.5;
+        const reducedDamage = Math.max(
+          1,
+          Math.round(wResult.playerDamage * loopSkillMods.damageTakenMult)
+        );
+        this.health = Math.max(0, this.health - reducedDamage);
+        this.damageRegenDelay = Math.max(1.5, 5.5 - loopSkillMods.regenDelayBonusSec);
         this.audio.playDamageHit();
-        this.setNotice(`Attacked by ${wResult.attackerSpecies ?? 'Predator'}! Fight back or sprint!`, 3.0);
+        this.setNotice(
+          `Attacked by ${wResult.attackerSpecies ?? 'Predator'} (-${reducedDamage} HP)! Fight back or sprint!`,
+          3.0
+        );
         if (this.health <= 0) {
           this.handlePlayerDeath();
         }
       } else if (this.damageRegenDelay > 0) {
         this.damageRegenDelay -= dt;
       } else if (this.health < this.maxHealth) {
-        this.health = Math.min(this.maxHealth, this.health + dt * 4.5);
+        this.health = Math.min(this.maxHealth, this.health + dt * 4.5 * loopSkillMods.regenMult);
       }
 
       if (elapsed - this.lastRangeCheck > 0.12) {
@@ -4585,7 +4798,7 @@ export class HuntingEngine {
         : this.outposts.checkNearbyStation(this.playerPos.x, this.playerPos.z);
     const nearbyStation: CampStationId | null = campStation ?? outpostHit?.station ?? null;
     const homeInteractTarget = this.insideHome
-      ? this.homeInterior.checkInteraction(this.playerPos.x, this.playerPos.z)
+      ? this.homeInterior.checkInteraction(this.playerPos.x, this.playerPos.z, this.playerPos.y)
       : null;
     const shopInteractTarget = this.insideShop
       ? this.shopInterior.checkInteraction(this.playerPos.x, this.playerPos.z)
@@ -4736,8 +4949,10 @@ export class HuntingEngine {
       health: Math.round(this.health),
       maxHealth: this.maxHealth,
       healthUpgradeTier: this.houseLevel >= 5 ? 2 : 1,
-      stamina: 100,
-      maxStamina: 100,
+      stamina: Math.round(this.stamina),
+      maxStamina: this.maxStamina,
+      skills: cloneSkillsState(this.skills),
+      skillModifiers: this.getSkillMods(),
       coins: this.coins,
       houseLevel: this.houseLevel,
       houseName: houseSpec.name,
@@ -4752,8 +4967,9 @@ export class HuntingEngine {
       butcherPileCarcasses: [],
       bigCarryCount: this.getBigCarryCount(),
       smallCarryCount: this.getSmallCarryCount(),
+      smallCarryMax: this.getSmallCarryMax(),
       carryUnitsUsed: this.getCarryUnitsUsed(),
-      carryUnitsMax: 10,
+      carryUnitsMax: 5 + this.getSmallCarryMax(),
       carryingCanoe: false,
       taxidermyOrders: this.taxidermyOrders.map((o) => ({ ...o })),
       placedMounts: [...this.placedMounts],
@@ -4794,7 +5010,9 @@ export class HuntingEngine {
       restedSwayReductionPct: activeRestedSpec?.restedSwayReductionPct ?? 0,
       unclaimedEstateCoins: this.housePerks.unclaimedEstateCoins,
       bankedEstateDays: this.housePerks.bankedEstateDays,
-      dailyEstateRate: estateRateInfo.dailyTotal,
+      dailyEstateRate: Math.round(
+        estateRateInfo.dailyTotal * this.getSkillMods().estateBonusMult
+      ),
       canSleep: isNightOrDusk,
       isSleeping: this.isSleeping,
       sleepProgress: this.isSleeping
@@ -4818,7 +5036,10 @@ export class HuntingEngine {
       ownedLandVehicles: [...this.ownedLandVehicles],
       unlockedCalls: [...this.unlockedCalls],
       activeCallType: this.activeCallType,
-      callCooldown: Math.min(1, this.callCooldown / 3.6),
+      callCooldown: Math.min(
+        1,
+        this.callCooldown / Math.max(0.5, 3.6 * this.getSkillMods().callCooldownMult)
+      ),
       traderOffers: this.traderOffers.map((o) => ({ ...o })),
       traderRefreshSec: Math.max(0, Math.ceil(this.traderRefreshSec)),
       contractsRefreshSec: Math.max(0, Math.ceil(this.contractRefreshSec)),

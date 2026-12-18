@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { HudLayoutPreference } from '../types/game';
 
 export type DeviceLayoutMode = 'standard' | 'phone_portrait' | 'phone_landscape';
+export type PlatformOS = 'mac' | 'windows' | 'ios' | 'other';
 
 export interface DeviceLayoutInfo {
   mode: DeviceLayoutMode;
@@ -10,6 +11,9 @@ export interface DeviceLayoutInfo {
   isPhone: boolean;
   isPhonePortrait: boolean;
   isPhoneLandscape: boolean;
+  isTablet: boolean;
+  isTouchDevice: boolean;
+  platformOS: PlatformOS;
   orientation: 'portrait' | 'landscape';
   width: number;
   height: number;
@@ -26,6 +30,24 @@ function readViewportSize(): { width: number; height: number } {
     width: Math.max(1, width),
     height: Math.max(1, height),
   };
+}
+
+function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hasCoarse =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  return hasCoarse || 'ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0;
+}
+
+function detectPlatformOS(): PlatformOS {
+  if (typeof navigator === 'undefined') return 'other';
+  const ua = navigator.userAgent || '';
+  const platform = (navigator.platform || '').toLowerCase();
+  const isIpadOS = platform.includes('mac') && (navigator.maxTouchPoints ?? 0) > 1;
+  if (/iPhone|iPad|iPod/i.test(ua) || isIpadOS) return 'ios';
+  if (/Win/i.test(platform) || /Windows/i.test(ua)) return 'windows';
+  if (/Mac/i.test(platform) || /Macintosh/i.test(ua)) return 'mac';
+  return 'other';
 }
 
 export function detectIsPhoneViewport(width: number, height: number): boolean {
@@ -46,6 +68,13 @@ export function computeDeviceLayout(
   const orientation: 'portrait' | 'landscape' = height > width ? 'portrait' : 'landscape';
   const isPhone =
     preference === 'phone' ? true : preference === 'standard' ? false : autoDetectedPhone;
+  const isTouchDevice = detectTouchDevice();
+  const platformOS = detectPlatformOS();
+  const shortEdge = Math.min(width, height);
+  const longEdge = Math.max(width, height);
+  const isTablet =
+    !isPhone &&
+    (platformOS === 'ios' || (isTouchDevice && shortEdge >= 520 && longEdge <= 1400));
 
   const mode: DeviceLayoutMode = !isPhone
     ? 'standard'
@@ -60,6 +89,9 @@ export function computeDeviceLayout(
     isPhone,
     isPhonePortrait: mode === 'phone_portrait',
     isPhoneLandscape: mode === 'phone_landscape',
+    isTablet,
+    isTouchDevice,
+    platformOS,
     orientation,
     width,
     height,

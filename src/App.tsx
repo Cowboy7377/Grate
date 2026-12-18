@@ -7,6 +7,7 @@ import { OfflineIndicator } from './components/OfflineBadge';
 import { ReserveMapModal } from './components/ReserveMapModal';
 import { ScopeReticle } from './components/ScopeReticle';
 import { SettingsModal } from './components/SettingsModal';
+import { SkillsModal } from './components/SkillsModal';
 import { StartOverlay } from './components/StartOverlay';
 import { TopCompassHud } from './components/TopCompassHud';
 import { TouchControlsLayer } from './components/TouchControlsLayer';
@@ -43,6 +44,11 @@ import {
   saveTimeOfDay,
   saveTrophy,
 } from './engine/storage';
+import {
+  computeSkillModifiers,
+  createDefaultSkillsState,
+  normalizeSkillsState,
+} from './engine/skills';
 import { getCampCoords } from './engine/terrain';
 import { useDeviceLayout } from './hooks/useDeviceLayout';
 import {
@@ -58,6 +64,7 @@ import {
   SavedGameFile,
   ScopeZoom,
   ShotEvaluation,
+  SkillId,
   TimeOfDay,
   TrophyEntry,
   WildlifeTrackerSnapshot,
@@ -72,6 +79,7 @@ const initialReserve: ReserveId =
       : 'timberline';
 const defSave = defaultCareerSave();
 const initialCamp = getCampCoords(initialReserve);
+const initialSkills = normalizeSkillsState(initialCareer.skills, 0) ?? createDefaultSkillsState();
 
 const INITIAL_TELEMETRY: HudTelemetry = {
   activeReserveId: initialReserve,
@@ -132,6 +140,7 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   butcherPileCarcasses: [],
   bigCarryCount: 0,
   smallCarryCount: 0,
+  smallCarryMax: 5,
   carryUnitsUsed: 0,
   carryUnitsMax: 10,
   carryingCanoe: false,
@@ -225,6 +234,8 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   pointerLocked: false,
   activeInputSource: 'touch',
   lastNotice: null,
+  skills: initialSkills,
+  skillModifiers: computeSkillModifiers(initialSkills),
 };
 
 export default function App() {
@@ -246,6 +257,7 @@ export default function App() {
 
   const [started, setStarted] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
   const [mapMarkers, setMapMarkers] = useState<MapMarker[]>([]);
   const [activeReserveId, setActiveReserveId] = useState<ReserveId>(initialReserve);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -430,9 +442,14 @@ export default function App() {
     });
   }, []);
 
+  const toggleSkills = useCallback(() => {
+    setSkillsOpen((prev) => !prev);
+  }, []);
+
   useEffect(() => {
     const anyModalOpen =
       mapOpen ||
+      skillsOpen ||
       settingsOpen ||
       trophiesOpen ||
       campStation !== null ||
@@ -442,11 +459,25 @@ export default function App() {
     engineRef.current?.setPaused(!started || anyModalOpen);
     engineRef.current?.setKeepTimersAlive(
       started &&
-        (campStation !== null || npcStation !== null || deskOpen || homeFeatureModal !== null)
+        (campStation !== null ||
+          npcStation !== null ||
+          deskOpen ||
+          skillsOpen ||
+          homeFeatureModal !== null)
     );
-  }, [started, mapOpen, settingsOpen, trophiesOpen, campStation, npcStation, deskOpen, homeFeatureModal]);
+  }, [
+    started,
+    mapOpen,
+    skillsOpen,
+    settingsOpen,
+    trophiesOpen,
+    campStation,
+    npcStation,
+    deskOpen,
+    homeFeatureModal,
+  ]);
 
-  // Global 'M' key toggles Reserve Map and 'Escape' closes active modals
+  // Global 'M' key toggles Reserve Map, 'K' toggles Skills Tree, and 'Escape' closes active modals
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!started) return;
@@ -461,6 +492,12 @@ export default function App() {
           e.preventDefault();
           e.stopPropagation();
           setTrophiesOpen(false);
+          return;
+        }
+        if (skillsOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          setSkillsOpen(false);
           return;
         }
         if (campStation) {
@@ -505,7 +542,36 @@ export default function App() {
       ) {
         return;
       }
-      if (e.code === 'KeyM') {
+      const target = e.target as HTMLElement | null;
+      const isEditingText =
+        Boolean(target) &&
+        (target!.tagName === 'INPUT' ||
+          target!.tagName === 'TEXTAREA' ||
+          target!.tagName === 'SELECT' ||
+          target!.isContentEditable);
+      if (isEditingText) return;
+
+      // Support Cmd+K (Mac) or Ctrl+K (Windows) to toggle Skills quickly
+      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyK' && !mapOpen && !deskOpen && !campStation && !npcStation) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSkills();
+        return;
+      }
+      // Never intercept browser shortcuts like Cmd+R/W/C (Mac) or Ctrl+R/W/C (Windows)
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.code === 'KeyK' && !mapOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        engineRef.current?.input.markKeyboardActive();
+        toggleSkills();
+        return;
+      }
+      if (e.code === 'KeyM' && !skillsOpen) {
         e.preventDefault();
         e.stopPropagation();
         if (document.activeElement instanceof HTMLElement) {
@@ -522,12 +588,14 @@ export default function App() {
     settingsOpen,
     trophiesOpen,
     mapOpen,
+    skillsOpen,
     campStation,
     npcStation,
     deskOpen,
     homeFeatureModal,
     settings.scheme,
     toggleMap,
+    toggleSkills,
   ]);
 
   const handleUpdateSettings = useCallback((next: ControlSettings) => {
@@ -822,6 +890,7 @@ export default function App() {
             onChangeScheme={handleChangeScheme}
             onToggleGraphicsQuick={handleToggleGraphicsQuick}
             onOpenMap={toggleMap}
+            onOpenSkills={toggleSkills}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenTrophies={() => setTrophiesOpen(true)}
           />
@@ -976,6 +1045,7 @@ export default function App() {
         currencyLabel={telemetry.currencyLabel}
         currencyShort={telemetry.currencyShort}
         houseName={telemetry.houseName}
+        skills={telemetry.skills}
         deviceLayout={deviceLayout}
         onClaimContract={(id) =>
           engineRef.current?.claimDeskContract(id) ?? { ok: false, msg: 'Engine not ready' }
@@ -985,7 +1055,26 @@ export default function App() {
           setDeskState(nextState);
           engineRef.current?.updateDeskState(nextState);
         }}
+        onUpgradeSkill={(skillId: SkillId) =>
+          engineRef.current?.upgradeSkill(skillId) ?? { ok: false, msg: 'Engine not ready' }
+        }
+        onResetSkills={() =>
+          engineRef.current?.resetSkills() ?? { ok: false, msg: 'Engine not ready' }
+        }
         onClose={() => setDeskOpen(false)}
+      />
+
+      <SkillsModal
+        open={skillsOpen}
+        skills={telemetry.skills}
+        deviceLayout={deviceLayout}
+        onUpgradeSkill={(skillId: SkillId) =>
+          engineRef.current?.upgradeSkill(skillId) ?? { ok: false, msg: 'Engine not ready' }
+        }
+        onResetSkills={() =>
+          engineRef.current?.resetSkills() ?? { ok: false, msg: 'Engine not ready' }
+        }
+        onClose={() => setSkillsOpen(false)}
       />
 
       <HomeFeatureModal

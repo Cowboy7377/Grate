@@ -7,8 +7,10 @@ import {
 } from './camp';
 import { TreeObstacle } from './environment';
 import { MaterialLibrary } from './materials';
+import { makeBeveledSlab } from './shopArchitecture';
 import { getHouseUpgrade } from './shopCatalog';
 import { TaxidermyModelFactory } from './wildlife';
+import { buildAllReserveInteriors } from './homeInteriorLayouts';
 
 export type HomeInteractTarget = 'bed' | 'chest' | 'desk' | 'bench' | 'tracker' | 'ledger' | 'door' | null;
 
@@ -19,12 +21,18 @@ export interface BedAnchorInfo {
   isCanopy: boolean;
 }
 
+export interface HomeObstacle extends TreeObstacle {
+  minY?: number;
+  maxY?: number;
+}
+
 export interface HomeInteriorSystem {
   group: THREE.Group;
   getBounds: () => { halfW: number; halfD: number; doorX: number; doorZ: number };
   getBedInfo: () => BedAnchorInfo;
-  getObstacles: () => TreeObstacle[];
-  checkInteraction: (playerX: number, playerZ: number) => HomeInteractTarget;
+  getObstacles: (currentY?: number) => HomeObstacle[];
+  getWalkableY: (playerX: number, playerZ: number, currentY?: number) => number;
+  checkInteraction: (playerX: number, playerZ: number, playerY?: number) => HomeInteractTarget;
   setReserve: (reserveId: ReserveId) => void;
   update: (
     dt: number,
@@ -994,7 +1002,27 @@ export function createHomeInteriorSystem(
   let ledgerPos = new THREE.Vector3(-4.5, 0, 0.35);
   let hasLedger = false;
   let doorPos = new THREE.Vector3(0, 0, 3.15);
-  let obstacles: TreeObstacle[] = [];
+  let obstacles: HomeObstacle[] = [];
+
+  interface MezzanineZone {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    floorY: number;
+  }
+
+  interface StaircaseZone {
+    minX: number;
+    maxX: number;
+    zStart: number;
+    zEnd: number;
+    yStart: number;
+    yEnd: number;
+  }
+
+  let activeMezzanines: MezzanineZone[] = [];
+  let activeStairs: StaircaseZone[] = [];
 
   const flameMeshes: THREE.Mesh[] = [];
   const innerFlameMeshes: THREE.Mesh[] = [];
@@ -1020,6 +1048,8 @@ export function createHomeInteriorSystem(
     emberMeshes.length = 0;
     windowMeshes.length = 0;
     obstacles = [];
+    activeMezzanines = [];
+    activeStairs = [];
     hasBench = false;
     hasTracker = false;
     hasLedger = false;
@@ -1183,178 +1213,178 @@ export function createHomeInteriorSystem(
 
     const width = isThunderhead
       ? level === 1
-        ? 10.6
+        ? 5.8
         : level === 2
-          ? 13.4
+          ? 7.2
           : level === 3
-            ? 16.4
+            ? 11.4
             : level === 4
-              ? 19.6
+              ? 13.0
               : level === 5
-                ? 24.0
+                ? 16.4
                 : level === 6
-                  ? 28.0
-                  : 30.0
+                  ? 19.0
+                  : 21.2
       : isTianShan
         ? level === 1
-          ? 10.8
+          ? 5.8
           : level === 2
-            ? 13.8
+            ? 7.2
             : level === 3
-              ? 16.6
-              : 20.0
+              ? 11.4
+              : 13.0
         : isYukon
           ? level === 1
-            ? 12.0
+            ? 6.0
             : level === 2
-              ? 13.8
+              ? 7.2
               : level === 3
-                ? 16.8
-                : 19.8
+                ? 11.2
+                : 12.8
           : level === 1
-            ? 10.2
+            ? 5.6
             : level === 2
-              ? 12.8
+              ? 7.0
               : level === 3
-                ? 16.0
-                : 19.4;
+                ? 11.0
+                : 12.6;
     const depth = isThunderhead
       ? level === 1
-        ? 11.4
+        ? 6.0
         : level === 2
-          ? 13.8
+          ? 7.4
           : level === 3
-            ? 16.4
+            ? 11.0
             : level === 4
-              ? 18.6
+              ? 12.4
               : level === 5
-                ? 19.2
+                ? 13.2
                 : level === 6
-                  ? 20.4
-                  : 24.0
+                  ? 14.0
+                  : 15.0
       : isTianShan
         ? level === 1
-          ? 12.0
+          ? 6.0
           : level === 2
-            ? 13.8
+            ? 7.4
             : level === 3
-              ? 16.4
-              : 18.6
+              ? 10.8
+              : 12.2
         : isYukon
           ? level === 1
-            ? 12.0
+            ? 6.2
             : level === 2
-              ? 13.4
+              ? 7.4
               : level === 3
-                ? 16.4
-                : 18.4
+                ? 10.8
+                : 12.2
           : level === 1
-            ? 11.4
+            ? 5.8
             : level === 2
-              ? 13.4
+              ? 7.2
               : level === 3
-                ? 16.0
-                : 18.0;
+                ? 10.6
+                : 12.0;
     const wallH = isThunderhead
       ? level === 1
-        ? 2.4
+        ? 2.05
         : level === 2
-          ? 3.5
+          ? 2.55
           : level === 3
             ? 4.2
             : level === 4
-              ? 4.9
+              ? 4.55
               : level === 5
-                ? 5.2
+                ? 4.75
                 : level === 6
-                  ? 5.4
-                  : 5.6
+                  ? 4.9
+                  : 5.1
       : isTianShan
         ? level === 1
-          ? 2.35
+          ? 2.05
           : level === 2
-            ? 3.15
+            ? 2.55
             : level === 3
-              ? 4.1
-              : 4.95
+              ? 4.15
+              : 4.55
         : isYukon
           ? level === 1
-            ? 2.15
+            ? 2.0
             : level === 2
-              ? 1.75
-              : level === 3
-                ? 4.25
-                : 4.9
-          : level === 1
-            ? 2.25
-            : level === 2
-              ? 3.45
+              ? 2.5
               : level === 3
                 ? 4.2
-                : 4.9;
+                : 4.55
+          : level === 1
+            ? 2.0
+            : level === 2
+              ? 2.5
+              : level === 3
+                ? 4.15
+                : 4.5;
     const peakH = isThunderhead
       ? level === 1
-        ? 4.6
+        ? 3.2
         : level === 2
-          ? 5.9
+          ? 3.95
           : level === 3
-            ? 7.0
+            ? 6.45
             : level === 4
-              ? 8.0
+              ? 7.05
               : level === 5
-                ? 8.4
+                ? 7.3
                 : level === 6
-                  ? 8.8
-                  : 9.4
+                  ? 7.6
+                  : 8.0
       : isTianShan
         ? level === 1
-          ? 4.4
+          ? 3.15
           : level === 2
-            ? 6.3
+            ? 3.95
             : level === 3
-              ? 7.0
-              : 8.3
+              ? 6.35
+              : 6.95
         : isYukon
           ? level === 1
-            ? 5.0
+            ? 3.2
             : level === 2
-              ? 6.45
+              ? 4.05
               : level === 3
-                ? 7.1
-                : 8.1
+                ? 6.4
+                : 7.0
           : level === 1
-            ? 4.45
+            ? 3.15
             : level === 2
-              ? 5.95
+              ? 3.9
               : level === 3
-                ? 7.0
-                : 7.9;
+                ? 6.3
+                : 6.85;
 
     roomHalfW =
       isTianShan && level === 2
-        ? 5.4
+        ? 4.25
         : isYukon && level === 1
-          ? 4.6
-          : width * 0.45;
+          ? 3.75
+          : width * 0.46;
     roomHalfD =
       isTianShan && level === 2
-        ? 5.4
+        ? 4.25
         : isYukon && level === 1
-          ? 4.6
-          : depth * 0.44;
+          ? 3.75
+          : depth * 0.45;
     const hw = width * 0.5;
     const hd = depth * 0.5;
 
     // 1. Floor Platform (Octagonal deck for Yukon Lv1 Dome, Circular tile for Safari Lv2 Rondavel, plank/tile for others)
     if (isTianShan && level === 2) {
-      const rondavelFloorGeo = new THREE.CylinderGeometry(7.35, 7.45, 0.16, 28);
+      const rondavelFloorGeo = new THREE.CylinderGeometry(5.15, 5.25, 0.16, 28);
       const rFloor = new THREE.Mesh(rondavelFloorGeo, safariFloorMat);
       rFloor.position.y = -0.08;
       rFloor.receiveShadow = true;
       roomContent.add(rFloor);
       levelDisposables.push(rondavelFloorGeo);
     } else if (isYukon && level === 1) {
-      const domeFloorGeo = new THREE.CylinderGeometry(6.8, 6.9, 0.16, 8);
+      const domeFloorGeo = new THREE.CylinderGeometry(4.65, 4.75, 0.16, 8);
       domeFloorGeo.rotateY(Math.PI / 8);
       const dFloor = new THREE.Mesh(domeFloorGeo, materials.frostTimber);
       dFloor.position.y = -0.08;
@@ -3336,1779 +3366,84 @@ export function createHomeInteriorSystem(
       levelDisposables.push(chainGeo, ringGeo, innerRingGeo, shadeGeo, glowGeo);
     };
 
-    // 2. Architectural Shell & Floorplan per Level
-    if (isThunderhead) {
-      // THUNDERHEAD PEAKS LEVELS 1..7 INTERIORS (Levels 5..7 feature Layton Lake Multi-Room Trophy Wings!)
-      const thWallMat = level === 1 ? yukonDomeInnerMat : level <= 3 ? materials.cedarWood : darkWalnutMat;
-      if (level === 1) {
-        // THUNDERHEAD LV 1: Storm-Braced Cragside Coastal Outpost Tent
-        const skirtH = 0.72;
-        const lWallGeo = new THREE.BoxGeometry(0.18, skirtH, depth);
-        const lSkirt = new THREE.Mesh(lWallGeo, materials.stoneHearth);
-        lSkirt.position.set(-hw + 0.09, skirtH * 0.5, 0);
-        const rSkirt = new THREE.Mesh(lWallGeo, materials.stoneHearth);
-        rSkirt.position.set(hw - 0.09, skirtH * 0.5, 0);
-        const tentGeo = new THREE.BoxGeometry(0.1, wallH - skirtH, depth);
-        const lTen = new THREE.Mesh(tentGeo, yukonDomeInnerMat);
-        lTen.position.set(-hw + 0.05, skirtH + (wallH - skirtH) * 0.5, 0);
-        const rTen = new THREE.Mesh(tentGeo, yukonDomeInnerMat);
-        rTen.position.set(hw - 0.05, skirtH + (wallH - skirtH) * 0.5, 0);
-        roomContent.add(lSkirt, rSkirt, lTen, rTen);
-        levelDisposables.push(lWallGeo, tentGeo);
-      } else {
-        const lowerH = level >= 4 ? 1.65 : 1.05;
-        const fbStoneGeo = new THREE.BoxGeometry(width - 0.1, lowerH, 0.28);
-        const lrStoneGeo = new THREE.BoxGeometry(0.28, lowerH, depth - 0.1);
-        const bs = new THREE.Mesh(fbStoneGeo, materials.stoneHearth);
-        bs.position.set(0, lowerH * 0.5, -hd + 0.14);
-        const fs = new THREE.Mesh(fbStoneGeo, materials.stoneHearth);
-        fs.position.set(0, lowerH * 0.5, hd - 0.14);
-        const ls = new THREE.Mesh(lrStoneGeo, materials.stoneHearth);
-        ls.position.set(-hw + 0.14, lowerH * 0.5, 0);
-        const rs = new THREE.Mesh(lrStoneGeo, materials.stoneHearth);
-        rs.position.set(hw - 0.14, lowerH * 0.5, 0);
-        roomContent.add(bs, fs, ls, rs);
+    const layoutResult = buildAllReserveInteriors({
+      reserveId: currentReserveId,
+      level,
+      width,
+      depth,
+      wallH,
+      peakH,
+      hw,
+      hd,
+      roomContent,
+      materials,
+      levelDisposables,
+      obstacles,
+      activeMezzanines,
+      activeStairs,
+      windowMeshes,
+      emberMeshes,
+      flameMeshes,
+      lanternLight,
+      hearthLight,
+      targetHearthIntensity,
+      windowDayMat,
+      rugMat,
+      safariFloorMat,
+      safariMakutiMat,
+      safariKopjeMat,
+      safariLimewashMat,
+      safariOchreMat,
+      safariAcaciaMat,
+      safariKhakiCanvasMat,
+      safariOliveTrimMat,
+      safariMosquitoNetMat,
+      safariRattanMat,
+      safariBambooMat,
+      safariRosewoodMat,
+      yukonDomeInnerMat,
+      yukonSlateMat,
+      darkWalnutMat,
+      mahoganyMat,
+      palePineMat,
+      castIronMat,
+      linenMat,
+      ceramicMat,
+      goldThrowMat,
+      suedeThrowMat,
+      emberMat,
+      addBeam,
+      addChandelier,
+      addSafariChandelier,
+      addBed,
+      addChest,
+      addDesk,
+      addReloadingBench,
+      addWildlifeTrackerTable,
+      addEstateLedgerStand,
+      addDiningGroup,
+      addGunRack,
+      addPotbellyStove,
+      addFireplace: (fx, fz, rotY, scaleW = 1, chimneyH = wallH, tier = level) =>
+        addFireplace(fx, fz, rotY, scaleW, chimneyH, tier),
+      addSafariBraaiBrazier,
+      makeAccentRugTexture,
+    });
+    doorPos = layoutResult.doorPos;
+    const plaqueSlots = layoutResult.plaqueSlots;
+    const pedestalSlots = layoutResult.pedestalSlots;
 
-        const upH = wallH - lowerH;
-        const fbUpGeo = new THREE.BoxGeometry(width - 0.1, upH, 0.24);
-        const lrUpGeo = new THREE.BoxGeometry(0.24, upH, depth - 0.1);
-        const bu = new THREE.Mesh(fbUpGeo, thWallMat);
-        bu.position.set(0, lowerH + upH * 0.5, -hd + 0.12);
-        const fu = new THREE.Mesh(fbUpGeo, thWallMat);
-        fu.position.set(0, lowerH + upH * 0.5, hd - 0.12);
-        const lu = new THREE.Mesh(lrUpGeo, thWallMat);
-        lu.position.set(-hw + 0.12, lowerH + upH * 0.5, 0);
-        const ru = new THREE.Mesh(lrUpGeo, thWallMat);
-        ru.position.set(hw - 0.12, lowerH + upH * 0.5, 0);
-        roomContent.add(bu, fu, lu, ru);
-        levelDisposables.push(fbStoneGeo, lrStoneGeo, fbUpGeo, lrUpGeo);
-      }
-
-      const roofShape = new THREE.Shape();
-      roofShape.moveTo(-hw - 0.2, wallH - 0.05);
-      roofShape.lineTo(0, peakH);
-      roofShape.lineTo(hw + 0.2, wallH - 0.05);
-      roofShape.lineTo(hw + 0.2, wallH + 0.22);
-      roofShape.lineTo(0, peakH + 0.26);
-      roofShape.lineTo(-hw - 0.2, wallH + 0.22);
-      roofShape.closePath();
-      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: depth + 0.4, bevelEnabled: false });
-      roofGeo.translate(0, 0, -hd - 0.2);
-      roomContent.add(new THREE.Mesh(roofGeo, yukonSlateMat));
-
-      const gableShape = new THREE.Shape();
-      gableShape.moveTo(-hw, wallH - 0.08);
-      gableShape.lineTo(0, peakH);
-      gableShape.lineTo(hw, wallH - 0.08);
-      gableShape.closePath();
-      const gableGeo = new THREE.ShapeGeometry(gableShape);
-      const bg = new THREE.Mesh(gableGeo, thWallMat);
-      bg.position.set(0, 0, -hd + 0.04);
-      const fg = new THREE.Mesh(gableGeo, thWallMat);
-      fg.position.set(0, 0, hd - 0.04);
-      fg.rotation.y = Math.PI;
-      roomContent.add(bg, fg);
-      levelDisposables.push(roofGeo, gableGeo);
-
-      // Partitioned Layton Lake Multi-Room Interior Archway Wings (Lv 5..7)
-      const addPartitionWingWall = (px: number, zStart: number, zEnd: number, doorGapHalf = 1.65) => {
-        const wallHLocal = wallH - 0.2;
-        const northLen = Math.max(0.4, -doorGapHalf - zStart);
-        const southLen = Math.max(0.4, zEnd - doorGapHalf);
-        const segNGeo = new THREE.BoxGeometry(0.28, wallHLocal, northLen);
-        const segN = new THREE.Mesh(segNGeo, materials.stoneHearth);
-        segN.position.set(px, wallHLocal * 0.5, zStart + northLen * 0.5);
-        const segSGeo = new THREE.BoxGeometry(0.28, wallHLocal, southLen);
-        const segS = new THREE.Mesh(segSGeo, materials.stoneHearth);
-        segS.position.set(px, wallHLocal * 0.5, doorGapHalf + southLen * 0.5);
-        const headerGeo = new THREE.BoxGeometry(0.32, Math.max(0.5, wallHLocal - 2.95), doorGapHalf * 2 + 0.2);
-        const header = new THREE.Mesh(headerGeo, darkWalnutMat);
-        header.position.set(px, 2.95 + Math.max(0.5, wallHLocal - 2.95) * 0.5, 0);
-        roomContent.add(segN, segS, header);
-        levelDisposables.push(segNGeo, segSGeo, headerGeo);
-        for (let z = zStart + 0.45; z <= -doorGapHalf - 0.35; z += 0.8) {
-          obstacles.push({ x: px, z, radius: 0.42 });
+    // Prevent downstairs furniture/decor without explicit vertical bounds from blocking mezzanine movement
+    if (activeMezzanines.length > 0) {
+      const lowestMezY = Math.min(...activeMezzanines.map((m) => m.floorY));
+      for (const obs of obstacles) {
+        if (obs.minY === undefined && obs.maxY === undefined) {
+          obs.maxY = lowestMezY - 0.35;
         }
-        for (let z = doorGapHalf + 0.35; z <= zEnd - 0.45; z += 0.8) {
-          obstacles.push({ x: px, z, radius: 0.42 });
-        }
-      };
-
-      const doorW = level >= 3 ? 2.2 : 1.85;
-      const doorGeo = new THREE.BoxGeometry(doorW, level >= 3 ? 2.65 : 2.35, 0.14);
-      const doorMesh = new THREE.Mesh(doorGeo, darkWalnutMat);
-      doorMesh.position.set(0, level >= 3 ? 1.325 : 1.175, hd - 0.22);
-      const handleGeo = new THREE.TorusGeometry(0.08, 0.02, 8, 12);
-      const handle = new THREE.Mesh(handleGeo, materials.brassAccent);
-      handle.position.set(doorW * 0.36, 1.22, hd - 0.3);
-      roomContent.add(doorMesh, handle);
-      levelDisposables.push(doorGeo, handleGeo);
-
-      for (const wz of [-hd * 0.42, hd * 0.42]) {
-        [-hw + 0.2, hw - 0.2].forEach((wx, idx) => {
-          const winGeo = new THREE.PlaneGeometry(1.75, 1.35);
-          winGeo.rotateY(idx === 0 ? Math.PI / 2 : -Math.PI / 2);
-          const win = new THREE.Mesh(winGeo, windowDayMat);
-          win.position.set(wx, 2.25, wz);
-          roomContent.add(win);
-          windowMeshes.push(win);
-          levelDisposables.push(winGeo);
-        });
-      }
-
-      if (level === 1) {
-        addPotbellyStove(-hw + 1.5, hd - 1.8);
-        addBed(hw - 1.75, -hd + 2.2, 0, 1);
-        addChest(-hw + 1.6, -hd + 1.7, 0.3, 1);
-        addDesk(hw - 1.65, hd * 0.2, -Math.PI * 0.5);
-        addGunRack(-hw + 1.55, 0.1, Math.PI * 0.5, 2);
-        lanternLight.position.set(0, peakH - 0.5, 0);
-      } else if (level === 2) {
-        addFireplace(-hw + 1.35, -hd + 1.35, 0.78, 1.0, wallH + 0.6, 2);
-        addBed(hw - 2.0, -hd + 2.4, -Math.PI * 0.5, 2);
-        addChest(0.8, -hd + 1.3, 0, 2);
-        addReloadingBench(-hw + 1.35, 0.2, Math.PI * 0.5);
-        addDesk(-hw + 1.35, hd * 0.45, Math.PI * 0.5);
-        addGunRack(hw - 1.35, hd * 0.45, -Math.PI * 0.42, 2);
-        lanternLight.position.set(0, wallH - 0.45, 0.4);
-      } else if (level === 3) {
-        addFireplace(0, -hd + 0.26, 0, 1.25, wallH + 0.8, 3);
-        addChandelier(0, wallH - 0.65, 0.35, 1.15, true);
-        addBed(-hw + 2.0, -hd + 2.6, Math.PI * 0.5, 3);
-        addChest(hw - 1.8, -hd + 1.6, -0.35, 3);
-        addReloadingBench(hw - 1.4, -1.2, -Math.PI * 0.5);
-        addDesk(hw - 1.4, 2.2, -Math.PI * 0.5);
-        addDiningGroup(-hw + 2.5, 2.4, false);
-        addWildlifeTrackerTable(0, 1.4, 0);
-        addGunRack(hw - 1.4, hd - 1.8, -Math.PI * 0.4, 3);
-        lanternLight.position.set(0, wallH - 0.35, 0.5);
-      } else if (level === 4) {
-        addFireplace(0, -hd + 0.3, 0, 1.45, wallH + 1.0, 4);
-        addChandelier(0, wallH - 0.6, -2.2, 1.3, true);
-        addChandelier(0, wallH - 0.6, 2.2, 1.2, true);
-        addBed(-hw + 2.2, -hd + 3.0, Math.PI * 0.5, 4);
-        addChest(hw - 1.8, -hd + 1.8, -0.4, 4);
-        addEstateLedgerStand(-hw + 1.7, 0.6, Math.PI * 0.5);
-        addDesk(-hw + 1.7, hd - 2.6, Math.PI * 0.5);
-        addReloadingBench(hw - 1.6, -0.8, -Math.PI * 0.5);
-        addDiningGroup(hw - 2.6, 2.6, true);
-        addWildlifeTrackerTable(0, 0.8, 0);
-        addGunRack(hw - 1.6, hd - 1.9, -Math.PI * 0.38, 3);
-        lanternLight.position.set(0, wallH - 0.35, 1.8);
-      } else {
-        // LEVELS 5, 6, 7: LAYTON-STYLE MULTI-ROOM PALACE WITH DEDICATED TROPHY WINGS
-        const eastWingX = level === 5 ? 3.2 : 4.6;
-        addPartitionWingWall(eastWingX, -hd + 0.2, hd - 0.2, 1.85);
-        if (level >= 6) {
-          addPartitionWingWall(-4.6, -hd + 0.2, hd - 0.2, 1.85);
-        }
-        if (level >= 7) {
-          // North Aurora Observatory Skylight Dome & Wing Archway Columns
-          const obsGlassGeo = new THREE.CircleGeometry(3.8, 12);
-          obsGlassGeo.rotateX(Math.PI * 0.5);
-          const obsGlass = new THREE.Mesh(obsGlassGeo, windowDayMat);
-          obsGlass.position.set(0, peakH - 0.45, -2.5);
-          roomContent.add(obsGlass);
-          windowMeshes.push(obsGlass);
-          levelDisposables.push(obsGlassGeo);
-        }
-
-        addFireplace(0, -hd + 0.32, 0, 1.65, wallH + 1.2, 4);
-        addChandelier(0, wallH - 0.65, -2.4, 1.4, true);
-        addChandelier(0, wallH - 0.65, 2.4, 1.3, true);
-        addChandelier(eastWingX + 4.2, wallH - 0.75, 0, 1.25, true);
-        if (level >= 6) {
-          addChandelier(-eastWingX - 4.2, wallH - 0.75, 0, 1.25, true);
-        }
-
-        const runnerGeo = new THREE.PlaneGeometry(4.2, depth - 3.2);
-        runnerGeo.rotateX(-Math.PI * 0.5);
-        const runner = new THREE.Mesh(runnerGeo, rugMat);
-        runner.position.set(0, 0.02, 0.25);
-        const wingCarpetGeo = new THREE.PlaneGeometry(6.2, depth - 4.0);
-        wingCarpetGeo.rotateX(-Math.PI * 0.5);
-        const eastCarpet = new THREE.Mesh(wingCarpetGeo, rugMat);
-        eastCarpet.position.set((eastWingX + hw) * 0.5, 0.02, 0);
-        roomContent.add(runner, eastCarpet);
-        levelDisposables.push(runnerGeo, wingCarpetGeo);
-        if (level >= 6) {
-          const westCarpet = new THREE.Mesh(wingCarpetGeo, rugMat);
-          westCarpet.position.set((-eastWingX - hw) * 0.5, 0.02, 0);
-          roomContent.add(westCarpet);
-        }
-
-        if (level === 5) {
-          addBed(-hw + 2.2, -hd + 3.0, Math.PI * 0.5, 4);
-          addChest(-hw + 2.0, -hd + 6.4, Math.PI * 0.5, 4);
-          addDesk(-hw + 1.8, hd - 2.6, Math.PI * 0.5);
-          addEstateLedgerStand(-2.6, 2.8, Math.PI * 0.5);
-          addReloadingBench(2.1, -2.6, -Math.PI * 0.5);
-          addDiningGroup(-2.4, -2.2, true);
-          addWildlifeTrackerTable(0, 1.6, 0);
-          addGunRack(2.1, 3.2, -Math.PI * 0.5, 3);
-        } else {
-          // Lv 6 & 7: Dedicated West Armory & Master Quarters + Central Great Hall + Dedicated East Sovereign Trophy Wing
-          addBed(-hw + 2.2, -hd + 3.2, Math.PI * 0.5, 4);
-          addChest(-hw + 2.0, 0.2, Math.PI * 0.5, 4);
-          addReloadingBench(-hw + 1.8, hd - 3.2, Math.PI * 0.5);
-          addGunRack(-5.6, -2.8, -Math.PI * 0.5, 3);
-          addGunRack(-5.6, 2.8, -Math.PI * 0.5, 3);
-          addDesk(-3.2, hd - 2.8, 0);
-          addEstateLedgerStand(-3.2, 1.8, Math.PI * 0.5);
-          addDiningGroup(3.0, 2.8, true);
-          addWildlifeTrackerTable(0, 1.2, 0);
-        }
-        lanternLight.position.set(0, wallH - 0.35, 2.0);
-      }
-    } else if (isTianShan) {
-      // AFRICAN SAFARI LEVELS 1..4 INTERIORS (Completely Distinct Shells, Architecture & Floorplans!)
-      if (level === 1) {
-        // SAFARI LV 1: Crisp Pitched A-Ridge Canvas Bush Camp Tent + Olive Storm-Fly Trim + Acacia Pole Frame
-        const wallLGeo = new THREE.BoxGeometry(0.08, wallH, depth);
-        const lCanvas = new THREE.Mesh(wallLGeo, safariKhakiCanvasMat);
-        lCanvas.position.set(-hw, wallH * 0.5, 0);
-        const rCanvas = new THREE.Mesh(wallLGeo, safariKhakiCanvasMat);
-        rCanvas.position.set(hw, wallH * 0.5, 0);
-        roomContent.add(lCanvas, rCanvas);
-        levelDisposables.push(wallLGeo);
-
-        const roofSlopeShape = new THREE.Shape();
-        roofSlopeShape.moveTo(-hw - 0.12, wallH - 0.04);
-        roofSlopeShape.lineTo(0, peakH);
-        roofSlopeShape.lineTo(hw + 0.12, wallH - 0.04);
-        roofSlopeShape.lineTo(hw + 0.12, wallH + 0.14);
-        roofSlopeShape.lineTo(0, peakH + 0.18);
-        roofSlopeShape.lineTo(-hw - 0.12, wallH + 0.14);
-        roofSlopeShape.closePath();
-        const roofGeo = new THREE.ExtrudeGeometry(roofSlopeShape, { depth: depth + 0.24, bevelEnabled: false });
-        roofGeo.translate(0, 0, -hd - 0.12);
-        roomContent.add(new THREE.Mesh(roofGeo, safariOliveTrimMat));
-        levelDisposables.push(roofGeo);
-
-        const endShape = new THREE.Shape();
-        endShape.moveTo(-hw, 0);
-        endShape.lineTo(-hw, wallH);
-        endShape.lineTo(0, peakH);
-        endShape.lineTo(hw, wallH);
-        endShape.lineTo(hw, 0);
-        endShape.closePath();
-        const endGeo = new THREE.ShapeGeometry(endShape);
-        const backTent = new THREE.Mesh(endGeo, safariKhakiCanvasMat);
-        backTent.position.set(0, 0, -hd + 0.04);
-        const frontTent = new THREE.Mesh(endGeo, safariKhakiCanvasMat);
-        frontTent.position.set(0, 0, hd - 0.04);
-        frontTent.rotation.y = Math.PI;
-        roomContent.add(backTent, frontTent);
-        levelDisposables.push(endGeo);
-
-        [-1, 1].forEach((side) => {
-          const flapGeo = new THREE.BoxGeometry(0.86, 2.25, 0.06);
-          const flap = new THREE.Mesh(flapGeo, safariOliveTrimMat);
-          flap.position.set(side * 0.48, 1.12, hd - 0.09);
-          roomContent.add(flap);
-          levelDisposables.push(flapGeo);
-        });
-
-        for (const wz of [-1.2, 1.4]) {
-          [-hw + 0.08, hw - 0.08].forEach((wx, idx) => {
-            const winGeo = new THREE.PlaneGeometry(1.35, 0.82);
-            winGeo.rotateY(idx === 0 ? Math.PI / 2 : -Math.PI / 2);
-            const win = new THREE.Mesh(winGeo, windowDayMat);
-            win.position.set(wx, 1.38, wz);
-            roomContent.add(win);
-            windowMeshes.push(win);
-            levelDisposables.push(winGeo);
-          });
-        }
-
-        addBeam(new THREE.Vector3(0, peakH - 0.08, -hd), new THREE.Vector3(0, peakH - 0.08, hd), 0.065, safariAcaciaMat);
-        addBeam(new THREE.Vector3(0, 0, -hd + 0.1), new THREE.Vector3(0, peakH - 0.08, -hd + 0.1), 0.06, safariAcaciaMat);
-        for (const rz of [-hd * 0.55, 0, hd * 0.55]) {
-          addBeam(new THREE.Vector3(-hw + 0.06, 0, rz), new THREE.Vector3(-hw + 0.06, wallH, rz), 0.05, safariAcaciaMat);
-          addBeam(new THREE.Vector3(hw - 0.06, 0, rz), new THREE.Vector3(hw - 0.06, wallH, rz), 0.05, safariAcaciaMat);
-          addBeam(new THREE.Vector3(-hw + 0.06, wallH, rz), new THREE.Vector3(0, peakH - 0.08, rz), 0.045, safariAcaciaMat);
-          addBeam(new THREE.Vector3(hw - 0.06, wallH, rz), new THREE.Vector3(0, peakH - 0.08, rz), 0.045, safariAcaciaMat);
-        }
-
-        const rugGeo = new THREE.PlaneGeometry(2.8, 3.8);
-        rugGeo.rotateX(-Math.PI / 2);
-        const rug = new THREE.Mesh(rugGeo, rugMat);
-        rug.position.set(0, 0.02, 0.35);
-        roomContent.add(rug);
-        levelDisposables.push(rugGeo);
-
-        // Safari Lv 1 Unique Layout: Cot + Mosquito Net Back-Right, Camp Locker Back-Left, Braai Front-Right, Desk Left, Gun Rack Right
-        const cotX = hw * 0.54;
-        const cotZ = -hd * 0.42;
-        addBed(cotX, cotZ, 0, 1);
-        const netCanopyGeo = new THREE.BoxGeometry(1.18, 0.04, 2.02);
-        const netCanopy = new THREE.Mesh(netCanopyGeo, safariMosquitoNetMat);
-        netCanopy.position.set(cotX, 1.88, cotZ);
-        const netCurtainGeo = new THREE.BoxGeometry(1.16, 1.48, 0.02);
-        const netBack = new THREE.Mesh(netCurtainGeo, safariMosquitoNetMat);
-        netBack.position.set(cotX, 1.15, cotZ - 1.0);
-        roomContent.add(netCanopy, netBack);
-        for (const [px, pz] of [
-          [-0.56, -0.98],
-          [0.56, -0.98],
-          [-0.56, 0.98],
-          [0.56, 0.98],
-        ]) {
-          addBeam(
-            new THREE.Vector3(cotX + px, 0.35, cotZ + pz),
-            new THREE.Vector3(cotX + px, 1.9, cotZ + pz),
-            0.022,
-            safariAcaciaMat
-          );
-        }
-        levelDisposables.push(netCanopyGeo, netCurtainGeo);
-
-        addChest(-hw * 0.54, -hd * 0.44, 0.32, 1);
-        addSafariBraaiBrazier(hw * 0.52, hd * 0.42);
-        addDesk(-hw * 0.56, hd * 0.18, Math.PI * 0.5);
-        addGunRack(hw * 0.62, 0.08, -Math.PI * 0.48, 2);
-        lanternLight.position.set(0, peakH - 0.5, 0.25);
-      } else if (level === 2) {
-        // SAFARI LV 2: True Circular 12-Sided Limewashed Mudbrick & Kopje-Stone Makuti-Thatch Rondavel (~1.5x bigger)
-        const r = 7.2;
-        const skirtGeo = new THREE.CylinderGeometry(r - 0.02, r, 1.1, 28, 1, true);
-        const skirt = new THREE.Mesh(skirtGeo, safariKopjeMat);
-        skirt.position.y = 0.55;
-        const upperWallGeo = new THREE.CylinderGeometry(r, r, wallH - 1.05, 28, 1, true);
-        const upperWall = new THREE.Mesh(upperWallGeo, safariLimewashMat);
-        upperWall.position.y = 1.05 + (wallH - 1.05) * 0.5;
-        const dadoRingGeo = new THREE.TorusGeometry(r - 0.14, 0.065, 6, 28);
-        dadoRingGeo.rotateX(Math.PI / 2);
-        const dadoRing = new THREE.Mesh(dadoRingGeo, safariBambooMat);
-        dadoRing.position.y = 1.12;
-        const coneGeo = new THREE.ConeGeometry(r + 0.18, peakH - wallH + 0.18, 28, 1, false);
-        const cone = new THREE.Mesh(coneGeo, safariMakutiMat);
-        cone.position.y = wallH + (peakH - wallH) * 0.5;
-        roomContent.add(skirt, upperWall, dadoRing, cone);
-        levelDisposables.push(skirtGeo, upperWallGeo, dadoRingGeo, coneGeo);
-
-        const hubGeo = new THREE.TorusGeometry(0.55, 0.085, 8, 18);
-        hubGeo.rotateX(Math.PI / 2);
-        const hub = new THREE.Mesh(hubGeo, safariAcaciaMat);
-        hub.position.y = peakH - 0.32;
-        roomContent.add(hub);
-        levelDisposables.push(hubGeo);
-        for (let p = 0; p < 12; p++) {
-          const ang = (p / 12) * Math.PI * 2;
-          addBeam(
-            new THREE.Vector3(Math.cos(ang) * (r - 0.16), 0, Math.sin(ang) * (r - 0.16)),
-            new THREE.Vector3(Math.cos(ang) * (r - 0.16), wallH, Math.sin(ang) * (r - 0.16)),
-            0.08,
-            safariAcaciaMat
-          );
-          addBeam(
-            new THREE.Vector3(Math.cos(ang) * (r - 0.16), wallH, Math.sin(ang) * (r - 0.16)),
-            new THREE.Vector3(Math.cos(ang) * 0.5, peakH - 0.28, Math.sin(ang) * 0.5),
-            0.065,
-            safariAcaciaMat
-          );
-        }
-
-        // Hanging Beaded Brass Rondavel Pendant Chandelier
-        addSafariChandelier(0, peakH - 1.75, 0, 1.05);
-
-        for (const side of [-1, 1]) {
-          const winGeo = new THREE.PlaneGeometry(1.6, 1.15);
-          winGeo.rotateY(side === -1 ? Math.PI / 2 : -Math.PI / 2);
-          const win = new THREE.Mesh(winGeo, windowDayMat);
-          win.position.set(side * (r - 0.25), 1.85, 0.3);
-          roomContent.add(win);
-          windowMeshes.push(win);
-          levelDisposables.push(winGeo);
-        }
-
-        const rDoorGeo = new THREE.BoxGeometry(1.9, 2.45, 0.16);
-        const rDoor = new THREE.Mesh(rDoorGeo, safariAcaciaMat);
-        rDoor.position.set(0, 1.225, r - 0.28);
-        const rHandleGeo = new THREE.TorusGeometry(0.08, 0.02, 8, 12);
-        const rHandle = new THREE.Mesh(rHandleGeo, materials.brassAccent);
-        rHandle.position.set(0.68, 1.24, r - 0.38);
-        roomContent.add(rDoor, rHandle);
-        levelDisposables.push(rDoorGeo, rHandleGeo);
-
-        const rugGeo = new THREE.CircleGeometry(3.15, 28);
-        rugGeo.rotateX(-Math.PI / 2);
-        const rug = new THREE.Mesh(rugGeo, rugMat);
-        rug.position.set(0, 0.02, -0.1);
-        roomContent.add(rug);
-        levelDisposables.push(rugGeo);
-
-        const bhx = -3.85;
-        const bhz = -3.85;
-        const bhGroup = new THREE.Group();
-        bhGroup.position.set(bhx, 0, bhz);
-        bhGroup.rotation.y = Math.PI * 0.25;
-        const bhBaseGeo = new THREE.BoxGeometry(1.65, 1.35, 1.0);
-        const bhBase = new THREE.Mesh(bhBaseGeo, safariKopjeMat);
-        bhBase.position.y = 0.675;
-        const bhHoodGeo = new THREE.ConeGeometry(0.82, 1.25, 4);
-        bhHoodGeo.rotateY(Math.PI * 0.25);
-        const bhHood = new THREE.Mesh(bhHoodGeo, safariAcaciaMat);
-        bhHood.position.y = 1.92;
-        const bhFlueGeo = new THREE.CylinderGeometry(0.2, 0.24, 2.5, 8);
-        const bhFlue = new THREE.Mesh(bhFlueGeo, castIronMat);
-        bhFlue.position.y = 3.35;
-        const bhFireGeo = new THREE.BoxGeometry(0.72, 0.45, 0.14);
-        const bhFire = new THREE.Mesh(bhFireGeo, materials.fireGlow);
-        bhFire.position.set(0, 0.45, 0.48);
-        bhGroup.add(bhBase, bhHood, bhFlue, bhFire);
-        const fShape = new THREE.Shape();
-        fShape.moveTo(0, 0);
-        fShape.quadraticCurveTo(0.15, 0.18, 0.05, 0.44);
-        fShape.quadraticCurveTo(0, 0.6, -0.05, 0.44);
-        fShape.quadraticCurveTo(-0.15, 0.18, 0, 0);
-        const fGeo = new THREE.ExtrudeGeometry(fShape, { depth: 0.03, bevelEnabled: false });
-        for (let i = 0; i < 3; i++) {
-          const fm = new THREE.Mesh(fGeo, materials.fireGlow);
-          fm.position.set((i - 1) * 0.14, 0.36, 0.52);
-          bhGroup.add(fm);
-          flameMeshes.push(fm);
-        }
-        roomContent.add(bhGroup);
-        levelDisposables.push(bhBaseGeo, bhHoodGeo, bhFlueGeo, bhFireGeo, fGeo);
-        hearthLight.position.set(bhx + 0.85, 0.9, bhz + 0.85);
-        hearthLight.intensity = targetHearthIntensity;
-        obstacles.push({ x: bhx, z: bhz, radius: 1.15 });
-
-        addDesk(-3.8, 2.0, Math.PI * 0.4);
-        addReloadingBench(-4.0, -0.65, Math.PI * 0.5);
-        addGunRack(3.5, 2.75, -Math.PI * 0.35, 2);
-
-        addBed(3.6, -0.75, -Math.PI * 0.5, 2);
-        addChest(2.8, -3.75, -0.55, 2);
-        lanternLight.position.set(0, peakH - 1.2, 0);
-      } else {
-        // SAFARI LV 3 (Colonial Veranda Bungalow) & LV 4 (Serengeti Kopje-Stone Safari Manor)
-        const lowerH = level === 4 ? 1.95 : 1.08;
-        const lowerMat = level === 3 ? safariBambooMat : safariKopjeMat;
-        const lowerFBGeo = new THREE.BoxGeometry(width - 0.1, lowerH, 0.28);
-        const lowerLRGeo = new THREE.BoxGeometry(0.28, lowerH, depth - 0.1);
-        const lb = new THREE.Mesh(lowerFBGeo, lowerMat);
-        lb.position.set(0, lowerH * 0.5, -hd + 0.14);
-        const lf = new THREE.Mesh(lowerFBGeo, lowerMat);
-        lf.position.set(0, lowerH * 0.5, hd - 0.14);
-        const ll = new THREE.Mesh(lowerLRGeo, lowerMat);
-        ll.position.set(-hw + 0.14, lowerH * 0.5, 0);
-        const lr = new THREE.Mesh(lowerLRGeo, lowerMat);
-        lr.position.set(hw - 0.14, lowerH * 0.5, 0);
-        roomContent.add(lb, lf, ll, lr);
-        levelDisposables.push(lowerFBGeo, lowerLRGeo);
-
-        const upperMat = level === 4 ? safariOchreMat : safariLimewashMat;
-        const upperH = wallH - lowerH;
-        const upperFBGeo = new THREE.BoxGeometry(width - 0.1, upperH, 0.24);
-        const upperLRGeo = new THREE.BoxGeometry(0.24, upperH, depth - 0.1);
-        const ub = new THREE.Mesh(upperFBGeo, upperMat);
-        ub.position.set(0, lowerH + upperH * 0.5, -hd + 0.12);
-        const uf = new THREE.Mesh(upperFBGeo, upperMat);
-        uf.position.set(0, lowerH + upperH * 0.5, hd - 0.12);
-        const ul = new THREE.Mesh(upperLRGeo, upperMat);
-        ul.position.set(-hw + 0.12, lowerH + upperH * 0.5, 0);
-        const ur = new THREE.Mesh(upperLRGeo, upperMat);
-        ur.position.set(hw - 0.12, lowerH + upperH * 0.5, 0);
-        roomContent.add(ub, uf, ul, ur);
-        levelDisposables.push(upperFBGeo, upperLRGeo);
-
-        for (const [p0, p1] of [
-          [new THREE.Vector3(-hw, lowerH, -hd + 0.25), new THREE.Vector3(hw, lowerH, -hd + 0.25)],
-          [new THREE.Vector3(-hw + 0.25, lowerH, -hd), new THREE.Vector3(-hw + 0.25, lowerH, hd)],
-          [new THREE.Vector3(hw - 0.25, lowerH, -hd), new THREE.Vector3(hw - 0.25, lowerH, hd)],
-        ] as Array<[THREE.Vector3, THREE.Vector3]>) {
-          addBeam(p0, p1, 0.08, safariAcaciaMat);
-        }
-
-        const roofShape = new THREE.Shape();
-        roofShape.moveTo(-hw - 0.2, wallH - 0.05);
-        roofShape.lineTo(0, peakH);
-        roofShape.lineTo(hw + 0.2, wallH - 0.05);
-        roofShape.lineTo(hw + 0.2, wallH + 0.22);
-        roofShape.lineTo(0, peakH + 0.26);
-        roofShape.lineTo(-hw - 0.2, wallH + 0.22);
-        roofShape.closePath();
-        const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: depth + 0.4, bevelEnabled: false });
-        roofGeo.translate(0, 0, -hd - 0.2);
-        roomContent.add(new THREE.Mesh(roofGeo, safariMakutiMat));
-        levelDisposables.push(roofGeo);
-
-        const gableFillShape = new THREE.Shape();
-        gableFillShape.moveTo(-hw, wallH - 0.08);
-        gableFillShape.lineTo(0, peakH);
-        gableFillShape.lineTo(hw, wallH - 0.08);
-        gableFillShape.closePath();
-        const gableFillGeo = new THREE.ShapeGeometry(gableFillShape);
-        const backGable = new THREE.Mesh(gableFillGeo, upperMat);
-        backGable.position.set(0, 0, -hd + 0.04);
-        const frontGable = new THREE.Mesh(gableFillGeo, upperMat);
-        frontGable.position.set(0, 0, hd - 0.04);
-        frontGable.rotation.y = Math.PI;
-        roomContent.add(backGable, frontGable);
-        levelDisposables.push(gableFillGeo);
-
-        const trussZs = level === 3 ? [-3.2, 0.2, 3.4] : [-3.5, 0, 3.5];
-        for (const tz of trussZs) {
-          addBeam(new THREE.Vector3(-hw, wallH - 0.1, tz), new THREE.Vector3(hw, wallH - 0.1, tz), 0.14, safariAcaciaMat);
-          addBeam(new THREE.Vector3(0, wallH - 0.1, tz), new THREE.Vector3(0, peakH - 0.2, tz), 0.11, safariAcaciaMat);
-        }
-
-        if (level === 3) {
-          const fanHubGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 12);
-          const fanBladeGeo = new THREE.BoxGeometry(1.15, 0.025, 0.22);
-          const fanHub = new THREE.Mesh(fanHubGeo, materials.brassAccent);
-          fanHub.position.set(0, wallH - 0.26, 0.35);
-          roomContent.add(fanHub);
-          for (let b = 0; b < 4; b++) {
-            const bl = new THREE.Mesh(fanBladeGeo, safariAcaciaMat);
-            const ang = (b / 4) * Math.PI * 2 + 0.4;
-            bl.position.set(Math.cos(ang) * 0.65, wallH - 0.26, 0.35 + Math.sin(ang) * 0.65);
-            bl.rotation.y = -ang;
-            roomContent.add(bl);
-          }
-          levelDisposables.push(fanHubGeo, fanBladeGeo);
-        } else {
-          const cupBoxGeo = new THREE.CylinderGeometry(1.65, 1.85, 0.55, 8, 1, true);
-          const cupGlowGeo = new THREE.CircleGeometry(1.62, 8);
-          cupGlowGeo.rotateX(Math.PI * 0.5);
-          const cupBox = new THREE.Mesh(cupBoxGeo, safariAcaciaMat);
-          cupBox.position.set(0, peakH - 0.52, 0);
-          const cupGlow = new THREE.Mesh(cupGlowGeo, windowDayMat);
-          cupGlow.position.set(0, peakH - 0.38, 0);
-          roomContent.add(cupBox, cupGlow);
-          windowMeshes.push(cupGlow);
-          levelDisposables.push(cupBoxGeo, cupGlowGeo);
-        }
-
-        const shutterGeo = new THREE.BoxGeometry(0.32, 1.38, 0.06);
-        levelDisposables.push(shutterGeo);
-        for (const wz of [-2.45, 2.25]) {
-          [-hw + 0.22, hw - 0.22].forEach((wx, idx) => {
-            if (level === 3 && idx === 1 && wz < 0) return; // Right wall north-center has Safari Lv 3 Kopje Hearth
-            const winGeo = new THREE.PlaneGeometry(1.5, 1.3);
-            winGeo.rotateY(idx === 0 ? Math.PI / 2 : -Math.PI / 2);
-            const win = new THREE.Mesh(winGeo, windowDayMat);
-            win.position.set(wx, level === 4 ? 2.65 : 2.1, wz);
-            roomContent.add(win);
-            windowMeshes.push(win);
-            levelDisposables.push(winGeo);
-            for (const sOff of [-0.92, 0.92]) {
-              const sh = new THREE.Mesh(shutterGeo, safariAcaciaMat);
-              sh.position.set(wx + (idx === 0 ? 0.04 : -0.04), level === 4 ? 2.65 : 2.1, wz + sOff);
-              sh.rotation.y = idx === 0 ? Math.PI / 2 : -Math.PI / 2;
-              roomContent.add(sh);
-            }
-          });
-        }
-
-        const doorW = 2.15;
-        const doorGeo = new THREE.BoxGeometry(doorW, 2.65, 0.12);
-        const doorMesh = new THREE.Mesh(doorGeo, safariAcaciaMat);
-        doorMesh.position.set(0, 1.325, hd - 0.22);
-        const handleGeo = new THREE.TorusGeometry(0.08, 0.02, 8, 12);
-        const handle = new THREE.Mesh(handleGeo, materials.brassAccent);
-        handle.position.set(0.72, 1.22, hd - 0.3);
-        roomContent.add(doorMesh, handle);
-        levelDisposables.push(doorGeo, handleGeo);
-
-        if (level === 3) {
-          // SAFARI LV 3 LAYOUT: Right-Wall Kopje Hearth + Zebra Pelt + Panoramic North Wall + Left Bench/Desk
-          addFireplace(hw - 0.24, -0.55, -Math.PI * 0.5, 1.12, wallH + 0.8, 3);
-          addSafariChandelier(0, wallH - 0.95, 0.35, 1.05);
-
-          for (const px of [-2.25, 2.25]) {
-            addBeam(new THREE.Vector3(px, 0, -0.55), new THREE.Vector3(px, wallH - 0.1, -0.55), 0.15, safariAcaciaMat);
-            addBeam(
-              new THREE.Vector3(px, wallH - 0.95, -0.55),
-              new THREE.Vector3(px * 0.52, wallH - 0.1, -0.55),
-              0.09,
-              safariAcaciaMat
-            );
-            obstacles.push({ x: px, z: -0.55, radius: 0.38 });
-          }
-
-          const foyerTex = makeAccentRugTexture('foyer', false, true);
-          const foyerMat = new THREE.MeshStandardMaterial({ map: foyerTex, roughness: 0.92, metalness: 0.0 });
-          const peltTex = makeAccentRugTexture('pelt', false, true);
-          const peltMat = new THREE.MeshStandardMaterial({ map: peltTex, roughness: 0.94, metalness: 0.0 });
-          const galleryRugGeo = new THREE.PlaneGeometry(5.6, 4.1);
-          galleryRugGeo.rotateX(-Math.PI / 2);
-          const galleryRug = new THREE.Mesh(galleryRugGeo, rugMat);
-          galleryRug.position.set(0, 0.02, -1.75);
-          const foyerRugGeo = new THREE.PlaneGeometry(3.4, 2.8);
-          foyerRugGeo.rotateX(-Math.PI / 2);
-          const foyerRug = new THREE.Mesh(foyerRugGeo, foyerMat);
-          foyerRug.position.set(0, 0.022, 2.25);
-          const peltGeo = new THREE.CircleGeometry(1.15, 16);
-          peltGeo.scale(1.1, 1.0, 0.85);
-          peltGeo.rotateX(-Math.PI / 2);
-          const peltRug = new THREE.Mesh(peltGeo, peltMat);
-          peltRug.position.set(hw - 2.15, 0.026, -0.55);
-          roomContent.add(galleryRug, foyerRug, peltRug);
-          levelDisposables.push(foyerTex, foyerMat, peltTex, peltMat, galleryRugGeo, foyerRugGeo, peltGeo);
-
-          addBed(-hw + 1.65, -hd + 2.45, Math.PI * 0.5, 3);
-          addChest(hw - 1.55, -hd + 1.45, -0.45, 3);
-          addReloadingBench(-hw + 1.25, -0.05, Math.PI * 0.5);
-          addDesk(-hw + 1.3, 1.85, Math.PI * 0.5);
-          addDiningGroup(hw - 2.05, 2.25, false);
-          addWildlifeTrackerTable(0, 1.15, 0);
-          addGunRack(-hw + 1.35, hd - 1.6, Math.PI * 0.38, 3);
-          lanternLight.position.set(0, wallH - 0.45, 0.4);
-        } else {
-          // SAFARI LV 4 LAYOUT: North Double-Arch Kopje Hearth + Right-Rear Mosquito-Net Rosewood Suite + Left Cane Banquet
-          addFireplace(0, -hd + 0.26, 0, 1.4, wallH + 1.1, 4);
-          addSafariChandelier(0, wallH - 0.65, -1.65, 1.25);
-          addSafariChandelier(0, wallH - 0.65, 1.85, 1.15);
-
-          const suiteTex = makeAccentRugTexture('suite', false, true);
-          const suiteMat = new THREE.MeshStandardMaterial({ map: suiteTex, roughness: 0.9, metalness: 0.0 });
-          const peltTex = makeAccentRugTexture('pelt', false, true);
-          const peltMat = new THREE.MeshStandardMaterial({ map: peltTex, roughness: 0.94, metalness: 0.0 });
-
-          const runnerGeo = new THREE.PlaneGeometry(3.2, depth - 2.6);
-          runnerGeo.rotateX(-Math.PI / 2);
-          const runner = new THREE.Mesh(runnerGeo, rugMat);
-          runner.position.set(0, 0.02, 0.35);
-
-          const suiteRugGeo = new THREE.PlaneGeometry(3.5, 4.2);
-          suiteRugGeo.rotateX(-Math.PI / 2);
-          const suiteRug = new THREE.Mesh(suiteRugGeo, suiteMat);
-          suiteRug.position.set(hw - 2.15, 0.022, -1.75);
-
-          const loungeRug = new THREE.Mesh(suiteRugGeo, rugMat);
-          loungeRug.position.set(-hw + 2.15, 0.022, 0.45);
-
-          const peltShape = new THREE.Shape();
-          peltShape.moveTo(0, -1.05);
-          peltShape.quadraticCurveTo(0.95, -0.88, 1.15, -0.2);
-          peltShape.quadraticCurveTo(1.25, 0.45, 0.85, 0.98);
-          peltShape.quadraticCurveTo(0.25, 1.18, 0, 1.05);
-          peltShape.quadraticCurveTo(-0.25, 1.18, -0.85, 0.98);
-          peltShape.quadraticCurveTo(-1.25, 0.45, -1.15, -0.2);
-          peltShape.quadraticCurveTo(-0.95, -0.88, 0, -1.05);
-          const peltGeo = new THREE.ShapeGeometry(peltShape);
-          peltGeo.rotateX(-Math.PI / 2);
-          const peltRug = new THREE.Mesh(peltGeo, peltMat);
-          peltRug.position.set(0, 0.028, -hd + 2.35);
-
-          roomContent.add(runner, suiteRug, loungeRug, peltRug);
-          levelDisposables.push(suiteTex, suiteMat, peltTex, peltMat, runnerGeo, suiteRugGeo, peltGeo);
-
-          addBed(hw - 2.0, -hd + 2.95, -Math.PI * 0.5, 4);
-          addChest(-hw + 1.55, -hd + 1.55, 0.45, 4);
-          addDiningGroup(-hw + 2.15, 0.25, true);
-          addReloadingBench(-hw + 1.35, 2.75, Math.PI * 0.5);
-          addEstateLedgerStand(hw - 1.5, 0.75, -Math.PI * 0.5);
-          addDesk(hw - 1.45, 2.65, -Math.PI * 0.5);
-          addGunRack(hw - 1.45, hd - 1.75, -Math.PI * 0.35, 3);
-          addWildlifeTrackerTable(0, 1.05, 0);
-
-          const plinthGeo = new THREE.BoxGeometry(0.56, 0.95, 0.56);
-          levelDisposables.push(plinthGeo);
-          for (const px of [-2.65, 2.65]) {
-            for (const pz of [-1.45, 1.95]) {
-              const pl = new THREE.Mesh(plinthGeo, safariKopjeMat);
-              pl.position.set(px, 0.475, pz);
-              roomContent.add(pl);
-              addBeam(new THREE.Vector3(px, 0.95, pz), new THREE.Vector3(px, wallH - 0.1, pz), 0.16, safariAcaciaMat);
-              obstacles.push({ x: px, z: pz, radius: 0.42 });
-            }
-            addBeam(
-              new THREE.Vector3(px, wallH - 0.25, -hd + 0.4),
-              new THREE.Vector3(px, wallH - 0.25, hd - 0.4),
-              0.14,
-              safariAcaciaMat
-            );
-          }
-          lanternLight.position.set(0, wallH - 0.35, 1.8);
-        }
-      }
-    } else if (isYukon && level === 1) {
-      // YUKON LV 1: Octagonal Geodesic Arctic Expedition Dome (~1.55x bigger)
-      const apothem = 6.2;
-      const sideW = 2 * apothem * Math.tan(Math.PI / 8) + 0.2;
-      const lowerWallGeo = new THREE.BoxGeometry(sideW, 2.05, 0.14);
-      const curbGeo = new THREE.BoxGeometry(sideW, 0.3, 0.24);
-      const upperRibStartR = 6.2;
-      const oculusR = 1.45;
-      const domePeakY = 4.95;
-
-      for (let s = 0; s < 8; s++) {
-        const ang = (s / 8) * Math.PI * 2;
-        const cx = Math.sin(ang) * apothem;
-        const cz = Math.cos(ang) * apothem;
-        const panel = new THREE.Mesh(lowerWallGeo, yukonDomeInnerMat);
-        panel.position.set(cx, 1.025, cz);
-        panel.rotation.y = ang;
-        const curb = new THREE.Mesh(curbGeo, materials.stoneHearth);
-        curb.position.set(cx * 0.985, 0.15, cz * 0.985);
-        curb.rotation.y = ang;
-        roomContent.add(panel, curb);
-
-        const nextAng = ((s + 1) / 8) * Math.PI * 2;
-        const vAng0 = ang - Math.PI / 8;
-        const vAng1 = nextAng - Math.PI / 8;
-        const cornerR = upperRibStartR / Math.cos(Math.PI / 8);
-        const x0 = Math.sin(vAng0) * cornerR;
-        const z0 = Math.cos(vAng0) * cornerR;
-        const x1 = Math.sin(vAng1) * cornerR;
-        const z1 = Math.cos(vAng1) * cornerR;
-        addBeam(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x0, 2.05, z0), 0.065, materials.galvanizedZinc);
-        addBeam(
-          new THREE.Vector3(x0, 2.05, z0),
-          new THREE.Vector3(Math.sin(vAng0) * oculusR, domePeakY, Math.cos(vAng0) * oculusR),
-          0.055,
-          materials.galvanizedZinc
-        );
-        const domePanelGeo = new THREE.BufferGeometry();
-        const ox0 = Math.sin(vAng0) * oculusR;
-        const oz0 = Math.cos(vAng0) * oculusR;
-        const ox1 = Math.sin(vAng1) * oculusR;
-        const oz1 = Math.cos(vAng1) * oculusR;
-        domePanelGeo.setAttribute(
-          'position',
-          new THREE.BufferAttribute(
-            new Float32Array([
-              x0, 2.05, z0,
-              x1, 2.05, z1,
-              ox1, domePeakY, oz1,
-              x0, 2.05, z0,
-              ox1, domePeakY, oz1,
-              ox0, domePeakY, oz0,
-            ]),
-            3
-          )
-        );
-        domePanelGeo.computeVertexNormals();
-        roomContent.add(new THREE.Mesh(domePanelGeo, yukonDomeInnerMat));
-        levelDisposables.push(domePanelGeo);
-
-        if (s === 2 || s === 6) {
-          const portFrameGeo = new THREE.TorusGeometry(0.55, 0.065, 8, 18);
-          portFrameGeo.rotateY(Math.PI / 2);
-          const portGlassGeo = new THREE.CircleGeometry(0.52, 18);
-          portGlassGeo.rotateY(s === 2 ? -Math.PI / 2 : Math.PI / 2);
-          const pf = new THREE.Mesh(portFrameGeo, materials.galvanizedZinc);
-          pf.position.set(cx * 0.97, 1.35, cz);
-          const pg = new THREE.Mesh(portGlassGeo, windowDayMat);
-          pg.position.set(cx * 0.96, 1.35, cz);
-          roomContent.add(pf, pg);
-          windowMeshes.push(pg);
-          levelDisposables.push(portFrameGeo, portGlassGeo);
-        }
-      }
-      levelDisposables.push(lowerWallGeo, curbGeo);
-
-      const domeDoorGeo = new THREE.BoxGeometry(1.75, 2.0, 0.14);
-      const domeDoor = new THREE.Mesh(domeDoorGeo, materials.galvanizedZinc);
-      domeDoor.position.set(0, 1.0, apothem - 0.08);
-      const domeHandleGeo = new THREE.BoxGeometry(0.24, 0.08, 0.08);
-      const domeHandle = new THREE.Mesh(domeHandleGeo, materials.brassAccent);
-      domeHandle.position.set(0.55, 1.05, apothem - 0.17);
-      roomContent.add(domeDoor, domeHandle);
-      levelDisposables.push(domeDoorGeo, domeHandleGeo);
-
-      const oculusRimGeo = new THREE.TorusGeometry(oculusR, 0.09, 8, 16);
-      oculusRimGeo.rotateX(Math.PI / 2);
-      const oculusGlassGeo = new THREE.CircleGeometry(oculusR, 16);
-      oculusGlassGeo.rotateX(Math.PI * 0.5);
-      const oculusRim = new THREE.Mesh(oculusRimGeo, materials.galvanizedZinc);
-      oculusRim.position.y = domePeakY;
-      const oculusGlass = new THREE.Mesh(oculusGlassGeo, windowDayMat);
-      oculusGlass.position.y = domePeakY + 0.02;
-      roomContent.add(oculusRim, oculusGlass);
-      windowMeshes.push(oculusGlass);
-      levelDisposables.push(oculusRimGeo, oculusGlassGeo);
-
-      const rugGeo = new THREE.CircleGeometry(2.65, 24);
-      rugGeo.rotateX(-Math.PI / 2);
-      const rug = new THREE.Mesh(rugGeo, rugMat);
-      rug.position.set(0, 0.02, 0.15);
-      roomContent.add(rug);
-      levelDisposables.push(rugGeo);
-
-      const hx = 2.65;
-      const hz = 2.55;
-      const hg = new THREE.Group();
-      hg.position.set(hx, 0, hz);
-      const padGeo = new THREE.CylinderGeometry(0.68, 0.72, 0.06, 12);
-      const pad = new THREE.Mesh(padGeo, yukonSlateMat);
-      pad.position.y = 0.03;
-      const tankGeo = new THREE.CylinderGeometry(0.38, 0.42, 0.24, 14);
-      const tank = new THREE.Mesh(tankGeo, materials.galvanizedZinc);
-      tank.position.y = 0.18;
-      const cageGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.5, 12, 1, true);
-      const cage = new THREE.Mesh(cageGeo, castIronMat);
-      cage.position.y = 0.55;
-      const capGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.1, 12);
-      const cap = new THREE.Mesh(capGeo, materials.brassAccent);
-      cap.position.y = 0.84;
-      const pipeGeo = new THREE.CylinderGeometry(0.075, 0.08, domePeakY - 1.25, 10);
-      const pipe = new THREE.Mesh(pipeGeo, materials.galvanizedZinc);
-      pipe.position.y = 0.86 + (domePeakY - 1.25) * 0.5;
-      const coreGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.34, 10);
-      const core = new THREE.Mesh(coreGeo, emberMat);
-      core.position.y = 0.55;
-      emberMeshes.push(core);
-      hg.add(pad, tank, cage, cap, pipe, core);
-      roomContent.add(hg);
-      levelDisposables.push(padGeo, tankGeo, cageGeo, capGeo, pipeGeo, coreGeo);
-      hearthLight.position.set(hx - 0.35, 0.75, hz - 0.35);
-      hearthLight.intensity = targetHearthIntensity;
-      obstacles.push({ x: hx, z: hz, radius: 0.78 });
-
-      addBed(-2.6, -2.3, Math.PI * 0.5, 1);
-      addChest(2.45, -2.75, -0.35, 1);
-      addDesk(-3.2, 1.45, Math.PI * 0.5);
-      addGunRack(3.4, -0.25, -Math.PI * 0.5, 2);
-      lanternLight.position.set(0, domePeakY - 0.5, 0.2);
-    } else if (level === 1) {
-      // TIMBERLINE LV 1 SHELL: Arched Outfitter Canvas Tent (100% preserved)
-      const tentWallShape = new THREE.Shape();
-      tentWallShape.moveTo(-hw, 0);
-      tentWallShape.lineTo(-hw * 0.96, wallH);
-      tentWallShape.quadraticCurveTo(-hw * 0.44, peakH * 0.8, 0, peakH);
-      tentWallShape.quadraticCurveTo(hw * 0.44, peakH * 0.8, hw * 0.96, wallH);
-      tentWallShape.lineTo(hw, 0);
-      tentWallShape.lineTo(hw + 0.1, 0);
-      tentWallShape.lineTo(hw * 0.96 + 0.1, wallH + 0.06);
-      tentWallShape.quadraticCurveTo(hw * 0.44, peakH * 0.8 + 0.08, 0, peakH + 0.1);
-      tentWallShape.quadraticCurveTo(-hw * 0.44, peakH * 0.8 + 0.08, -hw * 0.96 - 0.1, wallH + 0.06);
-      tentWallShape.lineTo(-hw - 0.1, 0);
-      tentWallShape.closePath();
-
-      const tentGeo = new THREE.ExtrudeGeometry(tentWallShape, { depth, bevelEnabled: false });
-      tentGeo.translate(0, 0, -hd);
-      roomContent.add(new THREE.Mesh(tentGeo, materials.canvasTent));
-      levelDisposables.push(tentGeo);
-
-      const gableShape = new THREE.Shape();
-      gableShape.moveTo(-hw, 0);
-      gableShape.lineTo(-hw * 0.96, wallH);
-      gableShape.quadraticCurveTo(-hw * 0.44, peakH * 0.8, 0, peakH);
-      gableShape.quadraticCurveTo(hw * 0.44, peakH * 0.8, hw * 0.96, wallH);
-      gableShape.lineTo(hw, 0);
-      gableShape.closePath();
-      const gableGeo = new THREE.ShapeGeometry(gableShape);
-      const backWall = new THREE.Mesh(gableGeo, materials.canvasTrim);
-      backWall.position.set(0, 0, -hd + 0.04);
-      const frontWall = new THREE.Mesh(gableGeo, materials.canvasTent);
-      frontWall.position.set(0, 0, hd - 0.04);
-      roomContent.add(backWall, frontWall);
-      levelDisposables.push(gableGeo);
-
-      [-1, 1].forEach((side) => {
-        const fShape = new THREE.Shape();
-        fShape.moveTo(side * 0.01, 0);
-        fShape.lineTo(side * 0.9, 0);
-        fShape.lineTo(side * 0.72, 2.35);
-        fShape.lineTo(side * 0.01, 2.35);
-        fShape.closePath();
-        const fg = new THREE.ExtrudeGeometry(fShape, { depth: 0.03, bevelEnabled: false });
-        const fm = new THREE.Mesh(fg, materials.canvasTrim);
-        fm.position.set(0, 0, hd - 0.09);
-        roomContent.add(fm);
-        levelDisposables.push(fg);
-      });
-
-      addBeam(new THREE.Vector3(0, peakH - 0.08, -hd), new THREE.Vector3(0, peakH - 0.08, hd), 0.07, materials.cedarWood);
-      for (const rz of [-hd * 0.65, 0, hd * 0.65]) {
-        const rib = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(-hw * 0.94, 0, rz),
-          new THREE.Vector3(-hw * 0.92, wallH, rz),
-          new THREE.Vector3(0, peakH - 0.08, rz),
-          new THREE.Vector3(hw * 0.92, wallH, rz),
-          new THREE.Vector3(hw * 0.94, 0, rz),
-        ]);
-        const rg = new THREE.TubeGeometry(rib, 10, 0.055, 6, false);
-        roomContent.add(new THREE.Mesh(rg, materials.cedarWood));
-        levelDisposables.push(rg);
-      }
-
-      const rugGeo = new THREE.PlaneGeometry(2.6, 3.6);
-      rugGeo.rotateX(-Math.PI / 2);
-      const rug = new THREE.Mesh(rugGeo, rugMat);
-      rug.position.set(0, 0.02, 0.35);
-      roomContent.add(rug);
-      levelDisposables.push(rugGeo);
-
-      addPotbellyStove(-hw * 0.56, hd * 0.42);
-      addDesk(hw * 0.56, hd * 0.16, -Math.PI * 0.5);
-      addGunRack(-hw * 0.62, -hd * 0.02, Math.PI * 0.48, 2);
-
-      addBed(-hw * 0.56, -hd * 0.42, 0, 1);
-      addChest(hw * 0.56, -hd * 0.38, -0.35, 1);
-      lanternLight.position.set(0, peakH - 0.45, 0.2);
-    } else if (isYukon) {
-      // YUKON LEVELS 2..4 ARCHITECTURAL INTERIORS (completely bespoke per tier & distinct from Timberline/Africa!)
-      if (level === 2) {
-        // YUKON LV 2: Steep Nordic A-Frame Cabin (Loft & stove layout distinct from Timberline Lv 2)
-        const kneeH = 1.25;
-        const basaltWallGeo = new THREE.BoxGeometry(0.28, kneeH, depth);
-        const lWall = new THREE.Mesh(basaltWallGeo, materials.stoneHearth);
-        lWall.position.set(-hw + 0.12, kneeH * 0.5, 0);
-        const rWall = new THREE.Mesh(basaltWallGeo, materials.stoneHearth);
-        rWall.position.set(hw - 0.12, kneeH * 0.5, 0);
-        const capGeo = new THREE.BoxGeometry(0.32, 0.1, depth);
-        const lCap = new THREE.Mesh(capGeo, materials.frostTimber);
-        lCap.position.set(-hw + 0.12, kneeH + 0.04, 0);
-        const rCap = new THREE.Mesh(capGeo, materials.frostTimber);
-        rCap.position.set(hw - 0.12, kneeH + 0.04, 0);
-        roomContent.add(lWall, rWall, lCap, rCap);
-        levelDisposables.push(basaltWallGeo, capGeo);
-
-        const aFrameShape = new THREE.Shape();
-        aFrameShape.moveTo(-hw - 0.15, kneeH - 0.05);
-        aFrameShape.lineTo(0, peakH);
-        aFrameShape.lineTo(hw + 0.15, kneeH - 0.05);
-        aFrameShape.lineTo(hw + 0.15, kneeH + 0.2);
-        aFrameShape.lineTo(0, peakH + 0.24);
-        aFrameShape.lineTo(-hw - 0.15, kneeH + 0.2);
-        aFrameShape.closePath();
-        const aFrameGeo = new THREE.ExtrudeGeometry(aFrameShape, { depth: depth + 0.3, bevelEnabled: false });
-        aFrameGeo.translate(0, 0, -hd - 0.15);
-        roomContent.add(new THREE.Mesh(aFrameGeo, darkWalnutMat));
-        levelDisposables.push(aFrameGeo);
-
-        const triShape = new THREE.Shape();
-        triShape.moveTo(-hw, 0);
-        triShape.lineTo(-hw, kneeH);
-        triShape.lineTo(0, peakH);
-        triShape.lineTo(hw, kneeH);
-        triShape.lineTo(hw, 0);
-        triShape.closePath();
-        const triGeo = new THREE.ShapeGeometry(triShape);
-        const backTri = new THREE.Mesh(triGeo, materials.frostTimber);
-        backTri.position.set(0, 0, -hd + 0.04);
-        const frontTri = new THREE.Mesh(triGeo, materials.frostTimber);
-        frontTri.position.set(0, 0, hd - 0.04);
-        frontTri.rotation.y = Math.PI;
-        roomContent.add(backTri, frontTri);
-        levelDisposables.push(triGeo);
-
-        addBeam(new THREE.Vector3(0, peakH - 0.1, -hd), new THREE.Vector3(0, peakH - 0.1, hd), 0.14, materials.frostTimber);
-        for (const tz of [-1.8, 0.2, 2.2]) {
-          addBeam(new THREE.Vector3(-hw + 0.08, kneeH, tz), new THREE.Vector3(0, peakH - 0.1, tz), 0.12, materials.frostTimber);
-          addBeam(new THREE.Vector3(hw - 0.08, kneeH, tz), new THREE.Vector3(0, peakH - 0.1, tz), 0.12, materials.frostTimber);
-          addBeam(new THREE.Vector3(-hw * 0.48, 3.38, tz), new THREE.Vector3(hw * 0.48, 3.38, tz), 0.095, materials.frostTimber);
-        }
-
-        // Upper A-Frame Sleeping Loft Shelf & Birch Ladder in Front-Left Corner
-        const loftDeckGeo = new THREE.BoxGeometry(3.4, 0.14, 1.85);
-        const loftDeck = new THREE.Mesh(loftDeckGeo, materials.frostTimber);
-        loftDeck.position.set(-1.55, 3.38, hd - 1.05);
-        const loftRailGeo = new THREE.BoxGeometry(3.4, 0.08, 0.08);
-        const loftRail = new THREE.Mesh(loftRailGeo, materials.arcticSlateFur);
-        loftRail.position.set(-1.55, 3.92, hd - 1.92);
-        roomContent.add(loftDeck, loftRail);
-        levelDisposables.push(loftDeckGeo, loftRailGeo);
-        addBeam(new THREE.Vector3(-3.15, 0, hd - 2.02), new THREE.Vector3(-3.15, 3.45, hd - 2.02), 0.05, materials.frostTimber);
-        addBeam(new THREE.Vector3(-3.65, 0, hd - 2.02), new THREE.Vector3(-3.65, 3.45, hd - 2.02), 0.05, materials.frostTimber);
-        for (let ry = 0.5; ry <= 3.1; ry += 0.52) {
-          addBeam(new THREE.Vector3(-3.15, ry, hd - 2.02), new THREE.Vector3(-3.65, ry, hd - 2.02), 0.032, materials.birchBark);
-        }
-
-        const gableWinGeo = new THREE.PlaneGeometry(1.75, 1.35);
-        const gableWin = new THREE.Mesh(gableWinGeo, windowDayMat);
-        gableWin.position.set(0, 3.92, hd - 0.08);
-        gableWin.rotation.y = Math.PI;
-        roomContent.add(gableWin);
-        windowMeshes.push(gableWin);
-        levelDisposables.push(gableWinGeo);
-
-        // Freestanding Soapstone & Cast-Iron Hearth Stove in Back-Right Corner
-        const sx = hw - 1.45;
-        const sz = -hd + 1.35;
-        const padGeo = new THREE.CylinderGeometry(0.95, 1.02, 0.1, 8);
-        const stoveBodyGeo = new THREE.BoxGeometry(0.86, 1.12, 0.78);
-        const stovePipeGeo = new THREE.CylinderGeometry(0.11, 0.12, 3.85, 10);
-        const fireboxGeo = new THREE.BoxGeometry(0.54, 0.42, 0.08);
-        const pad = new THREE.Mesh(padGeo, yukonSlateMat);
-        pad.position.set(sx, 0.05, sz);
-        const stoveBody = new THREE.Mesh(stoveBodyGeo, castIronMat);
-        stoveBody.position.set(sx, 0.66, sz);
-        stoveBody.rotation.y = -0.72;
-        const pipe = new THREE.Mesh(stovePipeGeo, castIronMat);
-        pipe.position.set(sx, 3.12, sz);
-        const fBox = new THREE.Mesh(fireboxGeo, materials.fireGlow);
-        fBox.position.set(sx - 0.26, 0.56, sz + 0.28);
-        fBox.rotation.y = -0.72;
-        roomContent.add(pad, stoveBody, pipe, fBox);
-        levelDisposables.push(padGeo, stoveBodyGeo, stovePipeGeo, fireboxGeo);
-
-        const fShape = new THREE.Shape();
-        fShape.moveTo(0, 0);
-        fShape.quadraticCurveTo(0.14, 0.18, 0.05, 0.45);
-        fShape.quadraticCurveTo(0, 0.62, -0.05, 0.45);
-        fShape.quadraticCurveTo(-0.14, 0.18, 0, 0);
-        const fGeo = new THREE.ExtrudeGeometry(fShape, { depth: 0.03, bevelEnabled: false });
-        levelDisposables.push(fGeo);
-        for (let i = 0; i < 3; i++) {
-          const fm = new THREE.Mesh(fGeo, materials.fireGlow);
-          fm.position.set(sx - 0.28 + (i - 1) * 0.08, 0.42, sz + 0.31 + (i - 1) * 0.08);
-          fm.rotation.y = -0.72;
-          roomContent.add(fm);
-          flameMeshes.push(fm);
-        }
-        hearthLight.position.set(sx - 0.85, 0.88, sz + 0.85);
-        hearthLight.intensity = targetHearthIntensity;
-        obstacles.push({ x: sx, z: sz, radius: 1.02 });
-      } else {
-        // YUKON LV 3 & LV 4: Basalt Masonry Lower Walls + Frost-Timber / Slate Upper Walls + Skylight Monitor / Cupola
-        const lowerH = level === 4 ? 1.85 : 0.85;
-        const lowerFBGeo = new THREE.BoxGeometry(width - 0.1, lowerH, 0.28);
-        const lowerLRGeo = new THREE.BoxGeometry(0.28, lowerH, depth - 0.1);
-        const lb = new THREE.Mesh(lowerFBGeo, materials.stoneHearth);
-        lb.position.set(0, lowerH * 0.5, -hd + 0.14);
-        const lf = new THREE.Mesh(lowerFBGeo, materials.stoneHearth);
-        lf.position.set(0, lowerH * 0.5, hd - 0.14);
-        const ll = new THREE.Mesh(lowerLRGeo, materials.stoneHearth);
-        ll.position.set(-hw + 0.14, lowerH * 0.5, 0);
-        const lr = new THREE.Mesh(lowerLRGeo, materials.stoneHearth);
-        lr.position.set(hw - 0.14, lowerH * 0.5, 0);
-        roomContent.add(lb, lf, ll, lr);
-        levelDisposables.push(lowerFBGeo, lowerLRGeo);
-
-        const upperMatA = level === 4 ? darkWalnutMat : materials.frostTimber;
-        const upperMatB = materials.arcticSlateFur;
-        const upperCourses = Math.max(2, Math.floor((wallH - lowerH) / 0.36));
-        for (let c = 0; c < upperCourses; c++) {
-          const y = lowerH + 0.18 + c * 0.36;
-          if (y >= wallH) break;
-          for (const [p0, p1] of [
-            [new THREE.Vector3(-hw, y, -hd), new THREE.Vector3(hw, y, -hd)],
-            [new THREE.Vector3(-hw, y, -hd), new THREE.Vector3(-hw, y, hd)],
-            [new THREE.Vector3(hw, y, -hd), new THREE.Vector3(hw, y, hd)],
-            [new THREE.Vector3(-hw, y, hd), new THREE.Vector3(hw, y, hd)],
-          ] as Array<[THREE.Vector3, THREE.Vector3]>) {
-            addBeam(p0, p1, 0.17, c % 2 === 0 ? upperMatA : upperMatB);
-          }
-        }
-
-        const roofShape = new THREE.Shape();
-        roofShape.moveTo(-hw - 0.2, wallH - 0.05);
-        roofShape.lineTo(0, peakH);
-        roofShape.lineTo(hw + 0.2, wallH - 0.05);
-        roofShape.lineTo(hw + 0.2, wallH + 0.2);
-        roofShape.lineTo(0, peakH + 0.24);
-        roofShape.lineTo(-hw - 0.2, wallH + 0.2);
-        roofShape.closePath();
-        const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: depth + 0.4, bevelEnabled: false });
-        roofGeo.translate(0, 0, -hd - 0.2);
-        roomContent.add(new THREE.Mesh(roofGeo, darkWalnutMat));
-        levelDisposables.push(roofGeo);
-
-        const gableFillShape = new THREE.Shape();
-        gableFillShape.moveTo(-hw, wallH - 0.08);
-        gableFillShape.lineTo(0, peakH);
-        gableFillShape.lineTo(hw, wallH - 0.08);
-        gableFillShape.closePath();
-        const gableFillGeo = new THREE.ShapeGeometry(gableFillShape);
-        const backGable = new THREE.Mesh(gableFillGeo, upperMatA);
-        backGable.position.set(0, 0, -hd + 0.04);
-        const frontGable = new THREE.Mesh(gableFillGeo, upperMatA);
-        frontGable.position.set(0, 0, hd - 0.04);
-        roomContent.add(backGable, frontGable);
-        levelDisposables.push(gableFillGeo);
-
-        if (level === 3) {
-          const wellGeo = new THREE.BoxGeometry(3.2, 0.35, 3.6);
-          const wellGlass = new THREE.Mesh(wellGeo, windowDayMat);
-          wellGlass.position.set(0, peakH - 0.38, 0.4);
-          roomContent.add(wellGlass);
-          windowMeshes.push(wellGlass);
-          levelDisposables.push(wellGeo);
-
-          for (const tz of [-3.2, 0.4, 3.4]) {
-            addBeam(new THREE.Vector3(-hw, wallH - 0.1, tz), new THREE.Vector3(hw, wallH - 0.1, tz), 0.14, materials.frostTimber);
-            addBeam(new THREE.Vector3(0, wallH - 0.1, tz), new THREE.Vector3(0, peakH - 0.3, tz), 0.11, materials.birchBark);
-          }
-
-          // Crossed birch skis mounted on left-front wall clear of left fireplace
-          const skiGeo = new THREE.BoxGeometry(0.05, 1.85, 0.11);
-          for (const ang of [-0.42, 0.42]) {
-            const ski = new THREE.Mesh(skiGeo, materials.birchBark);
-            ski.position.set(-hw + 0.28, 2.25, 2.15);
-            ski.rotation.x = ang;
-            roomContent.add(ski);
-          }
-          levelDisposables.push(skiGeo);
-        } else {
-          const cupRingGeo = new THREE.CylinderGeometry(1.55, 1.72, 0.55, 8, 1, true);
-          const cupGlassGeo = new THREE.CircleGeometry(1.55, 8);
-          cupGlassGeo.rotateX(Math.PI * 0.5);
-          const cupRing = new THREE.Mesh(cupRingGeo, materials.frostTimber);
-          cupRing.position.set(0, peakH - 0.55, 0);
-          const cupGlass = new THREE.Mesh(cupGlassGeo, windowDayMat);
-          cupGlass.position.set(0, peakH - 0.42, 0);
-          roomContent.add(cupRing, cupGlass);
-          windowMeshes.push(cupGlass);
-          levelDisposables.push(cupRingGeo, cupGlassGeo);
-
-          for (const tz of [-3.4, 0, 3.4]) {
-            addBeam(new THREE.Vector3(-hw, wallH - 0.1, tz), new THREE.Vector3(hw, wallH - 0.1, tz), 0.15, materials.frostTimber);
-            addBeam(new THREE.Vector3(-hw + 0.2, wallH - 0.9, tz), new THREE.Vector3(-hw + 1.4, wallH - 0.1, tz), 0.1, materials.frostTimber);
-            addBeam(new THREE.Vector3(hw - 0.2, wallH - 0.9, tz), new THREE.Vector3(hw - 1.4, wallH - 0.1, tz), 0.1, materials.frostTimber);
-          }
-        }
-
-        const winZs = [-2.55, 2.25];
-        for (const wz of winZs) {
-          [-hw + 0.22, hw - 0.22].forEach((wx, idx) => {
-            if (idx === 0 && wz < 0) return; // Left wall north-center has basalt fireplace
-            const winGeo = new THREE.PlaneGeometry(1.5, 1.15);
-            winGeo.rotateY(idx === 0 ? Math.PI / 2 : -Math.PI / 2);
-            const win = new THREE.Mesh(winGeo, windowDayMat);
-            win.position.set(wx, level === 4 ? 2.45 : 1.95, wz);
-            roomContent.add(win);
-            windowMeshes.push(win);
-            levelDisposables.push(winGeo);
-          });
-        }
-      }
-
-      // Yukon Exit Door
-      const doorW = level >= 3 ? 2.1 : 1.8;
-      const doorShape = new THREE.Shape();
-      doorShape.moveTo(-doorW * 0.5, 0);
-      doorShape.lineTo(doorW * 0.5, 0);
-      doorShape.lineTo(doorW * 0.5, level >= 3 ? 2.6 : 2.35);
-      doorShape.lineTo(-doorW * 0.5, level >= 3 ? 2.6 : 2.35);
-      doorShape.closePath();
-      const doorGeo = new THREE.ExtrudeGeometry(doorShape, {
-        depth: 0.1,
-        bevelEnabled: true,
-        bevelThickness: 0.02,
-        bevelSize: 0.02,
-        bevelSegments: 2,
-      });
-      const doorMesh = new THREE.Mesh(doorGeo, level >= 3 ? darkWalnutMat : materials.frostTimber);
-      doorMesh.position.set(0, 0, hd - 0.22);
-      const handleGeo = new THREE.TorusGeometry(0.075, 0.02, 8, 12);
-      const handle = new THREE.Mesh(handleGeo, materials.brassAccent);
-      handle.position.set(doorW * 0.36, 1.2, hd - 0.25);
-      roomContent.add(doorMesh, handle);
-      levelDisposables.push(doorGeo, handleGeo);
-
-      if (level === 2) {
-        // YUKON LV 2 LAYOUT: Bed back-left, Sled chest back-center, Bench & Desk right, Gun rack left-front
-        const rugGeo = new THREE.CircleGeometry(1.92, 28);
-        rugGeo.rotateX(-Math.PI / 2);
-        const rug = new THREE.Mesh(rugGeo, rugMat);
-        rug.position.set(0.15, 0.02, -0.15);
-        roomContent.add(rug);
-        levelDisposables.push(rugGeo);
-
-        addBed(-hw + 1.65, -hd + 2.25, Math.PI * 0.5, 2);
-        addChest(-0.25, -hd + 1.15, 0.15, 2);
-        addReloadingBench(hw - 1.15, -0.1, -Math.PI * 0.5);
-        addDesk(hw - 1.25, 1.75, -Math.PI * 0.5);
-        addGunRack(-hw + 1.15, 0.95, Math.PI * 0.45, 2);
-        lanternLight.position.set(1.5, 2.25, 0.8);
-      } else if (level === 3) {
-        // YUKON LV 3 LAYOUT: Left-Wall Basalt Hearth + Open North Trophy Gallery + Right Sleeping Alcove
-        addFireplace(-hw + 0.24, -0.55, Math.PI * 0.5, 1.12, wallH + 0.8, 3);
-        addChandelier(0, wallH - 0.65, 0.35, 1.0, false);
-
-        for (const px of [-2.15, 2.15]) {
-          addBeam(new THREE.Vector3(px, 0, -0.55), new THREE.Vector3(px, wallH - 0.1, -0.55), 0.16, darkWalnutMat);
-          addBeam(
-            new THREE.Vector3(px, wallH - 0.95, -0.55),
-            new THREE.Vector3(px * 0.52, wallH - 0.1, -0.55),
-            0.09,
-            materials.frostTimber
-          );
-          obstacles.push({ x: px, z: -0.55, radius: 0.38 });
-        }
-
-        const foyerTex = makeAccentRugTexture('foyer', true);
-        const foyerMat = new THREE.MeshStandardMaterial({ map: foyerTex, roughness: 0.92, metalness: 0.0 });
-        const galleryRugGeo = new THREE.PlaneGeometry(5.6, 4.1);
-        galleryRugGeo.rotateX(-Math.PI / 2);
-        const galleryRug = new THREE.Mesh(galleryRugGeo, rugMat);
-        galleryRug.position.set(0, 0.02, -1.75);
-        const foyerRugGeo = new THREE.PlaneGeometry(3.4, 2.8);
-        foyerRugGeo.rotateX(-Math.PI / 2);
-        const foyerRug = new THREE.Mesh(foyerRugGeo, foyerMat);
-        foyerRug.position.set(0, 0.022, 2.25);
-        roomContent.add(galleryRug, foyerRug);
-        levelDisposables.push(foyerTex, foyerMat, galleryRugGeo, foyerRugGeo);
-
-        addBed(hw - 1.65, -hd + 2.35, -Math.PI * 0.5, 3);
-        addChest(-hw + 1.55, -hd + 1.45, 0.45, 3);
-        addDesk(hw - 1.3, 0.15, -Math.PI * 0.5);
-        addReloadingBench(hw - 1.25, 2.05, -Math.PI * 0.5);
-        addDiningGroup(-hw + 2.05, 2.25, false);
-        addWildlifeTrackerTable(0, 1.05, 0);
-        addGunRack(hw - 1.35, hd - 1.6, -Math.PI * 0.38, 3);
-        lanternLight.position.set(0, wallH - 0.35, 0.4);
-      } else {
-        // YUKON LV 4 LAYOUT: Left-Wall Grand Basalt Hearth (matches exterior chimney) + Right-Side Master Suite
-        addFireplace(-hw + 0.26, -1.15, Math.PI * 0.5, 1.38, wallH + 1.1, 4);
-        addChandelier(0, wallH - 0.55, -1.65, 1.25, false);
-        addChandelier(0, wallH - 0.55, 1.85, 1.15, false);
-
-        const suiteTex = makeAccentRugTexture('suite', true);
-        const suiteMat = new THREE.MeshStandardMaterial({ map: suiteTex, roughness: 0.9, metalness: 0.0 });
-        const peltTex = makeAccentRugTexture('pelt', true);
-        const peltMat = new THREE.MeshStandardMaterial({ map: peltTex, roughness: 0.94, metalness: 0.0 });
-
-        const runnerGeo = new THREE.PlaneGeometry(3.2, depth - 2.6);
-        runnerGeo.rotateX(-Math.PI / 2);
-        const runner = new THREE.Mesh(runnerGeo, rugMat);
-        runner.position.set(0, 0.02, 0.35);
-
-        const suiteRugGeo = new THREE.PlaneGeometry(3.5, 4.2);
-        suiteRugGeo.rotateX(-Math.PI / 2);
-        const suiteRug = new THREE.Mesh(suiteRugGeo, suiteMat);
-        suiteRug.position.set(hw - 2.15, 0.022, -2.55);
-
-        const loungeRug = new THREE.Mesh(suiteRugGeo, rugMat);
-        loungeRug.position.set(-hw + 2.15, 0.022, 2.55);
-
-        // Arctic White Pelt Rug in front of the Left-Wall Glacier Hearth
-        const peltShape = new THREE.Shape();
-        peltShape.moveTo(0, -1.05);
-        peltShape.quadraticCurveTo(0.95, -0.88, 1.15, -0.2);
-        peltShape.quadraticCurveTo(1.25, 0.45, 0.85, 0.98);
-        peltShape.quadraticCurveTo(0.25, 1.18, 0, 1.05);
-        peltShape.quadraticCurveTo(-0.25, 1.18, -0.85, 0.98);
-        peltShape.quadraticCurveTo(-1.25, 0.45, -1.15, -0.2);
-        peltShape.quadraticCurveTo(-0.95, -0.88, 0, -1.05);
-        const peltGeo = new THREE.ShapeGeometry(peltShape);
-        peltGeo.rotateX(-Math.PI / 2);
-        const peltRug = new THREE.Mesh(peltGeo, peltMat);
-        peltRug.position.set(-hw + 2.35, 0.028, -1.15);
-        peltRug.rotation.y = Math.PI * 0.5;
-
-        roomContent.add(runner, suiteRug, loungeRug, peltRug);
-        levelDisposables.push(suiteTex, suiteMat, peltTex, peltMat, runnerGeo, suiteRugGeo, peltGeo);
-
-        addBed(hw - 2.0, -hd + 2.95, -Math.PI * 0.5, 4);
-        addChest(-hw + 1.65, -hd + 1.65, 0.45, 4);
-        addEstateLedgerStand(-hw + 1.5, 1.45, Math.PI * 0.5);
-        addDiningGroup(-hw + 2.25, 3.45, true);
-        addReloadingBench(hw - 1.35, 0.45, -Math.PI * 0.5);
-        addDesk(hw - 1.45, 2.45, -Math.PI * 0.5);
-        addGunRack(hw - 1.45, hd - 1.75, -Math.PI * 0.35, 3);
-        addWildlifeTrackerTable(0, 0.55, 0);
-
-        const plinthGeo = new THREE.BoxGeometry(0.54, 0.85, 0.54);
-        levelDisposables.push(plinthGeo);
-        for (const px of [-2.65, 2.65]) {
-          for (const pz of [-1.85, 2.15]) {
-            const pl = new THREE.Mesh(plinthGeo, materials.stoneHearth);
-            pl.position.set(px, 0.425, pz);
-            roomContent.add(pl);
-            addBeam(new THREE.Vector3(px, 0.85, pz), new THREE.Vector3(px, wallH - 0.1, pz), 0.16, yukonSlateMat);
-            obstacles.push({ x: px, z: pz, radius: 0.42 });
-          }
-          addBeam(
-            new THREE.Vector3(px, wallH - 0.25, -hd + 0.4),
-            new THREE.Vector3(px, wallH - 0.25, hd - 0.4),
-            0.14,
-            materials.frostTimber
-          );
-        }
-        lanternLight.position.set(0, wallH - 0.35, 1.8);
-      }
-    } else {
-      // TIMBERLINE LEVELS 2..4 SHELL: Stacked Hewn Log Walls + Pitched Roof Trusses (100% unchanged!)
-      const logMatA = materials.pineBark;
-      const logMatB = materials.cedarWood;
-      const courses = Math.floor(wallH / 0.34);
-      for (let c = 0; c < courses; c++) {
-        const y = 0.17 + c * 0.34;
-        const wallSegs: Array<[THREE.Vector3, THREE.Vector3]> = [
-          [new THREE.Vector3(-hw, y, -hd), new THREE.Vector3(hw, y, -hd)],
-          [new THREE.Vector3(-hw, y, -hd), new THREE.Vector3(-hw, y, hd)],
-          [new THREE.Vector3(hw, y, -hd), new THREE.Vector3(hw, y, hd)],
-          [new THREE.Vector3(-hw, y, hd), new THREE.Vector3(hw, y, hd)],
-        ];
-        for (const [p0, p1] of wallSegs) {
-          addBeam(p0, p1, 0.18, c % 2 === 0 ? logMatA : logMatB);
-        }
-      }
-
-      if (level === 4) {
-        const skirtH = 0.82;
-        const skirtGeo = new THREE.BoxGeometry(width - 0.15, skirtH, 0.28);
-        const sideSkirtGeo = new THREE.BoxGeometry(0.28, skirtH, depth - 0.15);
-        const backSkirt = new THREE.Mesh(skirtGeo, materials.stoneHearth);
-        backSkirt.position.set(0, skirtH * 0.5, -hd + 0.14);
-        const leftSkirt = new THREE.Mesh(sideSkirtGeo, materials.stoneHearth);
-        leftSkirt.position.set(-hw + 0.14, skirtH * 0.5, 0);
-        const rightSkirt = new THREE.Mesh(sideSkirtGeo, materials.stoneHearth);
-        rightSkirt.position.set(hw - 0.14, skirtH * 0.5, 0);
-        roomContent.add(backSkirt, leftSkirt, rightSkirt);
-        levelDisposables.push(skirtGeo, sideSkirtGeo);
-      }
-
-      const roofShape = new THREE.Shape();
-      roofShape.moveTo(-hw - 0.2, wallH - 0.05);
-      roofShape.lineTo(0, peakH);
-      roofShape.lineTo(hw + 0.2, wallH - 0.05);
-      roofShape.lineTo(hw + 0.2, wallH + 0.2);
-      roofShape.lineTo(0, peakH + 0.24);
-      roofShape.lineTo(-hw - 0.2, wallH + 0.2);
-      roofShape.closePath();
-      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: depth + 0.4, bevelEnabled: false });
-      roofGeo.translate(0, 0, -hd - 0.2);
-      roomContent.add(new THREE.Mesh(roofGeo, materials.oakBark));
-      levelDisposables.push(roofGeo);
-
-      // Enclose high A-frame front/back gable walls cleanly so there is no sky gap
-      const gableFillShape = new THREE.Shape();
-      gableFillShape.moveTo(-hw, wallH - 0.08);
-      gableFillShape.lineTo(0, peakH);
-      gableFillShape.lineTo(hw, wallH - 0.08);
-      gableFillShape.closePath();
-      const gableFillGeo = new THREE.ShapeGeometry(gableFillShape);
-      const backGable = new THREE.Mesh(gableFillGeo, logMatA);
-      backGable.position.set(0, 0, -hd + 0.04);
-      const frontGable = new THREE.Mesh(gableFillGeo, logMatA);
-      frontGable.position.set(0, 0, hd - 0.04);
-      roomContent.add(backGable, frontGable);
-      levelDisposables.push(gableFillGeo);
-
-      const trussZs = level === 2 ? [-1.5, 1.5] : level === 3 ? [-2.6, 0.2, 2.8] : [-3.2, 0, 3.2];
-      for (const tz of trussZs) {
-        addBeam(new THREE.Vector3(-hw, wallH - 0.1, tz), new THREE.Vector3(hw, wallH - 0.1, tz), 0.13, logMatA);
-        addBeam(new THREE.Vector3(0, wallH - 0.1, tz), new THREE.Vector3(0, peakH - 0.15, tz), 0.11, logMatB);
-      }
-
-      const winZs = level >= 3 ? [-1.8, 1.9] : [0.2];
-      for (const wz of winZs) {
-        [-hw + 0.22, hw - 0.22].forEach((wx, idx) => {
-          const winGeo = new THREE.PlaneGeometry(1.45, 1.05);
-          winGeo.rotateY(idx === 0 ? Math.PI / 2 : -Math.PI / 2);
-          const win = new THREE.Mesh(winGeo, windowDayMat);
-          win.position.set(wx, 1.85, wz);
-          roomContent.add(win);
-          windowMeshes.push(win);
-          levelDisposables.push(winGeo);
-        });
-      }
-
-      const doorW = level >= 3 ? 2.1 : 1.8;
-      const doorShape = new THREE.Shape();
-      doorShape.moveTo(-doorW * 0.5, 0);
-      doorShape.lineTo(doorW * 0.5, 0);
-      doorShape.lineTo(doorW * 0.5, level >= 3 ? 2.6 : 2.35);
-      doorShape.lineTo(-doorW * 0.5, level >= 3 ? 2.6 : 2.35);
-      doorShape.closePath();
-      const doorGeo = new THREE.ExtrudeGeometry(doorShape, {
-        depth: 0.1,
-        bevelEnabled: true,
-        bevelThickness: 0.02,
-        bevelSize: 0.02,
-        bevelSegments: 2,
-      });
-      const doorMesh = new THREE.Mesh(doorGeo, level >= 3 ? darkWalnutMat : materials.cedarWood);
-      doorMesh.position.set(0, 0, hd - 0.22);
-      const handleGeo = new THREE.TorusGeometry(0.075, 0.02, 8, 12);
-      const handle = new THREE.Mesh(handleGeo, materials.brassAccent);
-      handle.position.set(doorW * 0.36, 1.2, hd - 0.25);
-      roomContent.add(doorMesh, handle);
-      levelDisposables.push(doorGeo, handleGeo);
-
-      if (level === 2) {
-        // LEVEL 2 LAYOUT: Timber Trapper Cabin
-        addFireplace(-hw + 1.05, -hd + 1.05, 0.78, 0.92, wallH + 0.6, 2);
-
-        const rugGeo = new THREE.CircleGeometry(1.92, 28);
-        rugGeo.rotateX(-Math.PI / 2);
-        const rug = new THREE.Mesh(rugGeo, rugMat);
-        rug.position.set(-0.35, 0.02, -0.25);
-        roomContent.add(rug);
-        levelDisposables.push(rugGeo);
-
-        addDesk(-hw + 1.15, hd * 0.32, Math.PI * 0.5);
-        addReloadingBench(-hw + 1.05, -0.35, Math.PI * 0.5);
-        addGunRack(hw - 1.05, hd * 0.48, -Math.PI * 0.42, 2);
-
-        addBed(hw - 1.4, -0.65, -Math.PI * 0.5, 2);
-        addChest(1.35, -hd + 1.05, -0.15, 2);
-        lanternLight.position.set(-1.5, 1.85, 0.8);
-      } else if (level === 3) {
-        // LEVEL 3 LAYOUT: Cedar Valley Lodge
-        addFireplace(0, -hd + 0.22, 0, 1.14, wallH + 0.8, 3);
-        addChandelier(0, wallH - 0.65, 0.35, 1.0, false);
-
-        for (const px of [-2.15, 2.15]) {
-          addBeam(new THREE.Vector3(px, 0, -0.45), new THREE.Vector3(px, wallH - 0.1, -0.45), 0.16, darkWalnutMat);
-          addBeam(
-            new THREE.Vector3(px, wallH - 0.95, -0.45),
-            new THREE.Vector3(px * 0.52, wallH - 0.1, -0.45),
-            0.09,
-            materials.pineBark
-          );
-          obstacles.push({ x: px, z: -0.45, radius: 0.38 });
-        }
-
-        const foyerTex = makeAccentRugTexture('foyer', isYukon);
-        const foyerMat = new THREE.MeshStandardMaterial({ map: foyerTex, roughness: 0.92, metalness: 0.0 });
-        const galleryRugGeo = new THREE.PlaneGeometry(5.8, 4.3);
-        galleryRugGeo.rotateX(-Math.PI / 2);
-        const galleryRug = new THREE.Mesh(galleryRugGeo, rugMat);
-        galleryRug.position.set(0, 0.02, -1.75);
-        const foyerRugGeo = new THREE.PlaneGeometry(3.4, 2.8);
-        foyerRugGeo.rotateX(-Math.PI / 2);
-        const foyerRug = new THREE.Mesh(foyerRugGeo, foyerMat);
-        foyerRug.position.set(0, 0.022, 2.25);
-        roomContent.add(galleryRug, foyerRug);
-        levelDisposables.push(foyerTex, foyerMat, galleryRugGeo, foyerRugGeo);
-
-        addDiningGroup(-hw + 1.95, hd * 0.32, false);
-        addDesk(hw - 1.25, hd * 0.12, -Math.PI * 0.5);
-        addReloadingBench(hw - 1.15, -1.35, -Math.PI * 0.5);
-        addWildlifeTrackerTable(0, 1.35, 0);
-        addGunRack(hw - 1.15, hd * 0.58, -Math.PI * 0.38, 3);
-
-        addBed(-hw + 1.55, -hd + 2.35, Math.PI * 0.5, 3);
-        addChest(hw - 1.35, -hd + 1.45, -0.45, 3);
-        lanternLight.position.set(0, wallH - 0.35, 0.4);
-      } else {
-        // LEVEL 4 LAYOUT: Grand Trophy Estate / Glacier Crest Basalt Manor
-        addFireplace(0, -hd + 0.26, 0, 1.4, wallH + 1.1, 4);
-        addChandelier(0, wallH - 0.55, -1.65, 1.25, !isYukon);
-        addChandelier(0, wallH - 0.55, 1.85, 1.15, !isYukon);
-
-        const suiteTex = makeAccentRugTexture('suite', isYukon);
-        const suiteMat = new THREE.MeshStandardMaterial({ map: suiteTex, roughness: 0.9, metalness: 0.0 });
-        const peltTex = makeAccentRugTexture('pelt', isYukon);
-        const peltMat = new THREE.MeshStandardMaterial({ map: peltTex, roughness: 0.94, metalness: 0.0 });
-
-        const runnerGeo = new THREE.PlaneGeometry(3.2, depth - 2.6);
-        runnerGeo.rotateX(-Math.PI / 2);
-        const runner = new THREE.Mesh(runnerGeo, rugMat);
-        runner.position.set(0, 0.02, 0.35);
-
-        const suiteRugGeo = new THREE.PlaneGeometry(3.5, 4.2);
-        suiteRugGeo.rotateX(-Math.PI / 2);
-        const suiteRug = new THREE.Mesh(suiteRugGeo, suiteMat);
-        suiteRug.position.set(-hw + 2.15, 0.022, -1.6);
-
-        const loungeRug = new THREE.Mesh(suiteRugGeo, rugMat);
-        loungeRug.position.set(hw - 2.15, 0.022, 1.1);
-
-        // Organic Pelt Rug in front of the Great Hall fireplace
-        const peltShape = new THREE.Shape();
-        peltShape.moveTo(0, -1.05);
-        peltShape.quadraticCurveTo(0.95, -0.88, 1.15, -0.2);
-        peltShape.quadraticCurveTo(1.25, 0.45, 0.85, 0.98);
-        peltShape.quadraticCurveTo(0.25, 1.18, 0, 1.05);
-        peltShape.quadraticCurveTo(-0.25, 1.18, -0.85, 0.98);
-        peltShape.quadraticCurveTo(-1.25, 0.45, -1.15, -0.2);
-        peltShape.quadraticCurveTo(-0.95, -0.88, 0, -1.05);
-        const peltGeo = new THREE.ShapeGeometry(peltShape);
-        peltGeo.rotateX(-Math.PI / 2);
-        const peltRug = new THREE.Mesh(peltGeo, peltMat);
-        peltRug.position.set(0, 0.028, -hd + 2.35);
-
-        roomContent.add(runner, suiteRug, loungeRug, peltRug);
-        levelDisposables.push(suiteTex, suiteMat, peltTex, peltMat, runnerGeo, suiteRugGeo, peltGeo);
-
-        addDesk(-hw + 1.45, hd * 0.46, Math.PI * 0.5);
-        addEstateLedgerStand(-hw + 1.45, 0.35, Math.PI * 0.5);
-        addReloadingBench(hw - 1.35, -0.75, -Math.PI * 0.5);
-        addWildlifeTrackerTable(0, 0.35, 0);
-        addDiningGroup(hw - 2.1, hd * 0.18, true);
-        addGunRack(hw - 1.45, -hd + 3.25, -Math.PI * 0.5, 3);
-
-        const plinthGeo = new THREE.BoxGeometry(0.54, 0.85, 0.54);
-        levelDisposables.push(plinthGeo);
-        for (const px of [-2.75, 2.75]) {
-          for (const pz of [-1.25, 1.85]) {
-            const pl = new THREE.Mesh(plinthGeo, materials.stoneHearth);
-            pl.position.set(px, 0.425, pz);
-            roomContent.add(pl);
-            addBeam(new THREE.Vector3(px, 0.85, pz), new THREE.Vector3(px, wallH - 0.1, pz), 0.16, mahoganyMat);
-            obstacles.push({ x: px, z: pz, radius: 0.42 });
-          }
-          addBeam(
-            new THREE.Vector3(px, wallH - 0.25, -hd + 0.4),
-            new THREE.Vector3(px, wallH - 0.25, hd - 0.4),
-            0.14,
-            materials.pineBark
-          );
-        }
-
-        addBed(-hw + 1.85, -hd + 2.95, Math.PI * 0.5, 4);
-        addChest(hw - 1.5, -hd + 1.55, -0.45, 4);
-        lanternLight.position.set(0, wallH - 0.35, 1.8);
       }
     }
 
-    // 8. PAIR OF LEATHER HUNTING BOOTS BESIDE EXIT DOOR
-    doorPos = new THREE.Vector3(0, 0, hd - 0.55);
-    const bootPts = [
-      new THREE.Vector2(0, 0),
-      new THREE.Vector2(0.07, 0),
-      new THREE.Vector2(0.068, 0.24),
-      new THREE.Vector2(0.055, 0.3),
-      new THREE.Vector2(0, 0.3),
-    ];
-    const bootGeo = new THREE.LatheGeometry(bootPts, 10);
-    levelDisposables.push(bootGeo);
-    for (const bx of [1.05, 1.25]) {
-      const b = new THREE.Mesh(bootGeo, materials.leatherMat);
-      b.position.set(bx, 0, hd - 0.55);
-      roomContent.add(b);
-    }
-
-    // 9. ALL WALL PLAQUE SLOTS & FLOOR TROPHY PEDESTALS
     const houseSpec = getHouseUpgrade(level, currentReserveId);
-    interface MountSlot {
-      x: number;
-      y: number;
-      z: number;
-      rotY: number;
-      standPost?: boolean;
-    }
-
-    const plaqueSlots: MountSlot[] = [];
-    const pedestalSlots: MountSlot[] = [];
-
-    if (isThunderhead) {
-      // Dynamic wall plaque & pedestal slots scaling smoothly across Levels 1..7 (up to 36 plaques + 26 pedestals)
-      if (level === 1) {
-        plaqueSlots.push({ x: -0.5, y: 1.7, z: -hd + 0.34, rotY: 0.1, standPost: true });
-        pedestalSlots.push({ x: 0.4, y: 0, z: -hd + 1.65, rotY: -0.15 });
-      } else if (level <= 4) {
-        const plaqueCount = houseSpec.smallMountsMax;
-        for (let i = 0; i < plaqueCount; i++) {
-          if (i < 8) {
-            const x = THREE.MathUtils.lerp(-hw + 1.8, hw - 1.8, (i + 0.5) / Math.min(8, plaqueCount));
-            if (Math.abs(x) < 1.3 && level >= 3) {
-              plaqueSlots.push({ x, y: 2.85, z: -hd + 0.98, rotY: 0 });
-            } else {
-              plaqueSlots.push({ x, y: 2.15, z: -hd + 0.26, rotY: 0 });
-            }
-          } else {
-            const sIdx = i - 8;
-            plaqueSlots.push({
-              x: sIdx % 2 === 0 ? -hw + 0.28 : hw - 0.28,
-              y: 2.1,
-              z: -2.5 + Math.floor(sIdx / 2) * 3.2,
-              rotY: sIdx % 2 === 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
-            });
-          }
-        }
-        const pedCount = houseSpec.bigMountsMax;
-        for (let j = 0; j < pedCount; j++) {
-          const row = Math.floor(j / 2);
-          const col = j % 2 === 0 ? -1 : 1;
-          pedestalSlots.push({
-            x: col * (hw * 0.34),
-            y: 0,
-            z: -hd + 2.2 + row * 2.9,
-            rotY: -col * 0.26,
-          });
-        }
-      } else {
-        // THUNDERHEAD LEVELS 5..7: Multi-Room Layton Trophy Wing Plaques & Pedestals (18/12, 26/18, 36/26)
-        const eastWallX = hw - 0.28;
-        const westWallX = -hw + 0.28;
-        const partEastX = level === 5 ? 3.2 : 4.6;
-        // North wall plaques across wings
-        for (let i = 0; i < 10; i++) {
-          const nx = THREE.MathUtils.lerp(-hw + 2.2, hw - 2.2, i / 9);
-          plaqueSlots.push({ x: nx, y: 2.25, z: -hd + 0.26, rotY: 0 });
-        }
-        // Dedicated East Trophy Wing east outer wall + partition face plaques (up to 14)
-        for (let i = 0; i < 7; i++) {
-          const pz = THREE.MathUtils.lerp(-hd + 2.0, hd - 2.0, i / 6);
-          plaqueSlots.push({ x: eastWallX, y: 2.22, z: pz, rotY: -Math.PI * 0.5 });
-          plaqueSlots.push({ x: partEastX + 0.2, y: 2.22, z: pz, rotY: Math.PI * 0.5 });
-        }
-        // Dedicated West Wing outer wall + partition face plaques (up to 14)
-        for (let i = 0; i < 7; i++) {
-          const pz = THREE.MathUtils.lerp(-hd + 2.0, hd - 2.0, i / 6);
-          plaqueSlots.push({ x: westWallX, y: 2.22, z: pz, rotY: Math.PI * 0.5 });
-          plaqueSlots.push({ x: -partEastX - 0.2, y: 2.22, z: pz, rotY: -Math.PI * 0.5 });
-        }
-        // South foyer gallery plaques
-        for (const sx of [-3.2, -1.8, 1.8, 3.2]) {
-          plaqueSlots.push({ x: sx, y: 2.15, z: hd - 0.28, rotY: Math.PI });
-        }
-
-        // Dedicated East Wing Trophy Hall Center Pedestals + West Wing + Central Great Hall
-        const eastMidX = (partEastX + hw) * 0.5;
-        for (let r = 0; r < 6; r++) {
-          const pz = THREE.MathUtils.lerp(-hd + 2.2, hd - 2.2, r / 5);
-          pedestalSlots.push({ x: eastMidX - 1.4, y: 0, z: pz, rotY: 0.25 });
-          pedestalSlots.push({ x: eastMidX + 1.4, y: 0, z: pz, rotY: -0.25 });
-        }
-        const westMidX = (-partEastX - hw) * 0.5;
-        for (let r = 0; r < 5; r++) {
-          const pz = THREE.MathUtils.lerp(-hd + 2.6, hd - 2.6, r / 4);
-          pedestalSlots.push({ x: westMidX - 1.3, y: 0, z: pz, rotY: 0.28 });
-          pedestalSlots.push({ x: westMidX + 1.3, y: 0, z: pz, rotY: -0.28 });
-        }
-        for (const [cx, cz] of [
-          [-2.2, -hd + 3.0],
-          [2.2, -hd + 3.0],
-          [-2.2, -1.8],
-          [2.2, -1.8],
-          [-2.2, 4.4],
-          [2.2, 4.4],
-        ]) {
-          pedestalSlots.push({ x: cx, y: 0, z: cz, rotY: cx < 0 ? 0.2 : -0.2 });
-        }
-      }
-    } else if (level === 1) {
-      if (isYukon) {
-        plaqueSlots.push({ x: 0, y: 1.72, z: -5.35, rotY: 0, standPost: true });
-        pedestalSlots.push({ x: 0, y: 0, z: -3.2, rotY: 0 });
-      } else if (isTianShan) {
-        plaqueSlots.push({ x: -0.45, y: 1.7, z: -hd + 0.36, rotY: 0.1, standPost: true });
-        pedestalSlots.push({ x: 0.25, y: 0, z: -hd + 2.1, rotY: -0.15 });
-      } else {
-        plaqueSlots.push({ x: -0.75, y: 1.7, z: -hd + 0.36, rotY: 0.14, standPost: true });
-        pedestalSlots.push({ x: 0.55, y: 0, z: -hd + 2.0, rotY: -0.2 });
-      }
-    } else if (level === 2) {
-      if (isTianShan) {
-        // Curved Makuti-Thatch Rondavel plaque & pedestal slots (scaled for 7.2m rondavel)
-        plaqueSlots.push(
-          { x: -2.2, y: 1.9, z: -6.4, rotY: 0.34 },
-          { x: 0.0, y: 1.98, z: -6.75, rotY: 0 },
-          { x: 2.2, y: 1.9, z: -6.4, rotY: -0.34 }
-        );
-        pedestalSlots.push(
-          { x: -0.65, y: 0, z: -4.2, rotY: 0.22 },
-          { x: 1.35, y: 0, z: -4.2, rotY: -0.25 }
-        );
-      } else if (isYukon) {
-        plaqueSlots.push(
-          { x: -3.1, y: 2.05, z: -hd + 0.26, rotY: 0 },
-          { x: -0.2, y: 2.05, z: -hd + 0.26, rotY: 0 },
-          { x: 2.4, y: 2.05, z: -hd + 0.26, rotY: 0 }
-        );
-        pedestalSlots.push(
-          { x: 1.75, y: 0, z: -hd + 2.25, rotY: -0.22 },
-          { x: -1.15, y: 0, z: -hd + 3.25, rotY: 0.28 }
-        );
-      } else {
-        plaqueSlots.push(
-          { x: -1.85, y: 2.05, z: -hd + 0.26, rotY: 0 },
-          { x: 0.45, y: 2.05, z: -hd + 0.26, rotY: 0 },
-          { x: hw - 0.26, y: 2.05, z: -2.5, rotY: -Math.PI / 2 }
-        );
-        pedestalSlots.push(
-          { x: -1.0, y: 0, z: -hd + 2.0, rotY: 0.25 },
-          { x: 3.4, y: 0, z: -hd + 3.0, rotY: -0.35 }
-        );
-      }
-    } else if (level === 3) {
-      if (isYukon || isTianShan) {
-        plaqueSlots.push(
-          { x: -4.9, y: 2.12, z: -hd + 0.26, rotY: 0 },
-          { x: -2.95, y: 2.12, z: -hd + 0.26, rotY: 0 },
-          { x: -1.0, y: 2.12, z: -hd + 0.26, rotY: 0 },
-          { x: 1.0, y: 2.12, z: -hd + 0.26, rotY: 0 },
-          { x: 2.95, y: 2.12, z: -hd + 0.26, rotY: 0 },
-          { x: 4.9, y: 2.12, z: -hd + 0.26, rotY: 0 }
-        );
-        pedestalSlots.push(
-          { x: -2.4, y: 0, z: -hd + 2.1, rotY: 0.22 },
-          { x: 2.4, y: 0, z: -hd + 2.1, rotY: -0.22 },
-          { x: -2.3, y: 0, z: hd - 2.1, rotY: Math.PI - 0.28 },
-          { x: 2.3, y: 0, z: hd - 2.1, rotY: -Math.PI + 0.28 }
-        );
-      } else {
-        plaqueSlots.push(
-          { x: -4.6, y: 2.1, z: -hd + 0.26, rotY: 0 },
-          { x: -2.8, y: 2.1, z: -hd + 0.26, rotY: 0 },
-          { x: -0.65, y: 2.7, z: -hd + 0.96, rotY: 0 },
-          { x: 0.65, y: 2.7, z: -hd + 0.96, rotY: 0 },
-          { x: 2.8, y: 2.1, z: -hd + 0.26, rotY: 0 },
-          { x: 4.6, y: 2.1, z: -hd + 0.26, rotY: 0 }
-        );
-        pedestalSlots.push(
-          { x: -2.6, y: 0, z: -hd + 2.0, rotY: 0.24 },
-          { x: 2.6, y: 0, z: -hd + 2.0, rotY: -0.24 },
-          { x: -2.5, y: 0, z: hd - 2.0, rotY: Math.PI - 0.3 },
-          { x: 2.5, y: 0, z: hd - 2.0, rotY: -Math.PI + 0.3 }
-        );
-      }
-    } else {
-      if (isYukon) {
-        plaqueSlots.push(
-          { x: -6.8, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -4.9, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -3.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -1.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 1.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 3.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 4.9, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 6.8, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -3.6, y: 2.15, z: hd - 0.26, rotY: Math.PI },
-          { x: 3.6, y: 2.15, z: hd - 0.26, rotY: Math.PI }
-        );
-        pedestalSlots.push(
-          { x: -2.7, y: 0, z: -hd + 2.1, rotY: 0.22 },
-          { x: 2.7, y: 0, z: -hd + 2.1, rotY: -0.22 },
-          { x: -2.4, y: 0, z: -2.6, rotY: 0.35 },
-          { x: 2.4, y: 0, z: -2.6, rotY: -0.35 },
-          { x: -2.4, y: 0, z: 3.4, rotY: 0.42 },
-          { x: 2.4, y: 0, z: 3.4, rotY: -0.42 },
-          { x: -3.3, y: 0, z: hd - 2.1, rotY: Math.PI - 0.24 },
-          { x: 3.3, y: 0, z: hd - 2.1, rotY: -Math.PI + 0.24 }
-        );
-      } else if (isTianShan) {
-        plaqueSlots.push(
-          { x: -7.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -5.1, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -3.2, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -0.75, y: 2.85, z: -hd + 0.98, rotY: 0 },
-          { x: 0.75, y: 2.85, z: -hd + 0.98, rotY: 0 },
-          { x: 3.2, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 5.1, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 7.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -3.6, y: 2.15, z: hd - 0.26, rotY: Math.PI },
-          { x: 3.6, y: 2.15, z: hd - 0.26, rotY: Math.PI }
-        );
-        pedestalSlots.push(
-          { x: -2.9, y: 0, z: -hd + 2.1, rotY: 0.22 },
-          { x: 2.9, y: 0, z: -hd + 2.1, rotY: -0.22 },
-          { x: -2.5, y: 0, z: -2.0, rotY: 0.35 },
-          { x: 2.5, y: 0, z: -2.0, rotY: -0.35 },
-          { x: -2.5, y: 0, z: 3.4, rotY: 0.42 },
-          { x: 2.5, y: 0, z: 3.4, rotY: -0.42 },
-          { x: -3.4, y: 0, z: hd - 2.1, rotY: Math.PI - 0.24 },
-          { x: 3.4, y: 0, z: hd - 2.1, rotY: -Math.PI + 0.24 }
-        );
-      } else {
-        plaqueSlots.push(
-          { x: -6.8, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -4.9, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -3.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -0.75, y: 2.85, z: -hd + 0.98, rotY: 0 },
-          { x: 0.75, y: 2.85, z: -hd + 0.98, rotY: 0 },
-          { x: 3.0, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 4.9, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: 6.8, y: 2.2, z: -hd + 0.26, rotY: 0 },
-          { x: -3.5, y: 2.15, z: hd - 0.26, rotY: Math.PI },
-          { x: 3.5, y: 2.15, z: hd - 0.26, rotY: Math.PI }
-        );
-        pedestalSlots.push(
-          { x: -2.9, y: 0, z: -hd + 2.1, rotY: 0.22 },
-          { x: 2.9, y: 0, z: -hd + 2.1, rotY: -0.22 },
-          { x: -2.6, y: 0, z: -2.0, rotY: 0.38 },
-          { x: 2.6, y: 0, z: -2.0, rotY: -0.38 },
-          { x: -2.6, y: 0, z: 2.8, rotY: 0.45 },
-          { x: 2.6, y: 0, z: 2.8, rotY: -0.45 },
-          { x: -3.4, y: 0, z: hd - 2.1, rotY: Math.PI - 0.24 },
-          { x: 3.4, y: 0, z: hd - 2.1, rotY: -Math.PI + 0.24 }
-        );
-      }
-    }
-
     const smallMounts = placedMounts.filter((m) => m.sizeClass === 'small');
     const bigMounts = placedMounts.filter((m) => m.sizeClass === 'big');
 
@@ -5138,7 +3473,13 @@ export function createHomeInteriorSystem(
       obj.position.set(slot.x, slot.y, slot.z);
       obj.rotation.y = slot.rotY;
       roomContent.add(obj);
-      obstacles.push({ x: slot.x, z: slot.z, radius: 0.62 });
+      obstacles.push({
+        x: slot.x,
+        z: slot.z,
+        radius: 0.62,
+        minY: slot.y - 0.2,
+        maxY: slot.y + 1.8,
+      });
     }
   };
 
@@ -5159,8 +3500,37 @@ export function createHomeInteriorSystem(
       rotY: bedRotY,
       isCanopy: bedIsCanopy,
     }),
-    getObstacles: () => obstacles,
-    checkInteraction: (playerX, playerZ) => {
+    getObstacles: (currentY?: number) => {
+      if (currentY === undefined) return obstacles;
+      return obstacles.filter((obs) => {
+        if (obs.minY !== undefined && currentY < obs.minY) return false;
+        if (obs.maxY !== undefined && currentY > obs.maxY) return false;
+        return true;
+      });
+    },
+    getWalkableY: (playerX: number, playerZ: number, currentY = 0) => {
+      for (const s of activeStairs) {
+        if (playerX >= s.minX && playerX <= s.maxX) {
+          const zMin = Math.min(s.zStart, s.zEnd);
+          const zMax = Math.max(s.zStart, s.zEnd);
+          if (playerZ >= zMin && playerZ <= zMax) {
+            const t = (playerZ - s.zStart) / (s.zEnd - s.zStart);
+            const clampedT = THREE.MathUtils.clamp(t, 0, 1);
+            return THREE.MathUtils.lerp(s.yStart, s.yEnd, clampedT);
+          }
+        }
+      }
+      for (const m of activeMezzanines) {
+        if (playerX >= m.minX && playerX <= m.maxX && playerZ >= m.minZ && playerZ <= m.maxZ) {
+          if (currentY > m.floorY * 0.45) {
+            return m.floorY;
+          }
+        }
+      }
+      return 0;
+    },
+    checkInteraction: (playerX, playerZ, playerY = 0) => {
+      if (playerY > 1.5) return null;
       const dBed = Math.hypot(playerX - bedPos.x, playerZ - bedPos.z);
       const dChest = Math.hypot(playerX - chestPos.x, playerZ - chestPos.z);
       const dDesk = Math.hypot(playerX - deskPos.x, playerZ - deskPos.z);

@@ -3,6 +3,7 @@ import {
   ControlSettings,
   DeskState,
   HousePerksState,
+  HunterSkillsState,
   InventoryItem,
   PlacedMount,
   ReserveBucketState,
@@ -16,6 +17,7 @@ import {
   VehicleSpecId,
 } from '../types/game';
 import { generateInitialContracts } from './shopNpcData';
+import { createDefaultSkillsState, normalizeSkillsState } from './skills';
 
 const SETTINGS_KEY = 'timberline_control_settings_v1';
 const TOUCH_LAYOUT_KEY = 'timberline_touch_custom_layout_v2';
@@ -47,6 +49,7 @@ export interface HunterCareerSave {
   unlockedCalls: SpeciesId[];
   ownedLandVehicles: VehicleSpecId[];
   discoveredOutposts: string[];
+  skills?: HunterSkillsState;
   reserveBuckets?: Partial<Record<ReserveId, ReserveBucketState>>;
 }
 
@@ -199,6 +202,7 @@ export function defaultCareerSave(): HunterCareerSave {
     unlockedCalls: [],
     ownedLandVehicles: [],
     discoveredOutposts: ['base_camp'],
+    skills: createDefaultSkillsState(),
     reserveBuckets: {
       timberline: timberlineBucket,
       glacier_basin: yukonBucket,
@@ -292,6 +296,7 @@ export function loadCareerSave(): HunterCareerSave {
       unlockedCalls: activeBucket.unlockedCalls,
       ownedLandVehicles: activeBucket.ownedLandVehicles,
       discoveredOutposts: activeBucket.discoveredOutposts,
+      skills: normalizeSkillsState(parsed.skills, activeBucket.harvestedCount ?? 0),
       reserveBuckets: {
         timberline: timberlineBucket,
         glacier_basin: yukonBucket,
@@ -541,7 +546,15 @@ function normalizeImportedSaveObject(raw: Partial<SavedGameFile>): SavedGameFile
       unlockedCalls: activeBucket.unlockedCalls,
       ownedLandVehicles: activeBucket.ownedLandVehicles,
       discoveredOutposts: activeBucket.discoveredOutposts,
+      skills: normalizeSkillsState(
+        raw.skills ?? raw.career.skills,
+        activeBucket.harvestedCount ?? 0
+      ),
     },
+    skills: normalizeSkillsState(
+      raw.skills ?? raw.career.skills,
+      activeBucket.harvestedCount ?? 0
+    ),
     trophies: activeBucket.trophies,
     reserveBuckets: {
       timberline: timberlineBucket,
