@@ -85,10 +85,10 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
   const biomeLabel = getReserveBiomeLabel(telemetry.biome, telemetry.activeReserveId);
 
   const carryLabel = telemetry.carryingCanoe
-    ? `${reserveDef.watercraftName} (Big 1/1) · Small ${telemetry.smallCarryCount}/${telemetry.smallCarryMax}`
+    ? `${reserveDef.watercraftName} (Big ${telemetry.bigCarryCount}/${telemetry.bigCarryMax}) · Small ${telemetry.smallCarryCount}/${telemetry.smallCarryMax}`
     : telemetry.carriedCarcasses.length === 0
       ? 'Pack Empty'
-      : `Big ${telemetry.bigCarryCount}/1 · Small ${telemetry.smallCarryCount}/${telemetry.smallCarryMax}`;
+      : `Big ${telemetry.bigCarryCount}/${telemetry.bigCarryMax} · Small ${telemetry.smallCarryCount}/${telemetry.smallCarryMax}`;
 
   if (deviceLayout.isPhone) {
     const isYukon = telemetry.activeReserveId === 'glacier_basin';

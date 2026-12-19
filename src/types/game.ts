@@ -60,6 +60,8 @@ export interface SkillNodeSpec {
   effectPerRankLabel: string;
   summary: string;
   requires: Array<{ id: SkillId; minRank: number }>;
+  /** Skill points required per rank (increases deeper in the tree) */
+  pointCost: number;
   /** Normalized 0..100 coordinates inside the branching SVG tree canvas */
   x: number;
   y: number;
@@ -91,7 +93,7 @@ export interface SkillStatModifiers {
   noiseMult: number;
   landingNoiseMult: number;
   spookRadiusMult: number;
-  smallCarryBonus: number;
+  bigCarryBonus: number;
   sellValueMult: number;
   vehicleSpeedMult: number;
   discountPct: number;
@@ -662,6 +664,7 @@ export interface HudTelemetry {
   carriedCarcasses: CarriedCarcass[];
   butcherPileCarcasses: CarriedCarcass[];
   bigCarryCount: number;
+  bigCarryMax: number;
   smallCarryCount: number;
   smallCarryMax: number;
   carryUnitsUsed: number;

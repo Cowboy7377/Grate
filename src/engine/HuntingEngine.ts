@@ -70,6 +70,7 @@ import {
   countSpentSkillPoints,
   createDefaultSkillsState,
   createEmptyRanks,
+  getSkillPointCost,
   normalizeSkillsState,
   SKILL_NODE_MAP,
 } from './skills';
@@ -926,19 +927,23 @@ export class HuntingEngine {
   public upgradeSkill(skillId: SkillId): { ok: boolean; msg: string } {
     const node = SKILL_NODE_MAP[skillId];
     if (!node) return { ok: false, msg: 'Unknown skill' };
+    const cost = getSkillPointCost(skillId);
     if (!canUpgradeSkill(this.skills, skillId)) {
       if ((this.skills.ranks[skillId] ?? 0) >= node.maxRank) {
         return { ok: false, msg: `${node.name} is already maxed` };
       }
-      if (this.skills.skillPoints <= 0) {
-        return { ok: false, msg: 'Earn more XP from hunts to unlock a Skill Point' };
+      if (this.skills.skillPoints < cost) {
+        return {
+          ok: false,
+          msg: `Need ${cost} Skill ${cost === 1 ? 'Point' : 'Points'} for ${node.name} (have ${this.skills.skillPoints})`,
+        };
       }
       return { ok: false, msg: `Upgrade prerequisite skills first to unlock ${node.name}` };
     }
     const nextRank = (this.skills.ranks[skillId] ?? 0) + 1;
     this.skills = {
       ...this.skills,
-      skillPoints: this.skills.skillPoints - 1,
+      skillPoints: this.skills.skillPoints - cost,
       ranks: {
         ...this.skills.ranks,
         [skillId]: nextRank,
@@ -2378,13 +2383,17 @@ export class HuntingEngine {
     return this.carriedCarcasses.filter((c) => c.sizeClass === 'small').length;
   }
 
+  private getBigCarryMax(): number {
+    return BIG_CARRY_MAX + this.getSkillMods().bigCarryBonus;
+  }
+
   private getSmallCarryMax(): number {
-    return SMALL_CARRY_MAX + this.getSkillMods().smallCarryBonus;
+    return SMALL_CARRY_MAX;
   }
 
   private canCarrySize(sizeClass: 'small' | 'big'): boolean {
     return sizeClass === 'big'
-      ? this.getBigCarryCount() < BIG_CARRY_MAX
+      ? this.getBigCarryCount() < this.getBigCarryMax()
       : this.getSmallCarryCount() < this.getSmallCarryMax();
   }
 
@@ -3279,7 +3288,7 @@ export class HuntingEngine {
     if (nearDrop && nearDrop.item.kind === 'canoe') {
       if (!this.canCarrySize('big')) {
         this.setNotice(
-          `Big game carry slot full (1/1)! Drop or load your carried big animal before carrying the ${craftName}.`,
+          `Big game carry slots full (${this.getBigCarryCount()}/${this.getBigCarryMax()})! Drop or load a big animal before carrying the ${craftName}.`,
           3.4
         );
         return;
@@ -3298,7 +3307,7 @@ export class HuntingEngine {
     if (nearVeh && nearVeh.vehicle.hasCanoeOnBack) {
       if (!this.canCarrySize('big')) {
         this.setNotice(
-          'Big game carry slot full (1/1)! Unload your carried big animal first.',
+          `Big game carry slots full (${this.getBigCarryCount()}/${this.getBigCarryMax()})! Unload a carried big animal first.`,
           3.4
         );
         return;
@@ -3325,7 +3334,7 @@ export class HuntingEngine {
       }
       if (!this.canCarrySize('big')) {
         this.setNotice(
-          `Big game carry slot full (1/1)! Drop or load your carried big animal before picking up the ${craftName}.`,
+          `Big game carry slots full (${this.getBigCarryCount()}/${this.getBigCarryMax()})! Drop or load a big animal before picking up the ${craftName}.`,
           3.4
         );
         return;
@@ -3484,11 +3493,12 @@ export class HuntingEngine {
       const econ = SPECIES_ECONOMY[animal.species];
       const craftName = this.getWatercraftName();
       if (!this.canCarrySize(econ.sizeClass)) {
+        const bigMax = this.getBigCarryMax();
         this.setNotice(
           econ.sizeClass === 'big'
-            ? this.carryingCanoe
+            ? this.carryingCanoe && bigMax === 1
               ? `Big game slot occupied by ${craftName}! Set watercraft down ([V]) or load it first.`
-              : 'Already carrying 1 big carcass! Load into a vehicle or drop with [G].'
+              : `Big game slots full (${this.getBigCarryCount()}/${bigMax})! Load into a vehicle or drop with [G].`
             : `Small game satchel full (${this.getSmallCarryCount()}/${this.getSmallCarryMax()})! Load into a vehicle or sell at Base Camp.`,
           4.0
         );
@@ -3587,7 +3597,7 @@ export class HuntingEngine {
       if (nearDrop.item.kind === 'canoe') {
         if (this.carryingCanoe || !this.canCarrySize('big')) {
           this.setNotice(
-            `Big game slot full (1/1) — drop or load your big game before carrying the ${craftName}!`,
+            `Big game slots full (${this.getBigCarryCount()}/${this.getBigCarryMax()}) — drop or load big game before carrying the ${craftName}!`,
             3.2
           );
           return;
@@ -5077,10 +5087,11 @@ export class HuntingEngine {
       carriedCarcasses: [...this.carriedCarcasses],
       butcherPileCarcasses: [],
       bigCarryCount: this.getBigCarryCount(),
+      bigCarryMax: this.getBigCarryMax(),
       smallCarryCount: this.getSmallCarryCount(),
       smallCarryMax: this.getSmallCarryMax(),
       carryUnitsUsed: this.getCarryUnitsUsed(),
-      carryUnitsMax: 5 + this.getSmallCarryMax(),
+      carryUnitsMax: this.getBigCarryMax() * 5 + this.getSmallCarryMax(),
       carryingCanoe: false,
       taxidermyOrders: this.taxidermyOrders.map((o) => ({ ...o })),
       placedMounts: [...this.placedMounts],

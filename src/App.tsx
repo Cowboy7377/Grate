@@ -140,6 +140,7 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   carriedCarcasses: [],
   butcherPileCarcasses: [],
   bigCarryCount: 0,
+  bigCarryMax: 1,
   smallCarryCount: 0,
   smallCarryMax: 5,
   carryUnitsUsed: 0,

@@ -51,6 +51,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '+5% move speed per rank',
     summary: 'Boosts walking, crouched stalking, swimming, and sprinting speed across every terrain.',
     requires: [],
+    pointCost: 1,
     x: 14,
     y: 25,
     accent: 'emerald',
@@ -64,6 +65,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-11% noise & -9% spook radius',
     summary: 'Quiets footsteps on brush, stone, and snow while shrinking how far shots and blades spook wildlife.',
     requires: [{ id: 'trail_stride', minRank: 1 }],
+    pointCost: 2,
     x: 8,
     y: 47,
     accent: 'emerald',
@@ -77,6 +79,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-22% landing noise & +8% stamina recovery',
     summary: 'Cushions drops off rocks, ridges, and lodge stairs so you move quietly and catch your breath faster.',
     requires: [{ id: 'trail_stride', minRank: 1 }],
+    pointCost: 2,
     x: 20,
     y: 47,
     accent: 'emerald',
@@ -90,6 +93,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-10% extra spook radius',
     summary: 'Masks your field signature so herds linger closer before bolting from nearby gunfire.',
     requires: [{ id: 'ghost_step', minRank: 2 }],
+    pointCost: 3,
     x: 8,
     y: 69,
     accent: 'emerald',
@@ -106,6 +110,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
       { id: 'ghost_step', minRank: 2 },
       { id: 'soft_landing', minRank: 1 },
     ],
+    pointCost: 4,
     x: 14,
     y: 89,
     accent: 'emerald',
@@ -123,6 +128,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '+8% firearm & melee damage',
     summary: 'Steadier trigger control increases stopping power for every rifle, shotgun, pistol, and blade.',
     requires: [],
+    pointCost: 1,
     x: 38,
     y: 25,
     accent: 'terracotta',
@@ -136,6 +142,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-11% reload & bolt cycle time',
     summary: 'Speeds up magazine swaps, bolt cycling, and close-range blade follow-up swings.',
     requires: [{ id: 'vital_precision', minRank: 1 }],
+    pointCost: 2,
     x: 32,
     y: 47,
     accent: 'terracotta',
@@ -149,6 +156,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-16% scope & iron-sight sway',
     summary: 'Calms breathing tremor when holding long shots through high-power alpine scopes.',
     requires: [{ id: 'vital_precision', minRank: 1 }],
+    pointCost: 2,
     x: 44,
     y: 47,
     accent: 'terracotta',
@@ -162,6 +170,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-18% animal call cooldown',
     summary: 'Lets you cycle species calls faster to pull shy elk, deer, geese, and predators into range.',
     requires: [{ id: 'quick_hands', minRank: 1 }],
+    pointCost: 3,
     x: 32,
     y: 69,
     accent: 'terracotta',
@@ -178,6 +187,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
       { id: 'vital_precision', minRank: 3 },
       { id: 'steady_breath', minRank: 2 },
     ],
+    pointCost: 4,
     x: 38,
     y: 89,
     accent: 'terracotta',
@@ -195,6 +205,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '+15 max HP & +10% health regen',
     summary: 'Builds permanent toughness and boosts passive recovery across every climate and elevation.',
     requires: [],
+    pointCost: 1,
     x: 62,
     y: 25,
     accent: 'sky',
@@ -208,6 +219,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-10% incoming predator damage',
     summary: 'Hardens your stance against charging bears, wolves, cougars, snow leopards, and buffalo.',
     requires: [{ id: 'iron_constitution', minRank: 1 }],
+    pointCost: 2,
     x: 56,
     y: 47,
     accent: 'sky',
@@ -221,21 +233,9 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '+20 max stamina & +14% regen',
     summary: 'Expands endurance reserves for mountain ascents, long sprints, and rapid recovery.',
     requires: [{ id: 'iron_constitution', minRank: 1 }],
+    pointCost: 2,
     x: 68,
     y: 47,
-    accent: 'sky',
-  },
-  {
-    id: 'heavy_pack',
-    name: 'Field Carrier',
-    shortStat: 'Carry Capacity',
-    branch: 'survival',
-    maxRank: 3,
-    effectPerRankLabel: '+1 small game satchel slot',
-    summary: 'Adds reinforced game loops so you can pack extra waterfowl, hare, and upland birds per trip.',
-    requires: [{ id: 'thick_hide', minRank: 1 }],
-    x: 56,
-    y: 69,
     accent: 'sky',
   },
   {
@@ -246,10 +246,25 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     maxRank: 3,
     effectPerRankLabel: '+20% regen & -0.8s heal delay',
     summary: 'Cuts the recovery pause after taking predator damage so you bounce back fast in tough country.',
+    requires: [{ id: 'thick_hide', minRank: 1 }],
+    pointCost: 3,
+    x: 56,
+    y: 69,
+    accent: 'sky',
+  },
+  {
+    id: 'heavy_pack',
+    name: 'Big Game Hauler',
+    shortStat: 'Big Game Carry Cap',
+    branch: 'survival',
+    maxRank: 3,
+    effectPerRankLabel: '+1 big game carry slot',
+    summary: 'Reinforced shoulder rigging lets you haul extra large carcasses—deer, elk, bear, or watercraft—in one trip.',
     requires: [
       { id: 'thick_hide', minRank: 2 },
       { id: 'deep_lungs', minRank: 1 },
     ],
+    pointCost: 4,
     x: 62,
     y: 89,
     accent: 'sky',
@@ -267,6 +282,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '-6% price across shops & upgrades',
     summary: 'Cuts prices on weapons, scopes, vehicles, boat rentals, trader calls, taxidermy fees, and house tiers.',
     requires: [],
+    pointCost: 1,
     x: 86,
     y: 25,
     accent: 'amber',
@@ -280,6 +296,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '+8% carcass sell value',
     summary: 'Cleaner field dressing preserves premium meat and hide quality for bigger Butcher payouts.',
     requires: [{ id: 'field_barter', minRank: 1 }],
+    pointCost: 2,
     x: 80,
     y: 47,
     accent: 'amber',
@@ -293,6 +310,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '+9% land vehicle & boat speed',
     summary: 'Tunes engines and hulls for faster transit across open valleys, mountain trails, and lakes.',
     requires: [{ id: 'field_barter', minRank: 1 }],
+    pointCost: 2,
     x: 92,
     y: 47,
     accent: 'amber',
@@ -306,6 +324,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
     effectPerRankLabel: '+15% XP & +8% contract coins',
     summary: 'Levels up your hunter faster from every harvest and boosts payouts on Writing Desk contracts.',
     requires: [{ id: 'field_barter', minRank: 2 }],
+    pointCost: 3,
     x: 86,
     y: 69,
     accent: 'amber',
@@ -322,6 +341,7 @@ export const SKILL_NODES: SkillNodeSpec[] = [
       { id: 'butcher_craft', minRank: 2 },
       { id: 'master_appraiser', minRank: 2 },
     ],
+    pointCost: 4,
     x: 86,
     y: 89,
     accent: 'amber',
@@ -386,7 +406,18 @@ export function cloneSkillsState(state: HunterSkillsState): HunterSkillsState {
   };
 }
 
+export function getSkillPointCost(skillId: SkillId): number {
+  return SKILL_NODE_MAP[skillId]?.pointCost ?? 1;
+}
+
 export function countSpentSkillPoints(state: HunterSkillsState): number {
+  return ALL_SKILL_IDS.reduce(
+    (sum, id) => sum + (state.ranks[id] ?? 0) * getSkillPointCost(id),
+    0
+  );
+}
+
+export function countInvestedRanks(state: HunterSkillsState): number {
   return ALL_SKILL_IDS.reduce((sum, id) => sum + (state.ranks[id] ?? 0), 0);
 }
 
@@ -430,10 +461,14 @@ export function normalizeSkillsState(
     typeof raw.xp === 'number' && Number.isFinite(raw.xp)
       ? Math.max(0, Math.floor(raw.xp))
       : 0;
+  const spentWeighted = ALL_SKILL_IDS.reduce(
+    (s, id) => s + ranks[id] * getSkillPointCost(id),
+    0
+  );
   const skillPoints =
     typeof raw.skillPoints === 'number' && Number.isFinite(raw.skillPoints)
       ? Math.max(0, Math.floor(raw.skillPoints))
-      : Math.max(0, level + 1 - ALL_SKILL_IDS.reduce((s, id) => s + ranks[id], 0));
+      : Math.max(0, level + 1 - spentWeighted);
 
   return { xp, level, skillPoints, ranks };
 }
@@ -445,7 +480,7 @@ export function arePrerequisitesMet(state: HunterSkillsState, node: SkillNodeSpe
 export function canUpgradeSkill(state: HunterSkillsState, skillId: SkillId): boolean {
   const node = SKILL_NODE_MAP[skillId];
   if (!node) return false;
-  if (state.skillPoints <= 0) return false;
+  if (state.skillPoints < getSkillPointCost(skillId)) return false;
   if ((state.ranks[skillId] ?? 0) >= node.maxRank) return false;
   return arePrerequisitesMet(state, node);
 }
@@ -506,7 +541,7 @@ export function computeSkillModifiers(state: HunterSkillsState): SkillStatModifi
     noiseMult: Math.max(0.28, 1 - ghost * 0.11),
     landingNoiseMult: Math.max(0.28, 1 - catfall * 0.22),
     spookRadiusMult: Math.max(0.3, 1 - ghost * 0.09 - scent * 0.1),
-    smallCarryBonus: pack,
+    bigCarryBonus: pack,
     sellValueMult: 1 + butcher * 0.08,
     vehicleSpeedMult: 1 + mech * 0.09,
     discountPct: Math.min(40, barter * 6 + patron * 5),
@@ -545,7 +580,7 @@ export function getSkillCurrentBonusLabel(skillId: SkillId, rank: number): strin
     case 'deep_lungs':
       return `+${rank * 20} max stamina · +${rank * 14}% regen`;
     case 'heavy_pack':
-      return `+${rank} small game satchel slot${rank === 1 ? '' : 's'}`;
+      return `+${rank} big game carry slot${rank === 1 ? '' : 's'}`;
     case 'apex_resilience':
       return `+${rank * 20}% regen · -${(rank * 0.8).toFixed(1)}s delay`;
     case 'field_barter':

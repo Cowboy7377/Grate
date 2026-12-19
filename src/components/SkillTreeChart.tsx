@@ -25,9 +25,11 @@ import {
   arePrerequisitesMet,
   canUpgradeSkill,
   computeSkillModifiers,
+  countInvestedRanks,
   countSpentSkillPoints,
   formatPrerequisitesLabel,
   getSkillCurrentBonusLabel,
+  getSkillPointCost,
   SKILL_BRANCH_META,
   SKILL_BRANCH_ORDER,
   SKILL_NODE_MAP,
@@ -148,8 +150,8 @@ const BRANCH_LAYOUTS: Record<SkillBranch, BranchLayout> = {
     root: 'iron_constitution',
     leftMid: 'thick_hide',
     rightMid: 'deep_lungs',
-    lower: 'heavy_pack',
-    capstone: 'apex_resilience',
+    lower: 'apex_resilience',
+    capstone: 'heavy_pack',
   },
   outfitter: {
     root: 'field_barter',
@@ -165,7 +167,7 @@ const BRANCH_LAYOUTS: Record<SkillBranch, BranchLayout> = {
 const BRANCH_LINEAR_ORDER: Record<SkillBranch, SkillId[]> = {
   stalker: ['trail_stride', 'ghost_step', 'soft_landing', 'scent_mask', 'wind_runner'],
   marksman: ['vital_precision', 'quick_hands', 'steady_breath', 'master_caller', 'apex_predator'],
-  survival: ['iron_constitution', 'thick_hide', 'deep_lungs', 'heavy_pack', 'apex_resilience'],
+  survival: ['iron_constitution', 'thick_hide', 'deep_lungs', 'apex_resilience', 'heavy_pack'],
   outfitter: ['field_barter', 'butcher_craft', 'trail_mechanic', 'master_appraiser', 'guild_patron'],
 };
 
@@ -183,6 +185,7 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
 
   const mods = useMemo(() => computeSkillModifiers(skills), [skills]);
   const spentPoints = useMemo(() => countSpentSkillPoints(skills), [skills]);
+  const investedRanks = useMemo(() => countInvestedRanks(skills), [skills]);
   const totalMaxRanks = useMemo(
     () => SKILL_NODES.reduce((sum, n) => sum + n.maxRank, 0),
     []
@@ -192,6 +195,7 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
 
   const selectedNode = SKILL_NODE_MAP[selectedId];
   const selectedRank = skills.ranks[selectedId] ?? 0;
+  const selectedCost = getSkillPointCost(selectedId);
   const selectedAccent = ACCENT_STYLES[selectedNode.accent];
   const selectedUnlocked = arePrerequisitesMet(skills, selectedNode);
   const selectedCanUpgrade = canUpgradeSkill(skills, selectedId);
@@ -270,12 +274,13 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
               <Lock className="h-2 w-2 shrink-0" />
             )}
           </span>
-          <span
-            className={`font-mono-tabular text-[7.5px] font-semibold leading-none ${
-              maxed ? 'text-[#E6B24E]' : rank > 0 ? 'text-[#F2EFE9]' : 'text-[#9BB09F]'
-            }`}
-          >
-            {rank}/{node.maxRank}
+          <span className="flex items-center gap-0.5 font-mono-tabular text-[7px] font-semibold leading-none">
+            {!maxed && (
+              <span className="text-[#E6B24E]">{node.pointCost}p</span>
+            )}
+            <span className={maxed ? 'text-[#E6B24E]' : rank > 0 ? 'text-[#F2EFE9]' : 'text-[#9BB09F]'}>
+              {rank}/{node.maxRank}
+            </span>
           </span>
         </div>
 
@@ -333,12 +338,23 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
               <Lock className={expanded ? 'h-3.5 w-3.5 shrink-0' : 'h-2.5 w-2.5 shrink-0'} />
             )}
           </span>
-          <span
-            className={`font-mono-tabular font-semibold leading-none ${
-              expanded ? 'text-[10px]' : 'text-[8.5px]'
-            } ${maxed ? 'text-[#E6B24E]' : rank > 0 ? 'text-[#F2EFE9]' : 'text-[#9BB09F]'}`}
-          >
-            {rank}/{node.maxRank}
+          <span className="flex items-center gap-1 font-mono-tabular font-semibold leading-none">
+            {!maxed && (
+              <span
+                className={`${
+                  expanded ? 'text-[9.5px]' : 'text-[8px]'
+                } text-[#E6B24E]`}
+              >
+                {node.pointCost}SP
+              </span>
+            )}
+            <span
+              className={`${expanded ? 'text-[10px]' : 'text-[8.5px]'} ${
+                maxed ? 'text-[#E6B24E]' : rank > 0 ? 'text-[#F2EFE9]' : 'text-[#9BB09F]'
+              }`}
+            >
+              {rank}/{node.maxRank}
+            </span>
           </span>
         </div>
 
@@ -382,7 +398,7 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
     { label: 'Max Health Bonus', value: `+${mods.maxHealthBonus} HP`, pct: Math.min(100, (mods.maxHealthBonus / 75) * 100), bar: 'bg-[#5B9CC4]' },
     { label: 'Damage Taken', value: `-${Math.round((1 - mods.damageTakenMult) * 100)}%`, pct: Math.min(100, ((1 - mods.damageTakenMult) / 0.5) * 100), bar: 'bg-[#5B9CC4]' },
     { label: 'Max Stamina', value: `+${mods.maxStaminaBonus}`, pct: Math.min(100, (mods.maxStaminaBonus / 80) * 100), bar: 'bg-[#5B9CC4]' },
-    { label: 'Small Carry Cap', value: `${5 + mods.smallCarryBonus} slots`, pct: Math.min(100, (mods.smallCarryBonus / 3) * 100), bar: 'bg-[#5B9CC4]' },
+    { label: 'Big Game Carry', value: `${1 + mods.bigCarryBonus} ${1 + mods.bigCarryBonus === 1 ? 'slot' : 'slots'}`, pct: Math.min(100, (mods.bigCarryBonus / 3) * 100), bar: 'bg-[#5B9CC4]' },
     { label: 'Shop Discount', value: `-${mods.discountPct}%`, pct: Math.min(100, (mods.discountPct / 40) * 100), bar: 'bg-[#D49B35]' },
     { label: 'Carcass Value', value: `+${Math.round((mods.sellValueMult - 1) * 100)}%`, pct: Math.min(100, ((mods.sellValueMult - 1) / 0.32) * 100), bar: 'bg-[#D49B35]' },
     { label: 'Vehicle Speed', value: `+${Math.round((mods.vehicleSpeedMult - 1) * 100)}%`, pct: Math.min(100, ((mods.vehicleSpeedMult - 1) / 0.27) * 100), bar: 'bg-[#D49B35]' },
@@ -408,7 +424,7 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
               ·
             </span>
             <span className="font-mono-tabular text-[11px] text-[#9BB09F] sm:text-xs">
-              {spentPoints}/{totalMaxRanks} Ranks
+              {investedRanks}/{totalMaxRanks} Ranks
             </span>
           </div>
 
@@ -756,6 +772,14 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
                   {selectedNode.effectPerRankLabel}
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#9BB09F]">Rank Cost</span>
+                <span className="font-mono-tabular text-right font-semibold text-[#E6B24E]">
+                  {selectedMaxed
+                    ? 'Maxed'
+                    : `${selectedCost} Skill ${selectedCost === 1 ? 'Point' : 'Points'}`}
+                </span>
+              </div>
               <div className="flex items-start justify-between gap-2">
                 <span className="shrink-0 text-[#9BB09F]">Requires</span>
                 <span className="text-right text-[11px] text-[#C7D3CA]">
@@ -774,9 +798,9 @@ export const SkillTreeChart: React.FC<SkillTreeChartProps> = ({
                 ? 'Max Rank Reached'
                 : !selectedUnlocked
                   ? 'Locked — Meet Prerequisite'
-                  : skills.skillPoints <= 0
-                    ? 'Need 1 Skill Point (Earn XP)'
-                    : 'Upgrade Rank (1 Point)'}
+                  : skills.skillPoints < selectedCost
+                    ? `Need ${selectedCost} Skill ${selectedCost === 1 ? 'Point' : 'Points'} (Have ${skills.skillPoints})`
+                    : `Upgrade Rank (${selectedCost} ${selectedCost === 1 ? 'Point' : 'Points'})`}
             </button>
           </div>
 
