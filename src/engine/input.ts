@@ -90,6 +90,8 @@ export class UnifiedInputController {
       this.keys.clear();
       this.touchMoveX = 0;
       this.touchMoveY = 0;
+      this.touchLookX = 0;
+      this.touchLookY = 0;
       this.mouseLookX = 0;
       this.mouseLookY = 0;
       this.exitPointerLock();
@@ -327,6 +329,16 @@ export class UnifiedInputController {
     this.gamepadConnected = Array.from(pads).some((p) => p !== null);
   };
 
+  private handleWindowBlur = () => {
+    this.keys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.touchLookX = 0;
+    this.touchLookY = 0;
+    this.mouseLookX = 0;
+    this.mouseLookY = 0;
+  };
+
   private bindListeners(): void {
     if (typeof window === 'undefined') return;
     window.addEventListener('deviceorientation', this.handleOrientation);
@@ -337,6 +349,7 @@ export class UnifiedInputController {
     window.addEventListener('keydown', this.handleKeyDown, { capture: true });
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('touchstart', this.handleTouchStartGlobal, { passive: true });
+    window.addEventListener('blur', this.handleWindowBlur);
     window.addEventListener('gamepadconnected', this.handleGamepadConnected);
     window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
   }
@@ -371,8 +384,13 @@ export class UnifiedInputController {
     }
 
     // Finger-drag look works in Touch Only, Keyboard, AND Both
-    lookX += this.touchLookX * 0.0044 * aimSens;
-    lookY += this.touchLookY * 0.0044 * aimSens * ySign;
+    const rawTouchMag = Math.hypot(this.touchLookX, this.touchLookY);
+    const flickBoost = rawTouchMag > 5 ? 1 + Math.min(0.65, (rawTouchMag - 5) * 0.018) : 1.0;
+    const touchZoomFloor = isScoped ? Math.max(zoomScale, scopeZoom >= 12 ? 0.24 : 0.34) : 1.0;
+    const touchBase = Math.min(4.0, Math.max(0.5, this.settings.touchSensitivity ?? 1.8));
+    const touchSens = touchBase * touchZoomFloor * flickBoost;
+    lookX += this.touchLookX * 0.0068 * touchSens;
+    lookY += this.touchLookY * 0.0068 * touchSens * ySign;
     this.touchLookX = 0;
     this.touchLookY = 0;
 
@@ -461,6 +479,7 @@ export class UnifiedInputController {
     window.removeEventListener('keydown', this.handleKeyDown, { capture: true });
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('touchstart', this.handleTouchStartGlobal);
+    window.removeEventListener('blur', this.handleWindowBlur);
     window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
     window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
   }

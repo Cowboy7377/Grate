@@ -67,13 +67,41 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({
     const denom = Math.max(1, maxRadius * scale);
 
     setKnob({ x: kx / scale, y: ky / scale, active: true });
-    onChange(kx / denom, -ky / denom);
+
+    const rawX = kx / denom;
+    const rawY = -ky / denom;
+    const mag = Math.hypot(rawX, rawY);
+    const deadzone = 0.08;
+    if (mag <= deadzone) {
+      onChange(0, 0);
+      return;
+    }
+    const scaledMag = Math.min(1, (mag - deadzone) / (1 - deadzone));
+    const factor = scaledMag / mag;
+    onChange(rawX * factor, rawY * factor);
   };
+
+  const resetStick = () => {
+    if (pointerIdRef.current === null) return;
+    pointerIdRef.current = null;
+    setKnob({ x: 0, y: 0, active: false });
+    onChange(0, 0);
+  };
+
+  useEffect(() => {
+    const handleBlur = () => resetStick();
+    window.addEventListener('blur', handleBlur);
+    return () => window.removeEventListener('blur', handleBlur);
+  });
 
   const handlePointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if browser rejects capture during simultaneous multi-touch
+    }
     pointerIdRef.current = e.pointerId;
     updateStick(e.clientX, e.clientY);
   };
@@ -87,14 +115,19 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({
 
   const handlePointerUp = (e: React.PointerEvent) => {
     if (pointerIdRef.current !== e.pointerId) return;
-    pointerIdRef.current = null;
-    setKnob({ x: 0, y: 0, active: false });
-    onChange(0, 0);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    resetStick();
   };
 
   return (
     <div
-      className="flex flex-col items-center gap-1"
+      className="flex flex-col items-center gap-1 select-none"
       style={{ transform: `scale(${scale})`, transformOrigin: 'center' }}
     >
       <div
@@ -103,8 +136,9 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative flex touch-none items-center justify-center rounded-full border border-white/20 bg-[#0D1410]/75 shadow-lg ${
-          compact ? 'h-[82px] w-[82px]' : 'h-28 w-28'
+        onLostPointerCapture={handlePointerUp}
+        className={`relative flex touch-none select-none items-center justify-center rounded-full border border-white/20 bg-[#0D1410]/75 shadow-lg ${
+          compact ? 'h-[86px] w-[86px]' : 'h-28 w-28'
         }`}
       >
         <div
@@ -112,7 +146,7 @@ const VirtualAnalogStick: React.FC<AnalogStickProps> = ({
         />
         <div
           className={`absolute rounded-full border transition-colors ${
-            compact ? 'h-8 w-8' : 'h-11 w-11'
+            compact ? 'h-9 w-9' : 'h-11 w-11'
           } ${
             knob.active
               ? 'border-[#D49B35] bg-[#D49B35]/35'
@@ -166,6 +200,15 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
   const dragPointerIdRef = useRef<number | null>(null);
   const dragLastPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pointerTriggerGuardRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    const clearDrag = () => {
+      dragPointerIdRef.current = null;
+    };
+    window.addEventListener('blur', clearDrag);
+    return () => window.removeEventListener('blur', clearDrag);
+  }, []);
 
   const showTouchUI =
     settings.scheme === 'touch' ||
@@ -176,13 +219,40 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
     ? getSpeciesCallSpec(telemetry.activeCallType).shortName
     : 'No Calls';
 
+  const bindInstantPress = (id: string, action: () => void, disabled = false) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (disabled) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.blur();
+      pointerTriggerGuardRef.current[id] = performance.now();
+      action();
+    },
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (disabled) return;
+      const last = pointerTriggerGuardRef.current[id] ?? 0;
+      if (performance.now() - last < 650) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      e.currentTarget.blur();
+      action();
+    },
+  });
+
   const handleDragSurfacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (settings.scheme === 'both' && e.pointerType === 'mouse') {
       input?.requestPointerLock();
       return;
     }
     if (dragPointerIdRef.current !== null) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture restriction during multi-touch
+    }
     dragPointerIdRef.current = e.pointerId;
     dragLastPosRef.current = { x: e.clientX, y: e.clientY };
   };
@@ -198,13 +268,20 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
   const handleDragSurfacePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragPointerIdRef.current !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
     dragPointerIdRef.current = null;
   };
 
   const isPhone = deviceLayout.isPhone;
   const actionButtonCls = isPhone
-    ? 'flex h-9 min-w-[38px] items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#0D1410]/85 px-2 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap shadow-md'
-    : 'flex h-11 min-w-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/85 px-3 text-xs font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none whitespace-nowrap shadow-md';
+    ? 'flex h-11 min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#0D1410]/85 px-2.5 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none select-none whitespace-nowrap shadow-md'
+    : 'flex h-11 min-h-[44px] min-w-[48px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/85 px-3 text-xs font-medium text-[#F2EFE9] active:scale-95 transition-transform touch-none select-none whitespace-nowrap shadow-md';
 
   const phoneShortCall = callLabel.length > 8 ? callLabel.slice(0, 7) + '…' : callLabel;
   const defaults = getDefaultTouchLayout(layoutMode);
@@ -237,15 +314,16 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
         onPointerMove={handleDragSurfacePointerMove}
         onPointerUp={handleDragSurfacePointerUp}
         onPointerCancel={handleDragSurfacePointerUp}
-        className="fixed inset-0 z-10 touch-none"
+        onLostPointerCapture={handleDragSurfacePointerUp}
+        className="fixed inset-0 z-10 touch-none select-none"
         aria-label="Drag to look around"
       />
 
       {showTouchUI ? (
-        <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
+        <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden select-none">
           {/* Joystick */}
           <div
-            className="pointer-events-auto absolute"
+            className="pointer-events-auto absolute touch-none"
             style={{
               left: `${joystickLayout.x}%`,
               top: `${joystickLayout.y}%`,
@@ -261,7 +339,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
           {/* Crouch Button */}
           <div
-            className="pointer-events-auto absolute"
+            className="pointer-events-auto absolute touch-none"
             style={{
               left: `${crouchLayout.x}%`,
               top: `${crouchLayout.y}%`,
@@ -270,10 +348,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
           >
             <button
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onCrouchToggle();
-              }}
+              {...bindInstantPress('crouch', onCrouchToggle)}
               className={actionButtonCls}
             >
               <span className="capitalize">
@@ -284,7 +359,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
           {/* Sprint Button */}
           <div
-            className="pointer-events-auto absolute"
+            className="pointer-events-auto absolute touch-none"
             style={{
               left: `${sprintLayout.x}%`,
               top: `${sprintLayout.y}%`,
@@ -293,12 +368,13 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
           >
             <button
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                const next = !sprintToggled;
-                setSprintToggled(next);
-                input?.setTouchSprint(next);
-              }}
+              {...bindInstantPress('sprint', () => {
+                setSprintToggled((prev) => {
+                  const next = !prev;
+                  input?.setTouchSprint(next);
+                  return next;
+                });
+              })}
               aria-label="Toggle Sprint"
               className={`${actionButtonCls} ${
                 sprintToggled ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
@@ -311,7 +387,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
           {/* Jump Button */}
           <div
-            className="pointer-events-auto absolute"
+            className="pointer-events-auto absolute touch-none"
             style={{
               left: `${jumpLayout.x}%`,
               top: `${jumpLayout.y}%`,
@@ -320,12 +396,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
           >
             <button
               type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                e.currentTarget.blur();
-                onJump();
-              }}
+              {...bindInstantPress('jump', onJump)}
               className={actionButtonCls}
               aria-label="Jump"
             >
@@ -336,7 +407,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
           {/* Call Button */}
           <div
-            className="pointer-events-auto absolute"
+            className="pointer-events-auto absolute touch-none"
             style={{
               left: `${callLayout.x}%`,
               top: `${callLayout.y}%`,
@@ -345,10 +416,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
           >
             <button
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onCall();
-              }}
+              {...bindInstantPress('call', onCall, telemetry.callCooldown > 0)}
               disabled={telemetry.callCooldown > 0}
               className={`${actionButtonCls} ${telemetry.callCooldown > 0 ? 'opacity-50' : ''}`}
             >
@@ -359,7 +427,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
           {/* Cycle Call Button */}
           <div
-            className="pointer-events-auto absolute"
+            className="pointer-events-auto absolute touch-none"
             style={{
               left: `${cycleCallLayout.x}%`,
               top: `${cycleCallLayout.y}%`,
@@ -368,24 +436,21 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
           >
             <button
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onCycleCall();
-              }}
+              {...bindInstantPress('cycleCall', onCycleCall)}
               aria-label="Switch animal call"
               title="Switch Call Type"
-              className={`flex items-center justify-center rounded-lg border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none shadow-md ${
-                isPhone ? 'h-9 w-9' : 'h-11 w-10 rounded-xl'
+              className={`flex items-center justify-center rounded-lg border border-white/20 bg-[#0D1410]/85 text-[#9BB09F] hover:text-[#F2EFE9] active:scale-95 transition-transform touch-none select-none shadow-md ${
+                isPhone ? 'h-11 w-11 min-h-[44px] min-w-[44px]' : 'h-11 w-11 rounded-xl'
               }`}
             >
-              <Repeat className={isPhone ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+              <Repeat className={isPhone ? 'h-4 w-4' : 'h-4 w-4'} />
             </button>
           </div>
 
           {/* Scope Button */}
           {!isMelee && (
             <div
-              className="pointer-events-auto absolute"
+              className="pointer-events-auto absolute touch-none"
               style={{
                 left: `${scopeLayout.x}%`,
                 top: `${scopeLayout.y}%`,
@@ -394,10 +459,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
             >
               <button
                 type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onScopeToggle();
-                }}
+                {...bindInstantPress('scope', onScopeToggle)}
                 className={`${actionButtonCls} ${
                   telemetry.isScoped ? 'border-[#D49B35] bg-[#D49B35]/25 text-[#D49B35]' : ''
                 }`}
@@ -419,7 +481,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
           {/* Reload Button */}
           {!isMelee && (
             <div
-              className="pointer-events-auto absolute"
+              className="pointer-events-auto absolute touch-none"
               style={{
                 left: `${reloadLayout.x}%`,
                 top: `${reloadLayout.y}%`,
@@ -428,10 +490,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
             >
               <button
                 type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onReload();
-                }}
+                {...bindInstantPress('reload', onReload)}
                 className={actionButtonCls}
               >
                 <RotateCcw className="h-3.5 w-3.5 text-[#9BB09F]" />
@@ -444,7 +503,7 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
 
           {/* Fire / Slash Button */}
           <div
-            className="pointer-events-auto absolute"
+            className="pointer-events-auto absolute touch-none"
             style={{
               left: `${fireLayout.x}%`,
               top: `${fireLayout.y}%`,
@@ -453,14 +512,9 @@ export const TouchControlsLayer: React.FC<TouchControlsLayerProps> = ({
           >
             <button
               type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                e.currentTarget.blur();
-                onFire();
-              }}
-              className={`flex items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none ${
-                isPhone ? 'h-14 w-14' : 'h-16 w-16'
+              {...bindInstantPress('fire', onFire)}
+              className={`flex items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl active:scale-90 transition-transform touch-none select-none ${
+                isPhone ? 'h-[60px] w-[60px]' : 'h-[68px] w-[68px]'
               }`}
               aria-label={isMelee ? 'Slash Weapon' : 'Shoot Weapon'}
             >

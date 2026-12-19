@@ -178,6 +178,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const spawnDensity: AnimalSpawnDensity = settings.spawnDensity ?? 'normal';
+  const currentFov = Math.round(Math.min(120, Math.max(60, settings.fov ?? 75)));
+  const touchSens = Math.min(4.0, Math.max(0.5, settings.touchSensitivity ?? 1.8));
+  const fovPresets = [60, 75, 90, 105, 120];
 
   const cloudBar = (
     <div
@@ -264,7 +267,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <p className="text-xs text-[#9BB09F]">
                 {continueBrowserOpen
                   ? 'Load or export career save files stored in browser local storage.'
-                  : 'Configure control scheme, graphics quality, spawn density & cloud sync.'}
+                  : 'Configure control scheme, FOV, touch sensitivity, graphics & cloud sync.'}
               </p>
             )}
           </div>
@@ -666,7 +669,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </section>
 
-            {/* Calibration & Sensitivity */}
+            {/* Calibration, FOV & Sensitivity */}
             <section
               className={`grid border-t border-white/10 ${
                 isPhoneLandscape
@@ -676,25 +679,110 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : 'mt-5 gap-4 pt-5 sm:grid-cols-2'
               }`}
             >
-              <label className="flex flex-col gap-2 text-xs">
-                <div className="flex justify-between text-[#9BB09F]">
-                  <span>Aim &amp; Look Sensitivity</span>
-                  <span className="font-mono-tabular text-[#F2EFE9]">
+              {/* Field of View (FOV) Slider Bar (60 - 120, default 75) */}
+              <div
+                className={`flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#17241C] p-3.5 ${
+                  isPhoneLandscape || !isPhone ? 'col-span-2' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#F2EFE9]">Field of View (FOV)</span>
+                  <div className="flex items-center gap-2">
+                    {currentFov === 75 && (
+                      <span className="text-[10px] font-medium text-[#9BB09F]">Default</span>
+                    )}
+                    <span className="font-mono-tabular font-bold text-[#D49B35]">
+                      {currentFov}°
+                    </span>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="60"
+                  max="120"
+                  step="1"
+                  aria-label="Field of View (FOV)"
+                  value={currentFov}
+                  onChange={(e) => set('fov', parseInt(e.target.value, 10))}
+                  className="w-full cursor-pointer accent-[#D49B35]"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-[#9BB09F]">
+                  <span>60° Narrow</span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {fovPresets.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => set('fov', preset)}
+                        className={`min-h-[30px] rounded-lg border px-2 py-0.5 font-mono-tabular text-[11px] font-semibold transition-colors ${
+                          currentFov === preset
+                            ? 'border-[#D49B35] bg-[#D49B35] text-[#0D1410]'
+                            : 'border-white/15 bg-[#0D1410] text-[#9BB09F] hover:text-[#F2EFE9]'
+                        }`}
+                      >
+                        {preset}°
+                      </button>
+                    ))}
+                  </div>
+                  <span>120° Wide</span>
+                </div>
+              </div>
+
+              {/* Dedicated Touch Look Sensitivity */}
+              <label className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#17241C] p-3.5 text-xs">
+                <div className="flex justify-between gap-2 text-[#9BB09F]">
+                  <span className="font-medium text-[#F2EFE9]">Touch Look Sensitivity</span>
+                  <span className="font-mono-tabular font-semibold text-[#D49B35]">
+                    {touchSens.toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="4.0"
+                  step="0.05"
+                  aria-label="Touch Look Sensitivity"
+                  value={touchSens}
+                  onChange={(e) => set('touchSensitivity', parseFloat(e.target.value))}
+                  className="w-full cursor-pointer accent-[#D49B35]"
+                />
+                <div className="flex justify-between text-[10px] text-[#9BB09F]">
+                  <span>0.50x Precision</span>
+                  <span>1.80x Default</span>
+                  <span>4.00x Ultra Fast</span>
+                </div>
+              </label>
+
+              {/* Aim & Look Sensitivity (Mouse / Pad) */}
+              <label className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#17241C] p-3.5 text-xs">
+                <div className="flex justify-between gap-2 text-[#9BB09F]">
+                  <span className="font-medium text-[#F2EFE9]">Mouse &amp; Pad Sensitivity</span>
+                  <span className="font-mono-tabular font-semibold text-[#F2EFE9]">
                     {settings.aimSensitivity.toFixed(2)}x
                   </span>
                 </div>
                 <input
                   type="range"
                   min="0.4"
-                  max="2.0"
+                  max="3.0"
                   step="0.05"
+                  aria-label="Mouse and Pad Sensitivity"
                   value={settings.aimSensitivity}
                   onChange={(e) => set('aimSensitivity', parseFloat(e.target.value))}
-                  className="accent-[#D49B35]"
+                  className="w-full cursor-pointer accent-[#D49B35]"
                 />
+                <div className="flex justify-between text-[10px] text-[#9BB09F]">
+                  <span>0.40x Slow</span>
+                  <span>1.00x Default</span>
+                  <span>3.00x Fast</span>
+                </div>
               </label>
 
-              <label className="flex flex-col gap-2 text-xs">
+              <label
+                className={`flex flex-col gap-2 text-xs ${
+                  isPhoneLandscape || !isPhone ? 'col-span-2' : ''
+                }`}
+              >
                 <div className="flex justify-between text-[#9BB09F]">
                   <span>Gyro Motion Sensitivity</span>
                   <span className="font-mono-tabular text-[#F2EFE9]">
@@ -704,11 +792,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <input
                   type="range"
                   min="0.4"
-                  max="2.0"
+                  max="2.5"
                   step="0.05"
+                  aria-label="Gyro Motion Sensitivity"
                   value={settings.gyroSensitivity}
                   onChange={(e) => set('gyroSensitivity', parseFloat(e.target.value))}
-                  className="accent-[#D49B35]"
+                  className="w-full cursor-pointer accent-[#D49B35]"
                 />
               </label>
             </section>

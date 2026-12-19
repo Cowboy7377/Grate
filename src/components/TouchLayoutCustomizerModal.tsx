@@ -150,8 +150,8 @@ export const TouchLayoutCustomizerModal: React.FC<TouchLayoutCustomizerModalProp
   };
 
   const btnCls = isPhone
-    ? 'flex h-9 min-w-[38px] items-center justify-center gap-1 rounded-lg border border-white/25 bg-[#0D1410]/90 px-2 text-[11px] font-medium text-[#F2EFE9] whitespace-nowrap'
-    : 'flex h-11 min-w-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-[#0D1410]/90 px-3 text-xs font-medium text-[#F2EFE9] whitespace-nowrap';
+    ? 'flex h-11 min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-white/25 bg-[#0D1410]/90 px-2.5 text-[11px] font-medium text-[#F2EFE9] whitespace-nowrap'
+    : 'flex h-11 min-h-[44px] min-w-[48px] items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-[#0D1410]/90 px-3 text-xs font-medium text-[#F2EFE9] whitespace-nowrap';
 
   const renderButtonVisual = (key: string) => {
     switch (key) {
@@ -159,12 +159,12 @@ export const TouchLayoutCustomizerModal: React.FC<TouchLayoutCustomizerModalProp
         return (
           <div
             className={`flex items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#0D1410]/90 shadow-xl ${
-              isPhone ? 'h-[82px] w-[82px]' : 'h-28 w-28'
+              isPhone ? 'h-[86px] w-[86px]' : 'h-28 w-28'
             }`}
           >
             <div
               className={`rounded-full border border-white/20 bg-[#1F2D24] ${
-                isPhone ? 'h-8 w-8' : 'h-11 w-11'
+                isPhone ? 'h-9 w-9' : 'h-11 w-11'
               }`}
             />
           </div>
@@ -196,10 +196,10 @@ export const TouchLayoutCustomizerModal: React.FC<TouchLayoutCustomizerModalProp
         return (
           <div
             className={`flex items-center justify-center rounded-lg border border-white/25 bg-[#0D1410]/90 text-[#9BB09F] ${
-              isPhone ? 'h-9 w-9' : 'h-11 w-10 rounded-xl'
+              isPhone ? 'h-11 w-11 min-h-[44px] min-w-[44px]' : 'h-11 w-11 rounded-xl'
             }`}
           >
-            <Repeat className={isPhone ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+            <Repeat className="h-4 w-4" />
           </div>
         );
       case 'scope':
@@ -220,7 +220,7 @@ export const TouchLayoutCustomizerModal: React.FC<TouchLayoutCustomizerModalProp
         return (
           <div
             className={`flex items-center justify-center rounded-full border-2 border-[#D49B35] bg-[#C84B31] text-white shadow-xl ${
-              isPhone ? 'h-14 w-14' : 'h-16 w-16'
+              isPhone ? 'h-[60px] w-[60px]' : 'h-[68px] w-[68px]'
             }`}
           >
             <Crosshair className={isPhone ? 'h-6 w-6' : 'h-7 w-7'} />

@@ -115,7 +115,9 @@ export type TouchCustomLayout = Record<string, TouchElementLayout>;
 export interface ControlSettings {
   scheme: ControlScheme;
   aimSensitivity: number;
+  touchSensitivity: number;
   gyroSensitivity: number;
+  fov: number;
   invertY: boolean;
   swapHands: boolean;
   aimAssist: boolean;

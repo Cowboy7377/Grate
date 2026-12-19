@@ -626,7 +626,9 @@ export function replaceAllTrophies(
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   scheme: 'touch',
   aimSensitivity: 1.0,
+  touchSensitivity: 1.8,
   gyroSensitivity: 1.0,
+  fov: 75,
   invertY: false,
   swapHands: false,
   aimAssist: true,
@@ -639,13 +641,13 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
 
 export const DEFAULT_TOUCH_LAYOUT_PORTRAIT: TouchCustomLayout = {
   joystick: { x: 18, y: 84, scale: 0.95 },
-  call: { x: 15, y: 69, scale: 0.9 },
-  cycleCall: { x: 33, y: 69, scale: 0.9 },
-  sprint: { x: 46, y: 78, scale: 0.9 },
-  crouch: { x: 46, y: 89, scale: 0.9 },
-  scope: { x: 68, y: 72, scale: 0.92 },
-  fire: { x: 86, y: 74, scale: 1.0 },
-  jump: { x: 68, y: 88, scale: 0.92 },
+  call: { x: 15, y: 67, scale: 0.9 },
+  cycleCall: { x: 33, y: 67, scale: 0.9 },
+  sprint: { x: 47, y: 76, scale: 0.9 },
+  crouch: { x: 47, y: 89, scale: 0.9 },
+  scope: { x: 67, y: 71, scale: 0.92 },
+  fire: { x: 86, y: 73, scale: 1.0 },
+  jump: { x: 67, y: 88, scale: 0.92 },
   reload: { x: 86, y: 89, scale: 0.92 },
 };
 
@@ -698,9 +700,24 @@ export function loadControlSettings(): ControlSettings {
         : DEFAULT_CONTROL_SETTINGS.hudLayout;
     const validSpawnDensity: AnimalSpawnDensity =
       parsed.spawnDensity === 'hard' ? 'hard' : 'normal';
+    const validAimSens =
+      typeof parsed.aimSensitivity === 'number' && Number.isFinite(parsed.aimSensitivity)
+        ? Math.min(3.0, Math.max(0.4, parsed.aimSensitivity))
+        : DEFAULT_CONTROL_SETTINGS.aimSensitivity;
+    const validTouchSens =
+      typeof parsed.touchSensitivity === 'number' && Number.isFinite(parsed.touchSensitivity)
+        ? Math.min(4.0, Math.max(0.5, parsed.touchSensitivity))
+        : DEFAULT_CONTROL_SETTINGS.touchSensitivity;
+    const validFov =
+      typeof parsed.fov === 'number' && Number.isFinite(parsed.fov)
+        ? Math.round(Math.min(120, Math.max(60, parsed.fov)))
+        : DEFAULT_CONTROL_SETTINGS.fov;
     return {
       ...DEFAULT_CONTROL_SETTINGS,
       ...parsed,
+      aimSensitivity: validAimSens,
+      touchSensitivity: validTouchSens,
+      fov: validFov,
       graphicsQuality: validQuality,
       hudLayout: validHudLayout,
       spawnDensity: validSpawnDensity,

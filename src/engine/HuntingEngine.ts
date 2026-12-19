@@ -496,7 +496,12 @@ export class HuntingEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(64, w / h, 0.1, initQualitySpec.cameraFar);
+    this.camera = new THREE.PerspectiveCamera(
+      this.getBaseFov(),
+      w / h,
+      0.1,
+      initQualitySpec.cameraFar
+    );
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
@@ -2541,12 +2546,24 @@ export class HuntingEngine {
     }
   }
 
+  private getBaseFov(): number {
+    const raw = this.settings.fov ?? 75;
+    if (!Number.isFinite(raw)) return 75;
+    return Math.round(Math.min(120, Math.max(60, raw)));
+  }
+
   public updateControlSettings(next: ControlSettings): void {
+    const prevFov = this.getBaseFov();
     const qualityChanged = this.settings.graphicsQuality !== next.graphicsQuality;
     const autoScaleChanged = this.settings.autoResolutionScale !== next.autoResolutionScale;
     this.settings = { ...next };
     this.input.updateSettings(next);
     this.audio.setEnabled(next.soundEnabled);
+    const nextFov = this.getBaseFov();
+    if (nextFov !== prevFov && !this.isScoped) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
     if (qualityChanged || autoScaleChanged) {
       this.applyGraphicsQuality(qualityChanged || !next.autoResolutionScale);
     }
@@ -4622,12 +4639,13 @@ export class HuntingEngine {
     this.camera.rotation.x = this.pitch + swayY - this.landDip * 0.25;
     this.camera.rotation.z = this.isSleeping ? sleepRoll : camBobRoll;
 
+    const baseFov = this.getBaseFov();
     const targetFov = !this.isScoped
       ? activeVehicle && Math.abs(activeVehicle.speed) > 16
-        ? 71
+        ? Math.min(128, baseFov + 7)
         : isSprinting
-          ? 68
-          : 64
+          ? Math.min(125, baseFov + 4)
+          : baseFov
       : this.scopeZoom >= 16
         ? 5.5
         : this.scopeZoom >= 12
@@ -4638,7 +4656,7 @@ export class HuntingEngine {
               ? 21
               : this.scopeZoom >= 2
                 ? 36
-                : 46;
+                : Math.min(54, Math.max(36, Math.round(baseFov * 0.62)));
 
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 11, dt);

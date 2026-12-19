@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Anchor,
   ArrowDownToLine,
@@ -55,6 +55,28 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
 }) => {
   const showInteractivePrompt =
     scheme === 'touch' || (scheme === 'both' && telemetry.activeInputSource === 'touch');
+
+  const pointerTriggerGuardRef = useRef<Record<string, number>>({});
+  const bindInstantPress = (id: string, action: () => void) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.blur();
+      pointerTriggerGuardRef.current[id] = performance.now();
+      action();
+    },
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+      const last = pointerTriggerGuardRef.current[id] ?? 0;
+      if (performance.now() - last < 650) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      e.currentTarget.blur();
+      action();
+    },
+  });
 
   const getCatBadge = (item: HudTelemetry['hotbar'][number]) =>
     item?.kind === 'scope'
@@ -115,11 +137,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
         {telemetry.contextActionLabel && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onPrimaryAction();
-            }}
-            className="pointer-events-auto flex h-9 items-center gap-1.5 rounded-xl border border-[#D49B35] bg-[#0D1410]/95 px-3 text-[11px] font-semibold text-[#F2EFE9] shadow-lg active:scale-95 transition-transform whitespace-nowrap"
+            {...bindInstantPress('phone-primary', onPrimaryAction)}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#D49B35] bg-[#0D1410]/95 px-3 text-[11px] font-semibold text-[#F2EFE9] shadow-lg active:scale-95 transition-transform whitespace-nowrap"
           >
             {primaryIcon}
             <span>
@@ -133,11 +152,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
         {telemetry.secondaryActionLabel && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onDropOrUnload();
-            }}
-            className="pointer-events-auto flex h-9 items-center gap-1 rounded-xl border border-white/25 bg-[#0D1410]/90 px-2.5 text-[11px] font-semibold text-[#F2EFE9] shadow-lg active:scale-95 transition-transform whitespace-nowrap"
+            {...bindInstantPress('phone-secondary', onDropOrUnload)}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1 rounded-xl border border-white/25 bg-[#0D1410]/90 px-2.5 text-[11px] font-semibold text-[#F2EFE9] shadow-lg active:scale-95 transition-transform whitespace-nowrap"
           >
             <ArrowDownToLine className="h-3 w-3 text-[#D49B35]" />
             <span>
@@ -151,11 +167,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
         {telemetry.canoeActionLabel && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCanoeAction();
-            }}
-            className="pointer-events-auto flex h-9 items-center gap-1 rounded-xl border border-sky-400/50 bg-[#0D1410]/90 px-2.5 text-[11px] font-semibold text-sky-200 shadow-lg active:scale-95 transition-transform whitespace-nowrap"
+            {...bindInstantPress('phone-canoe', onCanoeAction)}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1 rounded-xl border border-sky-400/50 bg-[#0D1410]/90 px-2.5 text-[11px] font-semibold text-sky-200 shadow-lg active:scale-95 transition-transform whitespace-nowrap"
           >
             <Anchor className="h-3 w-3 text-sky-400" />
             <span>
@@ -169,11 +182,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
         {telemetry.activeVehicleIsAmphibious && onTransformVehicle && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onTransformVehicle();
-            }}
-            className={`pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold shadow-lg active:scale-95 transition-transform whitespace-nowrap ${
+            {...bindInstantPress('phone-transform', onTransformVehicle)}
+            className={`pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold shadow-lg active:scale-95 transition-transform whitespace-nowrap ${
               telemetry.amphibiousShorePrompt
                 ? 'border-[#D49B35] bg-[#D49B35]/20 text-[#F2EFE9]'
                 : telemetry.activeVehicleMode === 'water'
@@ -210,12 +220,11 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
           (telemetry.insideShop && telemetry.shopInteractTarget !== 'door' && onExitShop)) && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
+            {...bindInstantPress('phone-exit', () => {
               if (telemetry.insideShop) onExitShop?.();
               else onExitHome?.();
-            }}
-            className="pointer-events-auto flex h-9 items-center gap-1 rounded-xl border border-white/20 bg-[#0D1410]/90 px-2.5 text-[11px] font-medium text-[#F2EFE9] whitespace-nowrap"
+            })}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1 rounded-xl border border-white/20 bg-[#0D1410]/90 px-2.5 text-[11px] font-medium text-[#F2EFE9] active:scale-95 transition-transform whitespace-nowrap"
           >
             <DoorOpen className="h-3.5 w-3.5 text-[#D49B35]" />
             <span>Step Outside</span>
@@ -243,11 +252,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
                   <button
                     key={idx}
                     type="button"
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      onSelectSlot(idx);
-                    }}
-                    className={`relative flex h-9 w-[50px] flex-col justify-between rounded-lg border px-1.5 py-0.5 text-left transition-colors ${
+                    {...bindInstantPress(`portrait-slot-${idx}`, () => onSelectSlot(idx))}
+                    className={`relative flex h-11 min-h-[44px] w-[54px] touch-none select-none flex-col justify-between rounded-lg border px-1.5 py-1 text-left transition-colors active:scale-95 ${
                       isActive
                         ? 'border-[#D49B35] bg-[#D49B35]/22 text-[#F2EFE9]'
                         : item
@@ -316,11 +322,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
                     <button
                       key={sp}
                       type="button"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        onSelectCall(sp);
-                      }}
-                      className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                      {...bindInstantPress(`portrait-call-${sp}`, () => onSelectCall(sp))}
+                      className={`shrink-0 touch-none select-none rounded px-2.5 py-1 text-[10px] font-medium whitespace-nowrap active:scale-95 ${
                         active
                           ? 'bg-[#D49B35] text-[#0D1410]'
                           : 'bg-[#17241C] text-[#9BB09F]'
@@ -368,11 +371,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
                 <button
                   key={sp}
                   type="button"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onSelectCall(sp);
-                  }}
-                  className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium whitespace-nowrap ${
+                  {...bindInstantPress(`landscape-call-${sp}`, () => onSelectCall(sp))}
+                  className={`shrink-0 touch-none select-none rounded px-2 py-1 text-[10px] font-medium whitespace-nowrap active:scale-95 ${
                     active ? 'bg-[#D49B35] text-[#0D1410]' : 'bg-[#17241C] text-[#9BB09F]'
                   }`}
                 >
@@ -391,11 +391,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
               <button
                 key={idx}
                 type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onSelectSlot(idx);
-                }}
-                className={`relative flex h-9 min-w-[40px] max-w-[52px] shrink-0 flex-col justify-between rounded-lg border px-1.5 py-0.5 text-left transition-colors ${
+                {...bindInstantPress(`landscape-slot-${idx}`, () => onSelectSlot(idx))}
+                className={`relative flex h-11 min-h-[44px] min-w-[44px] max-w-[54px] shrink-0 touch-none select-none flex-col justify-between rounded-lg border px-1.5 py-1 text-left transition-colors active:scale-95 ${
                   isActive
                     ? 'border-[#D49B35] bg-[#D49B35]/20 text-[#F2EFE9]'
                     : item
@@ -459,11 +456,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
         {telemetry.contextActionLabel && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onPrimaryAction();
-            }}
-            className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#D49B35] bg-[#0D1410]/95 px-4 py-2 text-xs font-semibold text-[#F2EFE9] shadow-xl hover:bg-[#17241C] active:scale-95 transition-transform"
+            {...bindInstantPress('std-primary', onPrimaryAction)}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D49B35] bg-[#0D1410]/95 px-4 py-2 text-xs font-semibold text-[#F2EFE9] shadow-xl hover:bg-[#17241C] active:scale-95 transition-transform"
           >
             {telemetry.homeInteractTarget === 'bed' ? (
               <BedDouble className="h-4 w-4 text-[#D49B35]" />
@@ -501,11 +495,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
         {telemetry.secondaryActionLabel && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onDropOrUnload();
-            }}
-            className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-white/25 bg-[#0D1410]/90 px-3.5 py-2 text-xs font-semibold text-[#F2EFE9] shadow-lg hover:border-[#D49B35] active:scale-95 transition-transform"
+            {...bindInstantPress('std-secondary', onDropOrUnload)}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/25 bg-[#0D1410]/90 px-3.5 py-2 text-xs font-semibold text-[#F2EFE9] shadow-lg hover:border-[#D49B35] active:scale-95 transition-transform"
           >
             <ArrowDownToLine className="h-3.5 w-3.5 text-[#D49B35]" />
             <span>
@@ -519,11 +510,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
         {telemetry.canoeActionLabel && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onCanoeAction();
-            }}
-            className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-sky-400/50 bg-[#0D1410]/90 px-3.5 py-2 text-xs font-semibold text-sky-200 shadow-lg hover:border-sky-300 active:scale-95 transition-transform"
+            {...bindInstantPress('std-canoe', onCanoeAction)}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1.5 rounded-xl border border-sky-400/50 bg-[#0D1410]/90 px-3.5 py-2 text-xs font-semibold text-sky-200 shadow-lg hover:border-sky-300 active:scale-95 transition-transform"
           >
             <Anchor className="h-3.5 w-3.5 text-sky-400" />
             <span>
@@ -549,11 +537,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
             )}
             <button
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onTransformVehicle();
-              }}
-              className={`pointer-events-auto flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold shadow-xl active:scale-95 transition-transform whitespace-nowrap ${
+              {...bindInstantPress('std-transform', onTransformVehicle)}
+              className={`pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold shadow-xl active:scale-95 transition-transform whitespace-nowrap ${
                 telemetry.amphibiousShorePrompt
                   ? 'border-[#D49B35] bg-[#1D2417]/95 text-[#F2EFE9]'
                   : telemetry.activeVehicleMode === 'water'
@@ -591,12 +576,11 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
           (telemetry.insideShop && telemetry.shopInteractTarget !== 'door' && onExitShop)) && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
+            {...bindInstantPress('std-exit', () => {
               if (telemetry.insideShop) onExitShop?.();
               else onExitHome?.();
-            }}
-            className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/90 px-3 py-2 text-xs font-medium text-[#F2EFE9] hover:border-[#D49B35]"
+            })}
+            className="pointer-events-auto touch-none select-none flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/20 bg-[#0D1410]/90 px-3 py-2 text-xs font-medium text-[#F2EFE9] hover:border-[#D49B35] active:scale-95 transition-transform"
           >
             <DoorOpen className="h-3.5 w-3.5 text-[#D49B35]" />
             <span>Step Outside</span>
@@ -616,11 +600,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
               <button
                 key={sp}
                 type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onSelectCall(sp);
-                }}
-                className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                {...bindInstantPress(`std-call-${sp}`, () => onSelectCall(sp))}
+                className={`touch-none select-none rounded px-2.5 py-1 text-[10px] font-medium transition-colors active:scale-95 ${
                   active
                     ? 'bg-[#D49B35] text-[#0D1410]'
                     : 'bg-[#17241C] text-[#9BB09F] hover:text-[#F2EFE9]'
@@ -643,11 +624,8 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
             <button
               key={idx}
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onSelectSlot(idx);
-              }}
-              className={`relative flex h-12 min-w-[54px] max-w-[104px] flex-col justify-between rounded-lg border px-2 py-1 text-left transition-colors sm:min-w-[74px] ${
+              {...bindInstantPress(`std-slot-${idx}`, () => onSelectSlot(idx))}
+              className={`relative flex h-12 min-w-[54px] max-w-[104px] touch-none select-none flex-col justify-between rounded-lg border px-2 py-1 text-left transition-colors active:scale-95 sm:min-w-[74px] ${
                 isActive
                   ? 'border-[#D49B35] bg-[#D49B35]/20 text-[#F2EFE9]'
                   : item
