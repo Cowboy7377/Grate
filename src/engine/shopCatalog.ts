@@ -1088,18 +1088,84 @@ export const VEHICLE_CATALOG: Record<VehicleSpecId, VehicleSpec> = {
     maxSlopeCos: 0.18,
     desc: 'Masterwork twin-turbo 4-wheel-steer rockbouncer conquering Thunderhead’s steepest crags and glacier spires at top speed.',
   },
+  // =========================================================================
+  // 4 RESERVE-THEMED TRANSFORMING AMPHIBIOUS VEHICLES (7 Big / 21 Small)
+  // Land speed = slowest land vehicle (15.8 m/s) · Water speed = slowest boat (12.6 m/s)
+  // =========================================================================
+  timberline_amphibian: {
+    id: 'timberline_amphibian',
+    name: 'Timberline Amphibi-Runner',
+    shortName: 'Amphibi-Runner',
+    kind: 'amphibious',
+    reserveOrigin: 'timberline',
+    speedMs: 15.8,
+    waterSpeedMs: 12.6,
+    bigCap: 7,
+    smallCap: 21,
+    maxCargoUnits: 21,
+    priceCoins: 920,
+    carriesCanoe: false,
+    desc: 'Dual-mode cedar & forest-steel transformer with brass cabin lanterns, woven pennant, and supply crates. Press T to morph between 7 Big / 21 Small truck and river boat.',
+  },
+  yukon_amphibian: {
+    id: 'yukon_amphibian',
+    name: 'Klondike Ice-Amphibian',
+    shortName: 'Ice-Amphibian',
+    kind: 'amphibious',
+    reserveOrigin: 'glacier_basin',
+    speedMs: 15.8,
+    waterSpeedMs: 12.6,
+    bigCap: 7,
+    smallCap: 21,
+    maxCargoUnits: 21,
+    priceCoins: 980,
+    carriesCanoe: false,
+    desc: 'Frost-slate & birch amphibious expedition rig fitted with crossed skis, iron lantern sconces, and Nordic pennant. Press T to fold wheels into ice-rated pontoons.',
+  },
+  tian_shan_amphibian: {
+    id: 'tian_shan_amphibian',
+    name: 'Safari Teak Skiff-Rover',
+    shortName: 'Skiff-Rover',
+    kind: 'amphibious',
+    reserveOrigin: 'tian_shan',
+    speedMs: 15.8,
+    waterSpeedMs: 12.6,
+    bigCap: 7,
+    smallCap: 21,
+    maxCargoUnits: 21,
+    priceCoins: 1020,
+    carriesCanoe: false,
+    desc: 'Colonial teak, bamboo & khaki-canvas transformer carrying woven ochre pennants and strapped cargo barrels. Press T to morph between overland rover and highland skiff.',
+  },
+  thunderhead_amphibian: {
+    id: 'thunderhead_amphibian',
+    name: 'Thunderhead Basalt Carrier',
+    shortName: 'Basalt Carrier',
+    kind: 'amphibious',
+    reserveOrigin: 'thunderhead_peaks',
+    speedMs: 15.8,
+    waterSpeedMs: 12.6,
+    bigCap: 7,
+    smallCap: 21,
+    maxCargoUnits: 21,
+    priceCoins: 1100,
+    carriesCanoe: false,
+    desc: 'Modern-alpine basalt, walnut & brass transformer with emerald leather trim, crest pennant, and dual lanterns. Press T to swap between heavy carrier and lake cruiser.',
+  },
 };
 
 export const LAND_VEHICLE_LIST: VehicleSpec[] = [
   VEHICLE_CATALOG.atv_basic,
   VEHICLE_CATALOG.atv_pro,
   VEHICLE_CATALOG.utv_6x6,
+  VEHICLE_CATALOG.timberline_amphibian,
 ];
 
 export const YUKON_LAND_VEHICLE_LIST: VehicleSpec[] = [
   VEHICLE_CATALOG.yukon_quad,
   VEHICLE_CATALOG.yukon_snowcat,
   VEHICLE_CATALOG.yukon_hauler,
+  VEHICLE_CATALOG.yukon_amphibian,
 ];
 
 export const TIAN_SHAN_LAND_VEHICLE_LIST: VehicleSpec[] = [
@@ -1107,6 +1173,7 @@ export const TIAN_SHAN_LAND_VEHICLE_LIST: VehicleSpec[] = [
   VEHICLE_CATALOG.silk_road_cruiser,
   VEHICLE_CATALOG.tian_shan_snowcat,
   VEHICLE_CATALOG.himalayan_6x6,
+  VEHICLE_CATALOG.tian_shan_amphibian,
 ];
 
 export const THUNDERHEAD_LAND_VEHICLE_LIST: VehicleSpec[] = [
@@ -1115,6 +1182,7 @@ export const THUNDERHEAD_LAND_VEHICLE_LIST: VehicleSpec[] = [
   VEHICLE_CATALOG.bouncer_titan,
   VEHICLE_CATALOG.alpine_truck,
   VEHICLE_CATALOG.bouncer_apex,
+  VEHICLE_CATALOG.thunderhead_amphibian,
 ];
 
 export const SPECIES_CALL_CATALOG: SpeciesCallSpec[] = [

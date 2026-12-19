@@ -657,6 +657,74 @@ export class WildernessAudio {
     });
   }
 
+  public playVehicleTransform(toWater: boolean): void {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime + 0.01;
+
+    // 1. Hydraulic servo sweep (ascending pitch for deploy-boat, descending for deploy-wheels)
+    const servo = this.ctx.createOscillator();
+    servo.type = 'sawtooth';
+    servo.frequency.setValueAtTime(toWater ? 115 : 230, now);
+    servo.frequency.exponentialRampToValueAtTime(toWater ? 265 : 95, now + 0.62);
+    servo.frequency.exponentialRampToValueAtTime(toWater ? 185 : 135, now + 0.96);
+
+    const servoFilter = this.ctx.createBiquadFilter();
+    servoFilter.type = 'bandpass';
+    servoFilter.frequency.setValueAtTime(toWater ? 380 : 620, now);
+    servoFilter.frequency.linearRampToValueAtTime(toWater ? 820 : 280, now + 0.85);
+    servoFilter.Q.value = 2.6;
+
+    const servoGain = this.ctx.createGain();
+    servoGain.gain.setValueAtTime(0.001, now);
+    servoGain.gain.linearRampToValueAtTime(0.11, now + 0.08);
+    servoGain.gain.setValueAtTime(0.09, now + 0.72);
+    servoGain.gain.exponentialRampToValueAtTime(0.0008, now + 1.02);
+
+    servo.connect(servoFilter);
+    servoFilter.connect(servoGain);
+    servoGain.connect(this.masterGain);
+    servo.start(now);
+    servo.stop(now + 1.06);
+
+    // 2. Mechanical locking clunks (3 crisp staggered steel latches)
+    [0.08, 0.44, 0.92].forEach((offset, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + offset;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      const baseFreq = i === 2 ? 170 : 125 + i * 28;
+      osc.frequency.setValueAtTime(baseFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(48, t + 0.09);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(i === 2 ? 0.24 : 0.14, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    });
+
+    // 3. Water hiss / air-release whoosh on pontoon seal
+    if (this.noiseBuffer) {
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = this.noiseBuffer;
+      const nFilter = this.ctx.createBiquadFilter();
+      nFilter.type = 'bandpass';
+      nFilter.frequency.setValueAtTime(toWater ? 920 : 1350, now + 0.35);
+      nFilter.frequency.exponentialRampToValueAtTime(toWater ? 340 : 480, now + 1.05);
+      nFilter.Q.value = 1.4;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, now + 0.3);
+      nGain.gain.linearRampToValueAtTime(toWater ? 0.16 : 0.1, now + 0.46);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.08);
+      nSrc.connect(nFilter);
+      nFilter.connect(nGain);
+      nGain.connect(this.masterGain);
+      nSrc.start(now + 0.3, Math.random() * 1.2, 0.85);
+    }
+  }
+
   public dispose(): void {
     if (this.ctx) {
       void this.ctx.close();

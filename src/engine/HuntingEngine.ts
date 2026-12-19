@@ -298,6 +298,8 @@ export class HuntingEngine {
   private insideHome = false;
   private insideShop: CampStationId | null = null;
   private isInWater = false;
+  private isSprintSwimming = false;
+  private amphibiousShorePrompt: 'to_water' | 'to_land' | null = null;
   private deskState: DeskState;
   private waterSpeedStatus: 'none' | 'normal' | 'buoyant' | 'heavy' = 'none';
   private yaw = Math.PI * 0.1;
@@ -823,6 +825,8 @@ export class HuntingEngine {
     this.rangeDistance = null;
     this.rangeTargetSpecies = null;
     this.isInWater = false;
+    this.isSprintSwimming = false;
+    this.amphibiousShorePrompt = null;
     this.waterSpeedStatus = 'none';
 
     this.rebuildReserveWorld(targetReserveId);
@@ -1848,7 +1852,9 @@ export class HuntingEngine {
 
   public buyOrDeployLandVehicle(specId: VehicleSpecId): { ok: boolean; msg: string } {
     const spec = VEHICLE_CATALOG[specId];
-    if (!spec || spec.kind !== 'land') return { ok: false, msg: 'Invalid land vehicle' };
+    if (!spec || (spec.kind !== 'land' && spec.kind !== 'amphibious')) {
+      return { ok: false, msg: 'Invalid land vehicle' };
+    }
     if (spec.reserveOrigin !== this.activeReserveId) {
       return {
         ok: false,
@@ -1876,12 +1882,36 @@ export class HuntingEngine {
     this.vehicles.spawnOrSelectLandVehicle(specId, sx, sz, this.yaw);
     this.audio.playBoltCycle();
     const verb = alreadyOwned ? 'Delivered' : 'Purchased';
-    this.setNotice(
-      `${verb} ${spec.name} outside outpost with ${this.getWatercraftName()} strapped on back!`,
-      3.8
-    );
+    const noticeExtra =
+      spec.kind === 'amphibious'
+        ? 'Press [T] or Transform while driving to morph between Land & Boat!'
+        : `with ${this.getWatercraftName()} strapped on back!`;
+    this.setNotice(`${verb} ${spec.name} outside outpost ${noticeExtra}`, 4.0);
     this.pushTelemetry();
-    return { ok: true, msg: `${verb} ${spec.name}! Look just outside the depot and press [F] to drive.` };
+    return {
+      ok: true,
+      msg: `${verb} ${spec.name}! Look just outside the depot and press [F] to drive.`,
+    };
+  }
+
+  public toggleActiveVehicleTransform(): { ok: boolean; msg: string } {
+    if (!this.activeVehicleId) {
+      return { ok: false, msg: 'Enter an amphibious vehicle first.' };
+    }
+    const v = this.vehicles.vehicles.find((x) => x.id === this.activeVehicleId);
+    if (!v || v.spec.kind !== 'amphibious') {
+      return { ok: false, msg: 'This vehicle cannot transform.' };
+    }
+    const toWater = v.amphibiousMode !== 'water';
+    v.amphibiousMode = toWater ? 'water' : 'land';
+    this.audio.playVehicleTransform(toWater);
+    if (toWater && groundHeightAt(v.x, v.z, this.activeReserveId) < CREEK_WATER_LEVEL) {
+      this.audio.playWaterSplash(true);
+    }
+    const label = toWater ? 'Boat Mode' : 'Land Mode';
+    this.setNotice(`${v.spec.shortName}: Transforming to ${label}`, 2.4);
+    this.pushTelemetry();
+    return { ok: true, msg: label };
   }
 
   public buyTraderCall(slotIndex: 0 | 1, mode: 'coins' | 'carcass'): { ok: boolean; msg: string } {
@@ -3427,7 +3457,7 @@ export class HuntingEngine {
         // If near Base Camp East Dock pier, step right onto pier/shore!
         const camp = getCampCoords(this.activeReserveId);
         const distToDock = Math.hypot(v.x - (camp.x + 38.5), v.z - camp.z);
-        if (distToDock < 9.5 && v.spec.kind === 'water') {
+        if (distToDock < 9.5 && (v.spec.kind === 'water' || v.spec.kind === 'amphibious')) {
           this.playerPos.set(camp.x + 35.0, DOCK_SURFACE_Y, camp.z);
         } else {
           const sx = v.x + Math.cos(v.heading) * 2.1;
@@ -4248,25 +4278,50 @@ export class HuntingEngine {
       // VEHICLE DRIVING / BOATING PHYSICS
       // ===================================================================
       activeVehicle = this.vehicles.vehicles.find((v) => v.id === this.activeVehicleId) ?? null;
+      this.isSprintSwimming = false;
       if (!activeVehicle) {
         this.activeVehicleId = null;
+        this.amphibiousShorePrompt = null;
       } else {
-        this.isInWater = activeVehicle.spec.kind === 'water';
-        this.waterSpeedStatus = 'none';
         const v = activeVehicle;
+        const isAmphibious = v.spec.kind === 'amphibious';
+        const isBoatMode =
+          v.spec.kind === 'water' || (isAmphibious && v.amphibiousMode === 'water');
+        const groundHere = groundHeightAt(v.x, v.z, this.activeReserveId);
+        const onWaterHere = groundHere < CREEK_WATER_LEVEL - 0.18;
+        this.isInWater = v.spec.kind === 'water' || (isAmphibious && onWaterHere);
+        this.waterSpeedStatus = 'none';
+
         const throttle = axes.moveY;
         const steer = axes.moveX;
         const vSpeedMult = this.getSkillMods().vehicleSpeedMult;
+
+        let maxSpeedMs = isBoatMode ? (v.spec.waterSpeedMs ?? v.spec.speedMs) : v.spec.speedMs;
+        if (isAmphibious) {
+          // Safe off-surface penalties so you never get stuck, while strongly rewarding matching mode
+          if (isBoatMode && !onWaterHere) {
+            maxSpeedMs = 3.8; // dry-sliding hull penalty on land
+          } else if (!isBoatMode && onWaterHere) {
+            maxSpeedMs = 3.2; // buoyant paddle drag in deep water while wheels are out
+          }
+        }
+
         const targetSpeed =
           throttle >= 0
-            ? throttle * v.spec.speedMs * vSpeedMult
-            : throttle * v.spec.speedMs * 0.45 * vSpeedMult;
-        v.speed = THREE.MathUtils.damp(v.speed, targetSpeed, Math.abs(throttle) > 0.08 ? 4.8 : 3.2, dt);
+            ? throttle * maxSpeedMs * vSpeedMult
+            : throttle * maxSpeedMs * 0.45 * vSpeedMult;
+        v.speed = THREE.MathUtils.damp(
+          v.speed,
+          targetSpeed,
+          Math.abs(throttle) > 0.08 ? 4.8 : 3.2,
+          dt
+        );
         v.steerAngle = THREE.MathUtils.damp(v.steerAngle, -steer, 9, dt);
 
         const turnFactor = Math.abs(v.speed) > 0.35 ? Math.sign(v.speed) : 1;
-        const turnRate = v.spec.kind === 'water' ? 1.65 : 2.15;
-        const turnDelta = -steer * turnRate * dt * turnFactor * (Math.abs(v.speed) > 0.25 ? 1 : 0.45);
+        const turnRate = isBoatMode ? 1.65 : 2.15;
+        const turnDelta =
+          -steer * turnRate * dt * turnFactor * (Math.abs(v.speed) > 0.25 ? 1 : 0.45);
         v.heading += turnDelta;
         this.yaw += turnDelta;
 
@@ -4274,32 +4329,63 @@ export class HuntingEngine {
         const nz = v.z - Math.cos(v.heading) * v.speed * dt;
         const nextGround = groundHeightAt(nx, nz, this.activeReserveId);
 
-        if (v.spec.kind === 'water') {
-          // Boats glide on lake/river water and stop smoothly against shoreline or dock pier edges
-          if (
-            nextGround < CREEK_WATER_LEVEL + 0.05 &&
-            dockDeckHeightAt(nx, nz, this.activeReserveId) === null
-          ) {
+        if (isAmphibious) {
+          // Amphibious rig moves across both water and land smoothly (blocked only by pier deck edge in water)
+          const onDockEdge = dockDeckHeightAt(nx, nz, this.activeReserveId) !== null;
+          if (!onDockEdge) {
             v.x = nx;
             v.z = nz;
           } else {
-            v.speed *= 0.15;
+            v.speed *= 0.2;
           }
-          if (Math.abs(v.speed) > 1.2) {
+          if (onWaterHere && Math.abs(v.speed) > 1.0) {
             this.audio.playWaterSplash(true);
           }
-        } else {
-          // Land vehicles stay out of deep water & drive cleanly across the Suspension Rope Bridge
-          if (
-            nextGround >= CREEK_WATER_LEVEL - 0.48 ||
-            ropeBridgeDeckHeightAt(nx, nz, this.activeReserveId) !== null
-          ) {
-            v.x = nx;
-            v.z = nz;
-          } else {
-            v.speed *= 0.15;
+          if (!onWaterHere || nextGround >= CREEK_WATER_LEVEL - 0.15) {
+            this.resolveObstaclesForPoint(v, 1.08);
           }
-          this.resolveObstaclesForPoint(v, 1.05);
+
+          // Forward shoreline prompt sensor (~4.5m ahead)
+          const fx = v.x - Math.sin(v.heading) * 4.6;
+          const fz = v.z - Math.cos(v.heading) * 4.6;
+          const aheadGround = groundHeightAt(fx, fz, this.activeReserveId);
+          const aheadWater = aheadGround < CREEK_WATER_LEVEL - 0.25;
+          if (!isBoatMode && (aheadWater || onWaterHere)) {
+            this.amphibiousShorePrompt = 'to_water';
+          } else if (isBoatMode && (!aheadWater || !onWaterHere)) {
+            this.amphibiousShorePrompt = 'to_land';
+          } else {
+            this.amphibiousShorePrompt = null;
+          }
+        } else {
+          this.amphibiousShorePrompt = null;
+          if (v.spec.kind === 'water') {
+            // Boats glide on lake/river water and stop smoothly against shoreline or dock pier edges
+            if (
+              nextGround < CREEK_WATER_LEVEL + 0.05 &&
+              dockDeckHeightAt(nx, nz, this.activeReserveId) === null
+            ) {
+              v.x = nx;
+              v.z = nz;
+            } else {
+              v.speed *= 0.15;
+            }
+            if (Math.abs(v.speed) > 1.2) {
+              this.audio.playWaterSplash(true);
+            }
+          } else {
+            // Land vehicles stay out of deep water & drive cleanly across the Suspension Rope Bridge
+            if (
+              nextGround >= CREEK_WATER_LEVEL - 0.48 ||
+              ropeBridgeDeckHeightAt(nx, nz, this.activeReserveId) !== null
+            ) {
+              v.x = nx;
+              v.z = nz;
+            } else {
+              v.speed *= 0.15;
+            }
+            this.resolveObstaclesForPoint(v, 1.05);
+          }
         }
 
         const r = Math.hypot(v.x, v.z);
@@ -4311,12 +4397,14 @@ export class HuntingEngine {
         }
 
         this.playerPos.set(v.x, v.y, v.z);
-        this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, v.spec.kind === 'water' ? 1.28 : 1.54, 10, dt);
+        const targetVehEye = isAmphibious ? (isBoatMode ? 1.62 : 1.74) : isBoatMode ? 1.28 : 1.54;
+        this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, targetVehEye, 10, dt);
       }
     } else {
       // ===================================================================
       // ON-FOOT + FLOATING WATER SWIMMING & BUOYANCY RULES
       // ===================================================================
+      this.amphibiousShorePrompt = null;
       const walkHere = walkableHeightAt(this.playerPos.x, this.playerPos.z, this.activeReserveId);
       this.isInWater = !walkHere.onDock && walkHere.y < CREEK_WATER_LEVEL - 0.35;
 
@@ -4324,15 +4412,27 @@ export class HuntingEngine {
       const smallCount = this.getSmallCarryCount();
 
       const moveSkillMods = this.getSkillMods();
-      isSprinting =
-        !this.isInWater &&
+      const sprintSwim =
+        this.isInWater &&
         this.input.isSprinting() &&
-        this.stance === 'standing' &&
         moveMag > 0.1 &&
         !this.isScoped &&
         this.stamina > 2;
+      this.isSprintSwimming = sprintSwim;
 
-      if (isSprinting) {
+      isSprinting =
+        (!this.isInWater &&
+          this.input.isSprinting() &&
+          this.stance === 'standing' &&
+          moveMag > 0.1 &&
+          !this.isScoped &&
+          this.stamina > 2) ||
+        sprintSwim;
+
+      if (sprintSwim) {
+        // Light stamina drain while sprint-swimming in water
+        this.stamina = Math.max(0, this.stamina - dt * 4.5 * moveSkillMods.staminaDrainMult);
+      } else if (isSprinting) {
         this.stamina = Math.max(0, this.stamina - dt * 11 * moveSkillMods.staminaDrainMult);
       } else {
         this.stamina = Math.min(
@@ -4354,6 +4454,9 @@ export class HuntingEngine {
           baseSpeed = 4.85; // Slightly slower than land walking (6.4 m/s)
           this.waterSpeedStatus = 'normal';
         }
+        if (sprintSwim) {
+          baseSpeed *= 1.42; // Moderate swim boost
+        }
         baseSpeed *= moveSkillMods.moveSpeedMult;
       } else {
         this.waterSpeedStatus = 'none';
@@ -4373,7 +4476,9 @@ export class HuntingEngine {
       }
 
       const targetEye = this.isInWater
-        ? 1.62
+        ? sprintSwim
+          ? 1.56
+          : 1.62
         : this.stance === 'prone'
           ? 0.48
           : this.stance === 'crouch'
@@ -4388,7 +4493,7 @@ export class HuntingEngine {
       if (moveMag > 0.05) {
         this.playerPos.addScaledVector(_moveVec, baseSpeed * dt);
         if (this.isInWater) {
-          this.audio.playWaterSplash(false);
+          this.audio.playWaterSplash(sprintSwim);
         } else {
           this.audio.playFootstep(this.stance, isSprinting ? 1.35 : moveMag * 0.75);
         }
@@ -4406,8 +4511,9 @@ export class HuntingEngine {
       const walk = walkableHeightAt(this.playerPos.x, this.playerPos.z, this.activeReserveId);
       this.isInWater = !walk.onDock && walk.y < CREEK_WATER_LEVEL - 0.35;
       if (this.isInWater) {
-        // Float calmly on the water surface!
-        this.playerPos.y = CREEK_WATER_LEVEL - 0.45 + Math.sin(elapsed * 2.4) * 0.04;
+        // Float calmly on the water surface (lively stroke wave when sprint-swimming!)
+        this.playerPos.y =
+          CREEK_WATER_LEVEL - 0.45 + Math.sin(elapsed * (sprintSwim ? 5.2 : 2.4)) * (sprintSwim ? 0.065 : 0.04);
       } else {
         this.playerPos.y = walk.y;
       }
@@ -4445,7 +4551,9 @@ export class HuntingEngine {
     let camBobRoll = 0;
     if (!activeVehicle && !this.isScoped && moveMag > 0.08 && this.jumpOffsetY < 0.06) {
       const bobSpeed = this.isInWater
-        ? 3.8
+        ? this.isSprintSwimming
+          ? 7.2
+          : 3.8
         : isSprinting
           ? 12.6
           : this.stance === 'prone'
@@ -4454,7 +4562,9 @@ export class HuntingEngine {
               ? 6.4
               : 8.6;
       const bobAmp = this.isInWater
-        ? 0.032
+        ? this.isSprintSwimming
+          ? 0.055
+          : 0.032
         : isSprinting
           ? 0.068
           : this.stance === 'prone'
@@ -4944,6 +5054,7 @@ export class HuntingEngine {
       isSprinting: this.lastSprinting,
       isInWater: this.isInWater && !activeVehicle,
       isSwimming: this.isInWater,
+      isSprintSwimming: this.isSprintSwimming && !activeVehicle,
       waterSpeedStatus: this.waterSpeedStatus,
       biome: getBiomeAt(worldX, worldZ, this.activeReserveId),
       health: Math.round(this.health),
@@ -5026,6 +5137,21 @@ export class HuntingEngine {
       activeVehicleCargo: activeVehicle ? [...activeVehicle.cargo] : [],
       activeVehicleCargoUnits: activeVehicle ? this.vehicles.getCargoUnits(activeVehicle) : 0,
       activeVehicleCargoMax: activeVehicle ? activeVehicle.spec.maxCargoUnits : 0,
+      activeVehicleIsAmphibious: activeVehicle?.spec.kind === 'amphibious',
+      activeVehicleMode:
+        activeVehicle?.spec.kind === 'amphibious'
+          ? activeVehicle.amphibiousMode ?? 'land'
+          : null,
+      activeVehicleTransforming:
+        activeVehicle?.spec.kind === 'amphibious'
+          ? (() => {
+              const p = activeVehicle.transformProgress ?? 0;
+              const target = activeVehicle.amphibiousMode === 'water' ? 1 : 0;
+              return Math.abs(p - target) > 0.015;
+            })()
+          : false,
+      amphibiousShorePrompt:
+        activeVehicle?.spec.kind === 'amphibious' ? this.amphibiousShorePrompt : null,
       nearbyVehicleId: nearVeh?.vehicle.id ?? null,
       nearbyVehicleName: nearVeh?.vehicle.spec.name ?? null,
       nearbyVehicleCargo: nearVeh ? [...nearVeh.vehicle.cargo] : [],

@@ -1203,9 +1203,30 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                         </div>
                         <p className="mt-1.5 text-xs text-[#9BB09F]">{v.desc}</p>
                         <div className="mt-3 space-y-1 font-mono-tabular text-[11px] text-[#D49B35]">
-                          <div>Top Speed: {Math.round(v.speedMs * 3.6)} km/h</div>
-                          <div>Cargo Cap: {v.bigCap} Big / {v.smallCap} Tiny</div>
-                          <div className="text-emerald-300">+ Free {reserveDef.watercraftName}</div>
+                          {v.kind === 'amphibious' ? (
+                            <>
+                              <div>
+                                Land: {Math.round(v.speedMs * 3.6)} km/h · Water:{' '}
+                                {Math.round((v.waterSpeedMs ?? v.speedMs) * 3.6)} km/h
+                              </div>
+                              <div>
+                                Cargo Cap: {v.bigCap} Big / {v.smallCap} Tiny
+                              </div>
+                              <div className="text-sky-300">
+                                Transform Land ↔ Boat (Key T / Button)
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div>Top Speed: {Math.round(v.speedMs * 3.6)} km/h</div>
+                              <div>
+                                Cargo Cap: {v.bigCap} Big / {v.smallCap} Tiny
+                              </div>
+                              <div className="text-emerald-300">
+                                + Free {reserveDef.watercraftName}
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
 

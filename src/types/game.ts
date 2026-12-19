@@ -246,7 +246,12 @@ export type VehicleSpecId =
   | 'alpine_atv'
   | 'alpine_truck'
   | 'alpine_drift_boat'
-  | 'alpine_jet_cruiser';
+  | 'alpine_jet_cruiser'
+  // 4 Reserve-Themed Transforming Amphibious Vehicles (Land <-> Boat, 7 Big / 21 Small)
+  | 'timberline_amphibian'
+  | 'yukon_amphibian'
+  | 'tian_shan_amphibian'
+  | 'thunderhead_amphibian';
 
 export type CampStationId =
   | 'house'
@@ -369,9 +374,10 @@ export interface VehicleSpec {
   id: VehicleSpecId;
   name: string;
   shortName: string;
-  kind: 'land' | 'water';
+  kind: 'land' | 'water' | 'amphibious';
   reserveOrigin: ReserveId;
   speedMs: number;
+  waterSpeedMs?: number;
   bigCap: number;
   smallCap: number;
   maxCargoUnits: number;
@@ -635,6 +641,7 @@ export interface HudTelemetry {
   isSprinting: boolean;
   isInWater: boolean;
   isSwimming: boolean;
+  isSprintSwimming: boolean;
   waterSpeedStatus: 'none' | 'normal' | 'buoyant' | 'heavy' | 'swim';
   biome: BiomeId;
   health: number;
@@ -711,6 +718,10 @@ export interface HudTelemetry {
   activeVehicleCargo: CarriedCarcass[];
   activeVehicleCargoUnits: number;
   activeVehicleCargoMax: number;
+  activeVehicleIsAmphibious: boolean;
+  activeVehicleMode: 'land' | 'water' | null;
+  activeVehicleTransforming: boolean;
+  amphibiousShorePrompt: 'to_water' | 'to_land' | null;
   nearbyVehicleId: string | null;
   nearbyVehicleName: string | null;
   nearbyVehicleCargo: CarriedCarcass[];

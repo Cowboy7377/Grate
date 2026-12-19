@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Package,
   PackageCheck,
+  RefreshCw,
   ShieldAlert,
   Volume2,
   Wrench,
@@ -32,6 +33,7 @@ interface HotbarHudProps {
   onPrimaryAction: () => void;
   onDropOrUnload: () => void;
   onCanoeAction: () => void;
+  onTransformVehicle?: () => void;
   onSelectCall: (species: SpeciesId) => void;
   onExitHome?: () => void;
   onExitShop?: () => void;
@@ -46,6 +48,7 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
   onPrimaryAction,
   onDropOrUnload,
   onCanoeAction,
+  onTransformVehicle,
   onSelectCall,
   onExitHome,
   onExitShop,
@@ -159,6 +162,46 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
               {showInteractivePrompt
                 ? telemetry.canoeActionLabel
                 : `[V] ${telemetry.canoeActionLabel}`}
+            </span>
+          </button>
+        )}
+
+        {telemetry.activeVehicleIsAmphibious && onTransformVehicle && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onTransformVehicle();
+            }}
+            className={`pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold shadow-lg active:scale-95 transition-transform whitespace-nowrap ${
+              telemetry.amphibiousShorePrompt
+                ? 'border-[#D49B35] bg-[#D49B35]/20 text-[#F2EFE9]'
+                : telemetry.activeVehicleMode === 'water'
+                  ? 'border-sky-400/70 bg-[#0D1410]/95 text-sky-200'
+                  : 'border-emerald-400/70 bg-[#0D1410]/95 text-emerald-200'
+            }`}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${
+                telemetry.activeVehicleTransforming ? 'animate-spin' : ''
+              } ${
+                telemetry.amphibiousShorePrompt
+                  ? 'text-[#D49B35]'
+                  : telemetry.activeVehicleMode === 'water'
+                    ? 'text-sky-300'
+                    : 'text-emerald-300'
+              }`}
+            />
+            <span>
+              {telemetry.activeVehicleTransforming
+                ? 'Morphing…'
+                : telemetry.activeVehicleMode === 'water'
+                  ? showInteractivePrompt
+                    ? 'To Land'
+                    : '[T] Land'
+                  : showInteractivePrompt
+                    ? 'To Boat'
+                    : '[T] Boat'}
             </span>
           </button>
         )}
@@ -489,6 +532,59 @@ export const HotbarHud: React.FC<HotbarHudProps> = ({
                 : `[V] ${telemetry.canoeActionLabel}`}
             </span>
           </button>
+        )}
+
+        {telemetry.activeVehicleIsAmphibious && onTransformVehicle && (
+          <div className="flex flex-col items-center gap-1">
+            {telemetry.amphibiousShorePrompt && (
+              <div className="rounded-md border border-[#D49B35]/60 bg-[#0D1410]/92 px-2.5 py-0.5 text-[11px] font-medium text-[#D49B35] whitespace-nowrap">
+                {telemetry.amphibiousShorePrompt === 'to_water'
+                  ? showInteractivePrompt
+                    ? 'Water ahead — Tap Transform for Boat'
+                    : 'Water ahead — Press [T] for Boat'
+                  : showInteractivePrompt
+                    ? 'Shore ahead — Tap Transform for Land'
+                    : 'Shore ahead — Press [T] for Land'}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onTransformVehicle();
+              }}
+              className={`pointer-events-auto flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold shadow-xl active:scale-95 transition-transform whitespace-nowrap ${
+                telemetry.amphibiousShorePrompt
+                  ? 'border-[#D49B35] bg-[#1D2417]/95 text-[#F2EFE9]'
+                  : telemetry.activeVehicleMode === 'water'
+                    ? 'border-sky-400/70 bg-[#0D1410]/95 text-sky-200 hover:border-sky-300'
+                    : 'border-emerald-400/70 bg-[#0D1410]/95 text-emerald-200 hover:border-emerald-300'
+              }`}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${
+                  telemetry.activeVehicleTransforming ? 'animate-spin' : ''
+                } ${
+                  telemetry.amphibiousShorePrompt
+                    ? 'text-[#D49B35]'
+                    : telemetry.activeVehicleMode === 'water'
+                      ? 'text-sky-300'
+                      : 'text-emerald-300'
+                }`}
+              />
+              <span>
+                {telemetry.activeVehicleTransforming
+                  ? 'Transforming…'
+                  : telemetry.activeVehicleMode === 'water'
+                    ? showInteractivePrompt
+                      ? 'Transform to Land'
+                      : '[T] Transform to Land'
+                    : showInteractivePrompt
+                      ? 'Transform to Boat'
+                      : '[T] Transform to Boat'}
+              </span>
+            </button>
+          </div>
         )}
 
         {((telemetry.insideHome && telemetry.homeInteractTarget !== 'door' && onExitHome) ||

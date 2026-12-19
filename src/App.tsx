@@ -114,6 +114,7 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   isSprinting: false,
   isInWater: false,
   isSwimming: false,
+  isSprintSwimming: false,
   waterSpeedStatus: 'none',
   biome: initialReserve === 'glacier_basin' ? 'plains' : 'forest',
   health: 100,
@@ -195,6 +196,10 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   activeVehicleCargo: [],
   activeVehicleCargoUnits: 0,
   activeVehicleCargoMax: 0,
+  activeVehicleIsAmphibious: false,
+  activeVehicleMode: null,
+  activeVehicleTransforming: false,
+  amphibiousShorePrompt: null,
   nearbyVehicleId: null,
   nearbyVehicleName: null,
   nearbyVehicleCargo: [],
@@ -579,6 +584,15 @@ export default function App() {
         }
         engineRef.current?.input.markKeyboardActive();
         toggleMap();
+        return;
+      }
+      if (e.code === 'KeyT' && !e.repeat && !mapOpen && !skillsOpen) {
+        const res = engineRef.current?.toggleActiveVehicleTransform();
+        if (res?.ok) {
+          e.preventDefault();
+          e.stopPropagation();
+          engineRef.current?.input.markKeyboardActive();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });
@@ -935,6 +949,7 @@ export default function App() {
             onPrimaryAction={() => engineRef.current?.triggerPrimaryContextAction()}
             onDropOrUnload={() => engineRef.current?.triggerDropOrUnload()}
             onCanoeAction={() => engineRef.current?.triggerCanoeAction()}
+            onTransformVehicle={() => engineRef.current?.toggleActiveVehicleTransform()}
             onSelectCall={(sp) => engineRef.current?.setCallType(sp)}
             onExitHome={() => engineRef.current?.exitHome()}
             onExitShop={() => engineRef.current?.exitShop()}

@@ -295,8 +295,19 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
                   <span>·</span>
                   <span className="flex items-center gap-1 text-sky-300">
                     <Car className="h-3 w-3" />
-                    {telemetry.activeVehicleName} ({telemetry.activeVehicleCargoUnits}/
-                    {telemetry.activeVehicleCargoMax})
+                    {telemetry.activeVehicleName}
+                    {telemetry.activeVehicleIsAmphibious && (
+                      <span className="text-[#D49B35]">
+                        {' '}
+                        ·{' '}
+                        {telemetry.activeVehicleTransforming
+                          ? 'Morphing'
+                          : telemetry.activeVehicleMode === 'water'
+                            ? 'Boat'
+                            : 'Land'}
+                      </span>
+                    )}{' '}
+                    ({telemetry.activeVehicleCargoUnits}/{telemetry.activeVehicleCargoMax})
                   </span>
                 </>
               )}
@@ -305,7 +316,7 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
                   <span>·</span>
                   <span className="flex items-center gap-1 text-sky-300">
                     <Waves className="h-3 w-3" />
-                    Swimming
+                    {telemetry.isSprintSwimming ? 'Sprint Swim' : 'Swimming'}
                   </span>
                 </>
               )}
@@ -474,28 +485,48 @@ export const TopCompassHud: React.FC<TopCompassHudProps> = ({
           {telemetry.activeVehicleName ? (
             <span className="flex items-center gap-1 font-medium text-sky-300">
               <Car className="h-3 w-3" />
-              <span>
-                {telemetry.activeVehicleName} · {telemetry.activeVehicleSpeedKmh} km/h · Cargo{' '}
+              <span className="font-mono-tabular">
+                {telemetry.activeVehicleName}
+                {telemetry.activeVehicleIsAmphibious && (
+                  <span className="text-[#D49B35]">
+                    {' '}
+                    ·{' '}
+                    {telemetry.activeVehicleTransforming
+                      ? 'Transforming…'
+                      : telemetry.activeVehicleMode === 'water'
+                        ? 'Boat Mode'
+                        : 'Land Mode'}
+                  </span>
+                )}{' '}
+                · {telemetry.activeVehicleSpeedKmh} km/h · Cargo{' '}
                 {telemetry.activeVehicleCargoUnits}/{telemetry.activeVehicleCargoMax}
               </span>
             </span>
           ) : telemetry.isInWater ? (
             <span
               className={`flex items-center gap-1 font-medium ${
-                telemetry.waterSpeedStatus === 'buoyant'
-                  ? 'text-emerald-300'
-                  : telemetry.waterSpeedStatus === 'heavy'
-                    ? 'text-[#D49B35]'
-                    : 'text-sky-300'
+                telemetry.isSprintSwimming
+                  ? 'text-cyan-200'
+                  : telemetry.waterSpeedStatus === 'buoyant'
+                    ? 'text-emerald-300'
+                    : telemetry.waterSpeedStatus === 'heavy'
+                      ? 'text-[#D49B35]'
+                      : 'text-sky-300'
               }`}
             >
               <Waves className="h-3 w-3" />
               <span>
-                {telemetry.waterSpeedStatus === 'buoyant'
-                  ? 'Swimming · Buoyancy Buff'
-                  : telemetry.waterSpeedStatus === 'heavy'
-                    ? 'Swimming · Heavy Load'
-                    : 'Floating / Swimming'}
+                {telemetry.isSprintSwimming
+                  ? telemetry.waterSpeedStatus === 'buoyant'
+                    ? 'Sprint Swim · Buoyant'
+                    : telemetry.waterSpeedStatus === 'heavy'
+                      ? 'Sprint Swim · Heavy Load'
+                      : 'Sprint Swimming'
+                  : telemetry.waterSpeedStatus === 'buoyant'
+                    ? 'Swimming · Buoyancy Buff'
+                    : telemetry.waterSpeedStatus === 'heavy'
+                      ? 'Swimming · Heavy Load'
+                      : 'Floating / Swimming'}
               </span>
             </span>
           ) : (

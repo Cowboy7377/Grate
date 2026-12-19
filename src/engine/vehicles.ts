@@ -12,6 +12,11 @@ import { MaterialLibrary } from './materials';
 import { MOTOR_BOAT_RENTAL_PRICE, VEHICLE_CATALOG } from './shopCatalog';
 import { makeBeveledSlab } from './shopArchitecture';
 import {
+  AmphibiousRigParts,
+  applyAmphibiousMorphPose,
+  buildAmphibiousVehicleModel,
+} from './amphibiousVehicle';
+import {
   CREEK_WATER_LEVEL,
   getCampCoords,
   getPlayableRadius,
@@ -49,6 +54,9 @@ export interface VehicleInstance {
   motorHadCargo: boolean;
   dockHome: { x: number; z: number; heading: number } | null;
   lastCargoSig: string;
+  amphibiousMode?: 'land' | 'water';
+  transformProgress?: number; // 0 = Land, 1 = Boat
+  amphibiousParts?: AmphibiousRigParts | null;
 }
 
 export interface DroppedWorldItem {
@@ -2769,6 +2777,7 @@ export function createVehicleSystem(
     let frontSteerPivots: THREE.Object3D[] = [];
     let animParts: THREE.Object3D[] = [];
     let canoeRackGroup: THREE.Group | null = null;
+    let amphibiousParts: AmphibiousRigParts | null = null;
 
     if (specId === 'paddle_boat') {
       const built = buildSculptedCanoeModel(materials, boatPack.cedarHullMat, boatPack.caneSeatMat, disposables, 1.0);
@@ -2810,6 +2819,15 @@ export function createVehicleSystem(
       group.add(built.group);
       animParts = built.props;
       cargoVisualGroup.position.set(0, 0.36, 1.25);
+    } else if (spec.kind === 'amphibious') {
+      const built = buildAmphibiousVehicleModel(specId, materials, tireMat, disposables);
+      group.add(built.group);
+      amphibiousParts = built.rig;
+      wheels = built.rig.wheels;
+      frontSteerPivots = built.rig.frontSteerPivots;
+      animParts = built.rig.propellers;
+      cargoVisualGroup.position.set(0, 0.92, 1.18);
+      applyAmphibiousMorphPose(built.rig, 0, 0, 0, 0);
     } else if (specId === 'bouncer_crawler' || specId === 'bouncer_titan' || specId === 'bouncer_apex') {
       const built = buildRockbouncerModel(specId, materials, boatPack, tireMat, disposables);
       group.add(built.group);
@@ -2888,6 +2906,9 @@ export function createVehicleSystem(
       motorHadCargo: false,
       dockHome,
       lastCargoSig: '',
+      amphibiousMode: spec.kind === 'amphibious' ? 'land' : undefined,
+      transformProgress: spec.kind === 'amphibious' ? 0 : undefined,
+      amphibiousParts,
     };
     vehicles.push(inst);
     return inst;
@@ -2944,7 +2965,8 @@ export function createVehicleSystem(
       v.specId === 'himalayan_6x6' ||
       v.specId === 'alpine_truck' ||
       v.specId === 'bouncer_titan' ||
-      v.specId === 'bouncer_apex';
+      v.specId === 'bouncer_apex' ||
+      v.spec.kind === 'amphibious';
     v.cargo.forEach((c, idx) => {
       const animalModel = createCarcassModel(c.species, c.sex, c.duckVariant, c.antlerPoints);
       const isHeavyBigGame =
@@ -3001,6 +3023,13 @@ export function createVehicleSystem(
         existing.speed = 0;
         existing.hasCanoeOnBack = existing.spec.carriesCanoe;
         if (existing.canoeRackGroup) existing.canoeRackGroup.visible = existing.hasCanoeOnBack;
+        if (existing.spec.kind === 'amphibious') {
+          existing.amphibiousMode = 'land';
+          existing.transformProgress = 0;
+          if (existing.amphibiousParts) {
+            applyAmphibiousMorphPose(existing.amphibiousParts, 0, 0, 0, 0);
+          }
+        }
         existing.y = walkableHeightAt(x, z, reserveId).y;
         existing.group.position.set(x, existing.y, z);
         existing.group.rotation.y = heading;
@@ -3081,7 +3110,62 @@ export function createVehicleSystem(
         }
         syncCargoVisuals(v);
 
-        if (v.spec.kind === 'water') {
+        if (v.spec.kind === 'amphibious' && v.amphibiousParts) {
+          const targetT = v.amphibiousMode === 'water' ? 1 : 0;
+          const prevT = v.transformProgress ?? 0;
+          const step = dt / 1.08;
+          const nextT =
+            prevT < targetT
+              ? Math.min(targetT, prevT + step)
+              : Math.max(targetT, prevT - step);
+          v.transformProgress = nextT;
+          applyAmphibiousMorphPose(v.amphibiousParts, nextT, elapsed, v.speed, dt);
+
+          const landY = walkableHeightAt(v.x, v.z, reserveId).y;
+          const waterSurface = CREEK_WATER_LEVEL - 0.14;
+          const onWaterSurface = landY < CREEK_WATER_LEVEL - 0.12;
+          const bob = Math.sin(elapsed * 2.0 + v.x * 0.2) * 0.045;
+          const waterRoll =
+            Math.cos(elapsed * 1.6 + v.z * 0.2) * 0.022 +
+            v.steerAngle * Math.min(1, Math.abs(v.speed) / 12) * 0.1;
+
+          // Keep buoyant whenever in water, and sit slightly low when on dry land in boat mode
+          const targetY = onWaterSurface
+            ? waterSurface + bob
+            : landY - nextT * 0.06;
+          v.y = THREE.MathUtils.damp(v.y, targetY, 9, dt);
+          v.group.position.set(v.x, v.y, v.z);
+          v.group.rotation.y = v.heading;
+
+          walkableNormalAt(v.x, v.z, _norm, reserveId);
+          const forwardX = -Math.sin(v.heading);
+          const forwardZ = -Math.cos(v.heading);
+          const rightX = Math.cos(v.heading);
+          const rightZ = -Math.sin(v.heading);
+          const landPitch = -(_norm.x * forwardX + _norm.z * forwardZ) * 0.45;
+          const landRoll = (_norm.x * rightX + _norm.z * rightZ) * 0.45;
+          const waterPitch = -Math.min(0.08, Math.abs(v.speed) * 0.004);
+
+          const surfBlend = onWaterSurface ? 1 : nextT * 0.25;
+          const pitchGoal = THREE.MathUtils.lerp(landPitch, waterPitch, surfBlend);
+          const rollGoal = THREE.MathUtils.lerp(landRoll, waterRoll, surfBlend);
+          v.group.rotation.x = THREE.MathUtils.damp(v.group.rotation.x, pitchGoal, 7, dt);
+          v.group.rotation.z = THREE.MathUtils.damp(v.group.rotation.z, rollGoal, 7, dt);
+
+          const wheelFactor = Math.max(0, 1 - nextT * 1.4);
+          const wheelSpin = v.speed * dt * 2.2 * wheelFactor;
+          for (const w of v.wheels) {
+            w.rotation.x -= wheelSpin;
+          }
+          for (const fp of v.frontSteerPivots) {
+            fp.rotation.y = THREE.MathUtils.damp(
+              fp.rotation.y,
+              v.steerAngle * 0.42 * wheelFactor,
+              10,
+              dt
+            );
+          }
+        } else if (v.spec.kind === 'water') {
           const bob = Math.sin(elapsed * 2.1 + v.x * 0.2) * 0.04;
           const roll =
             Math.cos(elapsed * 1.7 + v.z * 0.2) * 0.025 +
