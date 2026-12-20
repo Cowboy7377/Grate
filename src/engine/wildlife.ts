@@ -14,6 +14,13 @@ import {
 import { TreeObstacle } from './environment';
 import { MaterialLibrary } from './materials';
 import { SPECIES_ECONOMY } from './shopCatalog';
+import {
+  buildExpressiveEye,
+  buildLayeredAvianWingsAndTail,
+  buildSculptedQuadrupedHead,
+  buildSculptedQuadrupedTorso,
+  getQuadrupedArchetype,
+} from './animalSculpt';
 import { THUNDERHEAD_WATCHTOWERS } from './watchtowersData';
 import {
   CREEK_WATER_LEVEL,
@@ -1933,77 +1940,21 @@ export function createWildlifeSystem(
           : 0.28) *
         s;
 
-    const spineCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, bodyY - 0.04 * s, 0.68 * s),
-      new THREE.Vector3(0, bodyY + 0.02 * s, 0.22 * s),
-      new THREE.Vector3(
-        0,
-        bodyY +
-          (species === 'buffalo' || species === 'moose' || species === 'cape_buffalo'
-            ? 0.34
-            : species === 'bear' ||
-                species === 'polar_bear' ||
-                species === 'muskox' ||
-                species === 'moon_bear' ||
-                species === 'gemsbok' ||
-                species === 'cinnamon_bear' ||
-                species === 'grizzly_bear'
-              ? 0.22
-              : 0.08) *
-            s,
-        -0.34 * s
-      ),
-      new THREE.Vector3(0, bodyY + 0.05 * s, -0.66 * s),
-    ]);
-
-    const torsoGeo = createLoftedCurveGeometry(
-      spineCurve,
-      (t, theta) => {
-        const girth =
-          species === 'buffalo' || species === 'muskox' || species === 'cape_buffalo'
-            ? 0.4 + Math.sin(t * Math.PI * 0.85) * 0.18 + (t > 0.55 ? 0.12 : 0)
-            : species === 'bear' ||
-                species === 'polar_bear' ||
-                species === 'moose' ||
-                species === 'moon_bear' ||
-                species === 'cinnamon_bear' ||
-                species === 'grizzly_bear'
-              ? 0.37 + Math.sin(t * Math.PI) * 0.14
-              : species === 'wolverine' || species === 'red_panda' || species === 'hoary_marmot'
-                ? 0.31 + Math.sin(t * Math.PI * 0.92) * 0.11
-                : species === 'cougar' ||
-                    species === 'wolf' ||
-                    species === 'lynx' ||
-                    species === 'snow_leopard' ||
-                    species === 'alpine_wolf' ||
-                    species === 'mountain_lion'
-                  ? 0.23 + Math.sin(t * Math.PI * 0.9) * 0.09
-                  : 0.25 + Math.sin(t * Math.PI * 0.9) * 0.11;
-        const rx =
-          girth *
-          s *
-          (species === 'bear' ||
-          species === 'polar_bear' ||
-          species === 'buffalo' ||
-          species === 'muskox' ||
-          species === 'moon_bear' ||
-          species === 'cape_buffalo' ||
-          species === 'cinnamon_bear' ||
-          species === 'grizzly_bear' ||
-          species === 'hoary_marmot'
-            ? 0.92
-            : 0.76);
-        const ry = girth * s * (1.06 - Math.sin(theta) * 0.06);
-        return { rx, ry };
-      },
-      16,
-      12
+    const arch = getQuadrupedArchetype(species);
+    const sculptedTorso = buildSculptedQuadrupedTorso(
+      species,
+      arch,
+      s,
+      bodyY,
+      torsoCoatMat,
+      coatMat,
+      buffaloManeMat,
+      whiteBibMat,
+      createLoftedCurveGeometry,
+      targetDisposables,
+      isSoftwareGl
     );
-    const torso = new THREE.Mesh(torsoGeo, torsoCoatMat);
-    torso.castShadow = !isSoftwareGl;
-    torso.receiveShadow = true;
-    bodyPivot.add(torso);
-    targetDisposables.push(torsoGeo);
+    bodyPivot.add(sculptedTorso.group);
 
     // Sculpted Shaggy Cape/Mane on Buffalo Bulls & Tundra Muskox Wool Skirt
     if (species === 'buffalo' || species === 'muskox') {
@@ -2041,9 +1992,9 @@ export function createWildlifeSystem(
       }
     }
 
-    // Tail Pivot anchored at tail root (0, bodyY + 0.02*s, 0.68*s) for realistic wag/flick
+    // Tail Pivot anchored at exact sculpted tail root for zero floating gap
     const tailPivot = new THREE.Group();
-    tailPivot.position.set(0, bodyY + 0.02 * s, 0.68 * s);
+    tailPivot.position.set(0, bodyY + 0.02 * s, sculptedTorso.tailZ);
     bodyPivot.add(tailPivot);
 
     const isLongTail =
@@ -2170,9 +2121,9 @@ export function createWildlifeSystem(
       targetDisposables.push(tipGeo);
     }
 
-    // Neck & Head
+    // Neck & Head anchored directly into sculpted chest/withers
     const neckPivot = new THREE.Group();
-    neckPivot.position.set(0, bodyY + 0.06 * s, -0.58 * s);
+    neckPivot.position.set(0, bodyY + 0.06 * s, sculptedTorso.neckZ);
     bodyPivot.add(neckPivot);
 
     const neckLen =
@@ -2249,143 +2200,6 @@ export function createWildlifeSystem(
       targetDisposables.push(bellGeo);
     }
 
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, neckLen * (isLowThickNeck ? 0.28 : 0.88) * s, -0.34 * s);
-    neckPivot.add(headGroup);
-
-    const snoutLen =
-      species === 'coyote' ||
-      species === 'wolf' ||
-      species === 'alpine_wolf' ||
-      species === 'polar_bear' ||
-      species === 'moose' ||
-      species === 'gemsbok'
-        ? 0.44
-        : species === 'cougar' ||
-            species === 'mountain_lion' ||
-            species === 'hare' ||
-            species === 'lynx' ||
-            species === 'snow_leopard' ||
-            species === 'red_panda' ||
-            species === 'hoary_marmot'
-          ? 0.26
-          : species === 'arctic_fox' || species === 'silver_fox'
-            ? 0.34
-            : 0.36;
-    const headPts = [
-      new THREE.Vector2(0, -0.12 * s),
-      new THREE.Vector2(0.15 * s, -0.08 * s),
-      new THREE.Vector2(0.16 * s, 0.02 * s),
-      new THREE.Vector2(0.1 * s, 0.14 * s),
-      new THREE.Vector2((species === 'moose' || species === 'cape_buffalo' ? 0.088 : 0.068) * s, snoutLen * 0.72 * s),
-      new THREE.Vector2((species === 'moose' || species === 'cape_buffalo' ? 0.075 : 0.048) * s, snoutLen * s),
-      new THREE.Vector2(0, snoutLen * s),
-    ];
-    const headGeo = new THREE.LatheGeometry(headPts, 10);
-    headGeo.rotateX(-Math.PI / 2);
-    headGeo.scale(0.9, 0.94, 1.0);
-    const headMesh = new THREE.Mesh(
-      headGeo,
-      species === 'buffalo'
-        ? buffaloManeMat
-        : species === 'red_panda' || species === 'gemsbok' || species === 'chamois'
-          ? whiteBibMat
-          : coatMat
-    );
-    headGroup.add(headMesh);
-    targetDisposables.push(headGeo);
-
-    // Gemsbok & Chamois Bold Black Facial Bridle Mask & Red Panda Bandit Tear-Stripes
-    if (species === 'gemsbok' || species === 'chamois') {
-      const blazeGeo = new THREE.BoxGeometry(0.08 * s, 0.055 * s, snoutLen * 0.85 * s);
-      const blaze = new THREE.Mesh(blazeGeo, hoofMat);
-      blaze.position.set(0, 0.065 * s, -snoutLen * 0.45 * s);
-      headGroup.add(blaze);
-      targetDisposables.push(blazeGeo);
-      [-1, 1].forEach((side) => {
-        const stripeGeo = new THREE.BoxGeometry(0.03 * s, 0.045 * s, snoutLen * 0.72 * s);
-        const stripe = new THREE.Mesh(stripeGeo, hoofMat);
-        stripe.position.set(side * 0.085 * s, 0.015 * s, -snoutLen * 0.35 * s);
-        headGroup.add(stripe);
-        targetDisposables.push(stripeGeo);
-      });
-    } else if (species === 'red_panda') {
-      [-1, 1].forEach((side) => {
-        const tearGeo = new THREE.SphereGeometry(0.045 * s, 7, 6);
-        tearGeo.scale(0.5, 0.85, 1.1);
-        const tear = new THREE.Mesh(tearGeo, buffaloManeMat);
-        tear.position.set(side * 0.075 * s, -0.01 * s, -0.1 * s);
-        headGroup.add(tear);
-        targetDisposables.push(tearGeo);
-      });
-    }
-
-    // Mountain Goat, Glacier Goat & Ibex chin beard
-    if (
-      species === 'mountain_goat' ||
-      species === 'siberian_ibex' ||
-      species === 'glacier_goat' ||
-      species === 'alpine_ibex'
-    ) {
-      const beardPts = [
-        new THREE.Vector2(0, 0),
-        new THREE.Vector2(0.06 * s, -0.04 * s),
-        new THREE.Vector2(0.02 * s, -0.22 * s),
-        new THREE.Vector2(0, -0.25 * s),
-      ];
-      const bGeo = new THREE.LatheGeometry(beardPts, 7);
-      const beard = new THREE.Mesh(
-        bGeo,
-        species === 'siberian_ibex' || species === 'alpine_ibex' ? buffaloManeMat : dallSheepMat
-      );
-      beard.position.set(0, -0.04 * s, -0.18 * s);
-      headGroup.add(beard);
-      targetDisposables.push(bGeo);
-    }
-
-    // Canada Lynx wide flaring cheek ruffs!
-    if (species === 'lynx') {
-      [-1, 1].forEach((side) => {
-        const ruffGeo = new THREE.SphereGeometry(0.072 * s, 7, 7);
-        ruffGeo.scale(0.65, 1.15, 0.65);
-        const ruff = new THREE.Mesh(ruffGeo, whiteBibMat);
-        ruff.position.set(side * 0.12 * s, -0.04 * s, -0.02 * s);
-        ruff.rotation.z = side * -0.45;
-        headGroup.add(ruff);
-        targetDisposables.push(ruffGeo);
-      });
-    }
-
-    // Anatomical Sculpted Nose Rhinarium + Brow Sockets + Glossy Eyes
-    const eyeGeo = new THREE.SphereGeometry(0.024 * s, 8, 8);
-    const browCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.098 * s, 0.068 * s, -0.02 * s),
-      new THREE.Vector3(0, 0.085 * s, -0.08 * s),
-      new THREE.Vector3(0.098 * s, 0.068 * s, -0.02 * s),
-    ]);
-    const browGeo = createLoftedCurveGeometry(
-      browCurve,
-      (t) => {
-        const r = (0.016 + Math.sin(t * Math.PI) * 0.012) * s;
-        return { rx: r, ry: r };
-      },
-      7,
-      6
-    );
-    const noseShape = new THREE.Shape();
-    noseShape.moveTo(0, -0.024 * s);
-    noseShape.quadraticCurveTo(0.036 * s, -0.01 * s, 0.028 * s, 0.022 * s);
-    noseShape.quadraticCurveTo(0, 0.03 * s, -0.028 * s, 0.022 * s);
-    noseShape.quadraticCurveTo(-0.036 * s, -0.01 * s, 0, -0.024 * s);
-    const noseGeo = new THREE.ExtrudeGeometry(noseShape, {
-      depth: 0.026 * s,
-      bevelEnabled: true,
-      bevelThickness: 0.01 * s,
-      bevelSize: 0.008 * s,
-      bevelSegments: 2,
-    });
-    targetDisposables.push(eyeGeo, browGeo, noseGeo);
-    headGroup.add(new THREE.Mesh(browGeo, species === 'buffalo' ? buffaloManeMat : coatMat));
     const useAmberEyes =
       species === 'wolf' ||
       species === 'alpine_wolf' ||
@@ -2400,61 +2214,40 @@ export function createWildlifeSystem(
       species === 'wolverine' ||
       species === 'snow_leopard' ||
       species === 'moon_bear';
-    [-1, 1].forEach((side) => {
-      const eye = new THREE.Mesh(eyeGeo, useAmberEyes ? amberEyeMat : eyeMat);
-      eye.position.set(side * 0.095 * s, 0.044 * s, -0.05 * s);
-      headGroup.add(eye);
+
+    const sculptedHead = buildSculptedQuadrupedHead({
+      species,
+      arch,
+      s,
+      headMat:
+        species === 'buffalo'
+          ? buffaloManeMat
+          : species === 'red_panda' || species === 'gemsbok' || species === 'chamois'
+            ? whiteBibMat
+            : coatMat,
+      muzzleMat:
+        species === 'polar_bear'
+          ? polarBearMat
+          : arch === 'ursid'
+            ? coyoteMat
+            : species === 'buffalo'
+              ? buffaloManeMat
+              : coatMat,
+      whiteBibMat,
+      darkMarkMat: hoofMat,
+      maneMat: buffaloManeMat,
+      noseMat: species === 'hare' ? harePinkMat : hoofMat,
+      eyeMat: useAmberEyes ? amberEyeMat : eyeMat,
+      earOuterMat: species === 'hare' ? coatMat : chestMat,
+      earInnerMat: species === 'hare' ? harePinkMat : whiteBibMat,
+      loftFn: createLoftedCurveGeometry,
+      disposables: targetDisposables,
     });
-    const nose = new THREE.Mesh(noseGeo, species === 'hare' ? harePinkMat : hoofMat);
-    nose.position.set(0, -0.005 * s, -snoutLen * s - 0.012 * s);
-    headGroup.add(nose);
+    const headGroup = sculptedHead.group;
+    headGroup.position.set(0, neckLen * (isLowThickNeck ? 0.28 : 0.88) * s, -0.34 * s);
+    neckPivot.add(headGroup);
 
-    if (
-      species === 'cougar' ||
-      species === 'mountain_lion' ||
-      species === 'wolf' ||
-      species === 'alpine_wolf' ||
-      species === 'coyote' ||
-      species === 'deer' ||
-      species === 'mule_deer' ||
-      species === 'bighorn_sheep' ||
-      species === 'rocky_ram' ||
-      species === 'stone_sheep' ||
-      species === 'pronghorn' ||
-      species === 'lynx' ||
-      species === 'snow_leopard' ||
-      species === 'marco_polo_sheep' ||
-      species === 'tibetan_gazelle' ||
-      species === 'chamois'
-    ) {
-      const chinCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, -0.056 * s, -0.05 * s),
-        new THREE.Vector3(0, -0.044 * s, -snoutLen * 0.88 * s),
-      ]);
-      const chinGeo = createLoftedCurveGeometry(
-        chinCurve,
-        (t) => ({
-          rx: THREE.MathUtils.lerp(0.068 * s, 0.042 * s, t),
-          ry: THREE.MathUtils.lerp(0.036 * s, 0.024 * s, t),
-        }),
-        5,
-        7
-      );
-      headGroup.add(new THREE.Mesh(chinGeo, whiteBibMat));
-      targetDisposables.push(chinGeo);
-    }
-
-    if (species === 'pronghorn') {
-      [-1, 1].forEach((side) => {
-        const cheekGeo = new THREE.SphereGeometry(0.036 * s, 7, 6);
-        cheekGeo.scale(0.45, 0.72, 1.35);
-        const cheek = new THREE.Mesh(cheekGeo, hoofMat);
-        cheek.position.set(side * 0.072 * s, -0.025 * s, -0.06 * s);
-        headGroup.add(cheek);
-        targetDisposables.push(cheekGeo);
-      });
-    }
-
+    // Keep neck manes on elk, red deer stags & caribou for heroic profile
     if (
       species === 'elk' ||
       species === 'roosevelt_elk' ||
@@ -2473,8 +2266,8 @@ export function createWildlifeSystem(
           rx: THREE.MathUtils.lerp(0.27 * s, 0.16 * s, t),
           ry: THREE.MathUtils.lerp(0.32 * s, 0.17 * s, t),
         }),
-        7,
-        8
+        9,
+        10
       );
       const maneMat =
         species === 'caribou' || species === 'arctic_caribou'
@@ -2485,99 +2278,6 @@ export function createWildlifeSystem(
       neckPivot.add(new THREE.Mesh(maneGeo, maneMat));
       targetDisposables.push(maneGeo);
     }
-
-    if (
-      species === 'bear' ||
-      species === 'polar_bear' ||
-      species === 'moon_bear' ||
-      species === 'cinnamon_bear' ||
-      species === 'grizzly_bear'
-    ) {
-      const muzzleGeo = new THREE.SphereGeometry(0.065 * s, 8, 7);
-      muzzleGeo.scale(0.85, 0.72, 1.38);
-      const muzzle = new THREE.Mesh(muzzleGeo, species === 'polar_bear' ? polarBearMat : coyoteMat);
-      muzzle.position.set(0, -0.015 * s, -snoutLen * 0.65 * s);
-      headGroup.add(muzzle);
-
-      const bearHumpGeo = new THREE.SphereGeometry(0.28 * s, 10, 8);
-      bearHumpGeo.scale(0.95, species === 'grizzly_bear' ? 0.92 : 0.75, 1.15);
-      const bearHump = new THREE.Mesh(bearHumpGeo, coatMat);
-      bearHump.position.set(0, bodyY + 0.24 * s, -0.34 * s);
-      bodyPivot.add(bearHump);
-      targetDisposables.push(muzzleGeo, bearHumpGeo);
-    }
-
-    const earShape = new THREE.Shape();
-    const earH =
-      species === 'hare'
-        ? 0.36 * s
-        : species === 'mule_deer'
-          ? 0.25 * s
-          : species === 'bear' ||
-              species === 'polar_bear' ||
-              species === 'cinnamon_bear' ||
-              species === 'grizzly_bear' ||
-              species === 'cougar' ||
-              species === 'mountain_lion' ||
-              species === 'wolverine' ||
-              species === 'arctic_fox' ||
-              species === 'silver_fox' ||
-              species === 'snow_leopard' ||
-              species === 'moon_bear' ||
-              species === 'red_panda' ||
-              species === 'hoary_marmot'
-            ? species === 'hoary_marmot'
-              ? 0.08 * s
-              : 0.11 * s
-            : species === 'lynx'
-              ? 0.22 * s
-              : 0.18 * s;
-    const earW = species === 'hare' || species === 'mule_deer' ? 0.072 * s : 0.055 * s;
-    earShape.moveTo(0, 0);
-    earShape.quadraticCurveTo(earW, earH * 0.45, 0, earH);
-    earShape.quadraticCurveTo(-earW, earH * 0.45, 0, 0);
-    const earGeo = new THREE.ExtrudeGeometry(earShape, {
-      depth: 0.016 * s,
-      bevelEnabled: true,
-      bevelThickness: 0.005 * s,
-      bevelSize: 0.004 * s,
-      bevelSegments: 2,
-    });
-    targetDisposables.push(earGeo);
-    [-1, 1].forEach((side) => {
-      const ear = new THREE.Mesh(earGeo, species === 'hare' ? coatMat : chestMat);
-      ear.position.set(side * 0.09 * s, 0.09 * s, 0.05 * s);
-      ear.rotation.set(
-        species === 'hare' ? -0.25 : 0.15,
-        side * 0.35,
-        side * (species === 'mule_deer' ? -0.68 : -0.45)
-      );
-      headGroup.add(ear);
-      if (species === 'hare') {
-        const innerEar = new THREE.Mesh(earGeo, harePinkMat);
-        innerEar.scale.set(0.56, 0.72, 0.65);
-        innerEar.position.set(side * 0.09 * s, 0.105 * s, 0.042 * s);
-        innerEar.rotation.copy(ear.rotation);
-        headGroup.add(innerEar);
-      } else if (species === 'lynx') {
-        // Signature black ear tuft bristles!
-        const tuftCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, earH * 0.85, 0.008 * s),
-          new THREE.Vector3(0, earH * 1.45, 0.008 * s),
-        ]);
-        const tuftGeo = createLoftedCurveGeometry(
-          tuftCurve,
-          (t) => {
-            const r = THREE.MathUtils.lerp(0.014 * s, 0.003 * s, t);
-            return { rx: r, ry: r };
-          },
-          4,
-          5
-        );
-        ear.add(new THREE.Mesh(tuftGeo, hoofMat));
-        targetDisposables.push(tuftGeo);
-      }
-    });
 
     // Antlers or Sculpted Horns!
     let antlerPoints: number | undefined = fixedAntlerPoints;
@@ -2605,7 +2305,7 @@ export function createWildlifeSystem(
               ? 8 + Math.floor(Math.random() * 6)
               : 6 + Math.floor(Math.random() * 4));
       const rack = buildCurvedAntlers(materials.antler, species, sex, s, antlerPoints, targetDisposables);
-      rack.position.set(0, 0.11 * s, 0.02 * s);
+      rack.position.set(0, sculptedHead.hornAnchorY, 0.02 * s);
       headGroup.add(rack);
     } else if (
       species === 'buffalo' ||
@@ -2634,7 +2334,7 @@ export function createWildlifeSystem(
           ? goldenHornMat
           : hoofMat;
       const horns = buildSculptedHorns(hMat, species, sex, s, targetDisposables);
-      horns.position.set(0, 0.1 * s, 0.02 * s);
+      horns.position.set(0, sculptedHead.hornAnchorY, 0.02 * s);
       headGroup.add(horns);
       if (
         species === 'dall_sheep' ||
@@ -2649,31 +2349,7 @@ export function createWildlifeSystem(
       }
     }
 
-    // Muscular Shoulder & Hip Haunch Plates (blending legs smoothly into torso)
-    [-1, 1].forEach((side) => {
-      const shoulderCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.14 * s, bodyY + 0.06 * s, -0.4 * s),
-        new THREE.Vector3(side * 0.19 * s, bodyY - 0.12 * s, -0.42 * s),
-      ]);
-      const shoulderGeo = createLoftedCurveGeometry(
-        shoulderCurve,
-        (t) => ({ rx: THREE.MathUtils.lerp(0.14 * s, 0.1 * s, t), ry: THREE.MathUtils.lerp(0.17 * s, 0.11 * s, t) }),
-        5,
-        8
-      );
-      const haunchCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.14 * s, bodyY + 0.05 * s, 0.44 * s),
-        new THREE.Vector3(side * 0.19 * s, bodyY - 0.14 * s, 0.44 * s),
-      ]);
-      const haunchGeo = createLoftedCurveGeometry(
-        haunchCurve,
-        (t) => ({ rx: THREE.MathUtils.lerp(0.16 * s, 0.11 * s, t), ry: THREE.MathUtils.lerp(0.2 * s, 0.12 * s, t) }),
-        5,
-        8
-      );
-      bodyPivot.add(new THREE.Mesh(shoulderGeo, coatMat), new THREE.Mesh(haunchGeo, coatMat));
-      targetDisposables.push(shoulderGeo, haunchGeo);
-    });
+    // (Contoured shoulder blades & hip haunches integrated in buildSculptedQuadrupedTorso)
 
     // Sculpted Anatomical Foot / Cloven Hoof / Padded Paw (Zero Cylinder Primitives!)
     const isCarnivoreOrHare =
@@ -2724,11 +2400,12 @@ export function createWildlifeSystem(
     targetDisposables.push(footGeo);
 
     // 4 Articulated Multi-Joint Anatomical Legs (Upper thigh/arm -> knee/hock bend -> lower cannon -> pastern/hoof)
+    const legX = (arch === 'bovid' ? 0.24 : arch === 'ursid' ? 0.22 : arch === 'hare' ? 0.17 : 0.19) * s;
     const legOffsets: Array<[number, number, number, boolean]> = [
-      [-0.2 * s, bodyY - 0.12 * s, -0.42 * s, true],
-      [0.2 * s, bodyY - 0.12 * s, -0.42 * s, true],
-      [-0.2 * s, bodyY - 0.12 * s, 0.44 * s, false],
-      [0.2 * s, bodyY - 0.12 * s, 0.44 * s, false],
+      [-legX, bodyY - 0.12 * s, sculptedTorso.frontLegZ, true],
+      [legX, bodyY - 0.12 * s, sculptedTorso.frontLegZ, true],
+      [-legX, bodyY - 0.12 * s, sculptedTorso.rearLegZ, false],
+      [legX, bodyY - 0.12 * s, sculptedTorso.rearLegZ, false],
     ];
     const legMeshMat =
       species === 'moose'
@@ -2847,7 +2524,7 @@ export function createWildlifeSystem(
       vitalHit.layers.set(1);
 
       const headHit = new THREE.Mesh(headHitGeo, hitMat);
-      headHit.position.set(0, 0, -0.08 * s);
+      headHit.position.set(0, 0.02 * s, sculptedHead.headHitZ);
       headHit.userData = { animalId: id, zone: 'head' as HitZone };
       headHit.layers.set(1);
       headGroup.add(headHit);
@@ -3151,18 +2828,18 @@ export function createWildlifeSystem(
     headGroup.add(headMesh);
     targetDisposables.push(headGeo);
 
-    // Sculpted Avian Eyes + Pheasant/Grouse/Ptarmigan Crimson Eyebrow Comb + Goldeneye Cheek Crescent
-    const avianEyeGeo = new THREE.SphereGeometry(0.016 * s, 7, 7);
-    targetDisposables.push(avianEyeGeo);
+    // Catchlight Sculpted Avian Eyes + Crimson Eyebrow Comb + Goldeneye Cheek Crescent
     [-1, 1].forEach((side) => {
-      const eye = new THREE.Mesh(avianEyeGeo, species === 'goldeneye_duck' ? amberEyeMat : eyeMat);
+      const eye = buildExpressiveEye(0.017 * s, species === 'goldeneye_duck' ? amberEyeMat : eyeMat, targetDisposables);
       eye.position.set(side * 0.068 * s, 0.022 * s, -0.03 * s);
+      // Negative Y rotation faces outward-and-forward instead of into the bird's skull
+      eye.rotation.y = -side * 0.85;
       headGroup.add(eye);
       if (
         (species === 'bird' || species === 'ptarmigan' || species === 'spruce_grouse' || species === 'dusky_grouse') &&
         sex === 'male'
       ) {
-        const wattlePatchGeo = new THREE.SphereGeometry(0.026 * s, 7, 7);
+        const wattlePatchGeo = new THREE.SphereGeometry(0.026 * s, 8, 7);
         wattlePatchGeo.scale(0.55, 0.72, 1.25);
         const patch = new THREE.Mesh(wattlePatchGeo, wattleMat);
         patch.position.set(
@@ -3173,7 +2850,7 @@ export function createWildlifeSystem(
         headGroup.add(patch);
         targetDisposables.push(wattlePatchGeo);
       } else if (species === 'goldeneye_duck' && sex === 'male') {
-        const cheekGeo = new THREE.SphereGeometry(0.025 * s, 7, 6);
+        const cheekGeo = new THREE.SphereGeometry(0.025 * s, 8, 7);
         cheekGeo.scale(0.45, 0.95, 0.85);
         const cheek = new THREE.Mesh(cheekGeo, hareMat);
         cheek.position.set(side * 0.068 * s, 0.002 * s, -0.055 * s);
@@ -3182,13 +2859,16 @@ export function createWildlifeSystem(
       }
     });
 
-    // Bar-Headed Goose Signature Twin Black Crown Bars + Himalayan Monal Spatulate Crest
+    // Bar-Headed Goose Smooth Curved Twin Crown Bars (ZERO BoxGeometry!)
     if (species === 'bar_headed_goose') {
-      for (const bz of [0.01 * s, 0.055 * s]) {
-        const barGeo = new THREE.BoxGeometry(0.135 * s, 0.025 * s, 0.024 * s);
-        const bar = new THREE.Mesh(barGeo, hoofMat);
-        bar.position.set(0, 0.068 * s, bz);
-        headGroup.add(bar);
+      for (const bz of [0.005 * s, 0.05 * s]) {
+        const bCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.072 * s, 0.04 * s, bz),
+          new THREE.Vector3(0, 0.088 * s, bz),
+          new THREE.Vector3(0.072 * s, 0.04 * s, bz),
+        ]);
+        const barGeo = createLoftedCurveGeometry(bCurve, () => ({ rx: 0.014 * s, ry: 0.014 * s }), 7, 6);
+        headGroup.add(new THREE.Mesh(barGeo, hoofMat));
         targetDisposables.push(barGeo);
       }
     } else if (species === 'himalayan_monal' && sex === 'male') {
@@ -3305,99 +2985,27 @@ export function createWildlifeSystem(
     }
     targetDisposables.push(billGeo);
 
-    const tailPivot = new THREE.Group();
-    tailPivot.position.set(0, bodyY + 0.04 * s, 0.32 * s);
-    bodyPivot.add(tailPivot);
-
-    const tailShape = new THREE.Shape();
-    if (species === 'turkey' && sex === 'male') {
-      tailShape.moveTo(0, 0);
-      tailShape.arc(0, 0, 0.56 * s, Math.PI * 0.15, Math.PI * 0.85, false);
-      tailShape.closePath();
-    } else {
-      const tw =
-        species === 'bird'
-          ? 0.085 * s
-          : species === 'turkey' || species === 'spruce_grouse'
-            ? 0.13 * s
-            : 0.14 * s;
-      const tl =
-        species === 'bird'
-          ? sex === 'male'
-            ? 0.62 * s
-            : 0.34 * s
-          : species === 'turkey' || species === 'spruce_grouse'
-            ? 0.28 * s
-            : duckSpec?.variant === 'pintail'
-              ? 0.42 * s
-              : 0.22 * s;
-      tailShape.moveTo(-tw * 0.4, 0);
-      tailShape.lineTo(tw * 0.4, 0);
-      tailShape.lineTo(tw, tl);
-      tailShape.lineTo(-tw, tl);
-      tailShape.closePath();
-    }
-    const tailGeo = new THREE.ExtrudeGeometry(tailShape, {
-      depth: 0.022 * s,
-      bevelEnabled: true,
-      bevelThickness: 0.004 * s,
-      bevelSize: 0.004 * s,
-      bevelSegments: 1,
-    });
-    const tailMesh = new THREE.Mesh(
-      tailGeo,
-      species === 'snow_goose' || species === 'bar_headed_goose' ? bodyColor : accentColor
-    );
-    tailMesh.rotation.x =
-      species === 'turkey' && sex === 'male' ? -0.28 : species === 'turkey' ? Math.PI * 0.48 : Math.PI * 0.44;
-    tailPivot.add(tailMesh);
-    targetDisposables.push(tailGeo);
-
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0);
-    wingShape.quadraticCurveTo(0.28 * s, 0.12 * s, 0.54 * s, -0.06 * s);
-    wingShape.quadraticCurveTo(0.28 * s, -0.19 * s, 0, -0.14 * s);
-    wingShape.closePath();
-    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
-      depth: 0.022 * s,
-      bevelEnabled: true,
-      bevelThickness: 0.006 * s,
-      bevelSize: 0.005 * s,
-      bevelSegments: 2,
-    });
-    wingGeo.rotateX(Math.PI / 2);
-    targetDisposables.push(wingGeo);
-
-    const wings: THREE.Group[] = [-1, 1].map((side) => {
-      const wp = new THREE.Group();
-      wp.position.set(side * 0.16 * s, bodyY + 0.06 * s, -0.04 * s);
-      const wm = new THREE.Mesh(
-        wingGeo,
+    // Layered Multi-Feather Wings & Multi-Vane Tail Fans (ZERO flat triangle slabs or BoxGeometry!)
+    const avianFeathers = buildLayeredAvianWingsAndTail({
+      species,
+      sex,
+      isWaterfowl,
+      duckVariant: duckSpec?.variant,
+      s,
+      bodyY,
+      bodyMat:
         species === 'snow_goose' || species === 'ptarmigan' || species === 'bar_headed_goose'
           ? bodyColor
-          : accentColor
-      );
-      if (side < 0) wm.scale.x = -1;
-      wp.add(wm);
-
-      // Wing speculum / black primary wingtips on waterfowl & pheasants
-      if (isWaterfowl || species === 'bird' || species === 'ptarmigan' || species === 'himalayan_monal') {
-        const specGeo = new THREE.BoxGeometry(0.18 * s, 0.028 * s, 0.09 * s);
-        const specMat =
-          species === 'snow_goose' || species === 'ptarmigan' || species === 'bar_headed_goose'
-            ? buffaloManeMat
-            : isWaterfowl
-              ? turkeyNeckBlueMat
-              : pheasantMat;
-        const spec = new THREE.Mesh(specGeo, specMat);
-        spec.position.set(side * 0.26 * s, 0.005 * s, -0.06 * s);
-        wp.add(spec);
-        targetDisposables.push(specGeo);
-      }
-
-      bodyPivot.add(wp);
-      return wp;
+          : accentColor,
+      accentMat: species === 'snow_goose' || species === 'bar_headed_goose' ? bodyColor : accentColor,
+      darkTipMat: species === 'snow_goose' || species === 'ptarmigan' || species === 'bar_headed_goose' ? buffaloManeMat : hoofMat,
+      speculumMat: isWaterfowl ? turkeyNeckBlueMat : pheasantMat,
+      disposables: targetDisposables,
     });
+    const tailPivot = avianFeathers.tailPivot;
+    bodyPivot.add(tailPivot);
+    const wings = avianFeathers.wings;
+    for (const wp of wings) bodyPivot.add(wp);
 
     // Sculpted Feathered Thigh + Scaled Tarsus + Webbed Duck Feet / 3-Toed Gamebird Claws (Zero CylinderGeometry!)
     const avianLegCurve = new THREE.CatmullRomCurve3([

@@ -10,7 +10,7 @@ import { MaterialLibrary } from './materials';
 import { makeBeveledSlab } from './shopArchitecture';
 import { getHouseUpgrade } from './shopCatalog';
 import { TaxidermyModelFactory } from './wildlife';
-import { buildAllReserveInteriors } from './homeInteriorLayouts';
+import { buildAllReserveInteriors, SunroomZone } from './homeInteriorLayouts';
 
 export type HomeInteractTarget = 'bed' | 'chest' | 'desk' | 'bench' | 'tracker' | 'ledger' | 'door' | null;
 
@@ -24,13 +24,17 @@ export interface BedAnchorInfo {
 export interface HomeObstacle extends TreeObstacle {
   minY?: number;
   maxY?: number;
+  /** Height above floor/base at which a jumping player clears this obstacle cleanly. */
+  jumpClearY?: number;
 }
 
 export interface HomeInteriorSystem {
   group: THREE.Group;
   getBounds: () => { halfW: number; halfD: number; doorX: number; doorZ: number };
+  clampPlayerPos: (playerX: number, playerZ: number) => { x: number; z: number };
+  getCeilingHeightAt: (playerX: number, playerZ: number) => number;
   getBedInfo: () => BedAnchorInfo;
-  getObstacles: (currentY?: number) => HomeObstacle[];
+  getObstacles: (currentY?: number, jumpOffsetY?: number) => HomeObstacle[];
   getWalkableY: (playerX: number, playerZ: number, currentY?: number) => number;
   checkInteraction: (playerX: number, playerZ: number, playerY?: number) => HomeInteractTarget;
   setReserve: (reserveId: ReserveId) => void;
@@ -990,6 +994,10 @@ export function createHomeInteriorSystem(
   let builtMountSig = '';
   let roomHalfW = 3.2;
   let roomHalfD = 3.6;
+  let roomFullHalfW = 3.2;
+  let roomWallH = 2.0;
+  let roomPeakH = 3.15;
+  let roomIsAFrame = false;
   let bedPos = new THREE.Vector3(-1.8, 0, -1.6);
   let bedRotY = 0;
   let bedIsCanopy = false;
@@ -1013,16 +1021,22 @@ export function createHomeInteriorSystem(
   }
 
   interface StaircaseZone {
+    axis?: 'z' | 'x';
     minX: number;
     maxX: number;
     zStart: number;
     zEnd: number;
+    xStart?: number;
+    xEnd?: number;
+    minZ?: number;
+    maxZ?: number;
     yStart: number;
     yEnd: number;
   }
 
   let activeMezzanines: MezzanineZone[] = [];
   let activeStairs: StaircaseZone[] = [];
+  let activeSunrooms: SunroomZone[] = [];
 
   const flameMeshes: THREE.Mesh[] = [];
   const innerFlameMeshes: THREE.Mesh[] = [];
@@ -1050,6 +1064,7 @@ export function createHomeInteriorSystem(
     obstacles = [];
     activeMezzanines = [];
     activeStairs = [];
+    activeSunrooms = [];
     hasBench = false;
     hasTracker = false;
     hasLedger = false;
@@ -1213,177 +1228,171 @@ export function createHomeInteriorSystem(
 
     const width = isThunderhead
       ? level === 1
-        ? 5.8
+        ? 6.8
         : level === 2
-          ? 7.2
+          ? 9.4
           : level === 3
-            ? 11.4
+            ? 13.4
             : level === 4
-              ? 13.0
+              ? 15.8
               : level === 5
-                ? 16.4
+                ? 19.2
                 : level === 6
-                  ? 19.0
-                  : 21.2
+                  ? 22.2
+                  : 25.0
       : isTianShan
         ? level === 1
-          ? 5.8
+          ? 6.8
           : level === 2
-            ? 7.2
+            ? 9.2
             : level === 3
-              ? 11.4
-              : 13.0
+              ? 13.2
+              : 15.6
         : isYukon
           ? level === 1
-            ? 6.0
+            ? 7.0
             : level === 2
-              ? 7.2
+              ? 9.4
               : level === 3
-                ? 11.2
-                : 12.8
+                ? 13.2
+                : 15.4
           : level === 1
-            ? 5.6
+            ? 6.6
             : level === 2
-              ? 7.0
+              ? 9.0
               : level === 3
-                ? 11.0
-                : 12.6;
+                ? 12.8
+                : 15.2;
     const depth = isThunderhead
       ? level === 1
-        ? 6.0
+        ? 6.8
         : level === 2
-          ? 7.4
+          ? 9.0
           : level === 3
-            ? 11.0
+            ? 12.2
             : level === 4
-              ? 12.4
+              ? 14.2
               : level === 5
-                ? 13.2
+                ? 15.4
                 : level === 6
-                  ? 14.0
-                  : 15.0
+                  ? 16.8
+                  : 18.2
       : isTianShan
         ? level === 1
-          ? 6.0
+          ? 6.6
           : level === 2
-            ? 7.4
+            ? 8.8
             : level === 3
-              ? 10.8
-              : 12.2
+              ? 11.8
+              : 14.0
         : isYukon
           ? level === 1
-            ? 6.2
+            ? 6.8
             : level === 2
-              ? 7.4
+              ? 9.0
               : level === 3
-                ? 10.8
-                : 12.2
+                ? 12.0
+                : 14.0
           : level === 1
-            ? 5.8
+            ? 6.4
             : level === 2
-              ? 7.2
+              ? 8.8
               : level === 3
-                ? 10.6
-                : 12.0;
+                ? 11.8
+                : 13.8;
     const wallH = isThunderhead
       ? level === 1
-        ? 2.05
+        ? 2.6
         : level === 2
-          ? 2.55
+          ? 4.7
           : level === 3
-            ? 4.2
+            ? 5.0
             : level === 4
-              ? 4.55
+              ? 5.15
               : level === 5
-                ? 4.75
+                ? 5.25
                 : level === 6
-                  ? 4.9
-                  : 5.1
+                  ? 5.4
+                  : 5.55
       : isTianShan
         ? level === 1
-          ? 2.05
+          ? 2.6
           : level === 2
-            ? 2.55
+            ? 4.65
             : level === 3
-              ? 4.15
-              : 4.55
+              ? 4.9
+              : 5.15
         : isYukon
           ? level === 1
-            ? 2.0
+            ? 2.55
             : level === 2
-              ? 2.5
+              ? 4.7
               : level === 3
-                ? 4.2
-                : 4.55
+                ? 4.95
+                : 5.1
           : level === 1
-            ? 2.0
+            ? 2.55
             : level === 2
-              ? 2.5
+              ? 4.6
               : level === 3
-                ? 4.15
-                : 4.5;
+                ? 4.9
+                : 5.1;
     const peakH = isThunderhead
       ? level === 1
-        ? 3.2
+        ? 3.95
         : level === 2
-          ? 3.95
+          ? 6.85
           : level === 3
-            ? 6.45
+            ? 7.45
             : level === 4
-              ? 7.05
+              ? 7.95
               : level === 5
-                ? 7.3
+                ? 8.05
                 : level === 6
-                  ? 7.6
-                  : 8.0
+                  ? 8.3
+                  : 8.6
       : isTianShan
         ? level === 1
-          ? 3.15
+          ? 3.9
           : level === 2
-            ? 3.95
+            ? 6.75
             : level === 3
-              ? 6.35
-              : 6.95
+              ? 7.35
+              : 7.85
         : isYukon
           ? level === 1
-            ? 3.2
+            ? 3.9
             : level === 2
-              ? 4.05
+              ? 7.05
               : level === 3
-                ? 6.4
-                : 7.0
+                ? 7.4
+                : 7.8
           : level === 1
-            ? 3.15
+            ? 3.85
             : level === 2
-              ? 3.9
+              ? 6.65
               : level === 3
-                ? 6.3
-                : 6.85;
+                ? 7.25
+                : 7.75;
 
-    roomHalfW =
-      isTianShan && level === 2
-        ? 4.25
-        : isYukon && level === 1
-          ? 3.75
-          : width * 0.46;
-    roomHalfD =
-      isTianShan && level === 2
-        ? 4.25
-        : isYukon && level === 1
-          ? 3.75
-          : depth * 0.45;
     const hw = width * 0.5;
     const hd = depth * 0.5;
+    roomHalfW = hw - 0.52;
+    roomHalfD = hd - 0.52;
+    roomFullHalfW = hw;
+    roomWallH = wallH;
+    roomPeakH = peakH;
+    roomIsAFrame = false;
 
-    // 1. Floor Platform (Octagonal deck for Yukon Lv1 Dome, Circular tile for Safari Lv2 Rondavel, plank/tile for others)
-    if (isTianShan && level === 2) {
+    // 1. Floor Platform (Unified rectangular/square base — custom wing floors & sunrooms built in houseInteriorsRebuilt)
+    if (false) {
       const rondavelFloorGeo = new THREE.CylinderGeometry(5.15, 5.25, 0.16, 28);
       const rFloor = new THREE.Mesh(rondavelFloorGeo, safariFloorMat);
       rFloor.position.y = -0.08;
       rFloor.receiveShadow = true;
       roomContent.add(rFloor);
       levelDisposables.push(rondavelFloorGeo);
-    } else if (isYukon && level === 1) {
+    } else if (false) {
       const domeFloorGeo = new THREE.CylinderGeometry(4.65, 4.75, 0.16, 8);
       domeFloorGeo.rotateY(Math.PI / 8);
       const dFloor = new THREE.Mesh(domeFloorGeo, materials.frostTimber);
@@ -3381,6 +3390,7 @@ export function createHomeInteriorSystem(
       obstacles,
       activeMezzanines,
       activeStairs,
+      activeSunrooms,
       windowMeshes,
       emberMeshes,
       flameMeshes,
@@ -3473,12 +3483,24 @@ export function createHomeInteriorSystem(
       obj.position.set(slot.x, slot.y, slot.z);
       obj.rotation.y = slot.rotY;
       roomContent.add(obj);
+      const riserPad = slot.riserH ?? 0;
+      if (riserPad > 0.005) {
+        const riserH = riserPad + 0.004;
+        const riserGeo = new THREE.CylinderGeometry(0.61, 0.64, riserH, 16);
+        const riserMesh = new THREE.Mesh(riserGeo, darkWalnutMat);
+        riserMesh.position.set(slot.x, slot.y - riserPad + riserH * 0.5, slot.z);
+        riserMesh.receiveShadow = true;
+        riserMesh.castShadow = true;
+        roomContent.add(riserMesh);
+        levelDisposables.push(riserGeo);
+      }
       obstacles.push({
         x: slot.x,
         z: slot.z,
         radius: 0.62,
         minY: slot.y - 0.2,
         maxY: slot.y + 1.8,
+        jumpClearY: slot.y + 0.42,
       });
     }
   };
@@ -3494,29 +3516,104 @@ export function createHomeInteriorSystem(
       doorX: doorPos.x,
       doorZ: doorPos.z,
     }),
+    clampPlayerPos: (playerX: number, playerZ: number) => {
+      const clampMain = (x: number, z: number) => ({
+        x: THREE.MathUtils.clamp(x, -roomHalfW, roomHalfW),
+        z: THREE.MathUtils.clamp(z, -roomHalfD, roomHalfD),
+      });
+      if (activeSunrooms.length === 0) return clampMain(playerX, playerZ);
+
+      // Union of: (1) Main Room box, (2) Sunroom Archway corridor, (3) Octagonal Sunroom disk
+      const sr = activeSunrooms[0];
+      const inMain =
+        playerX >= -roomHalfW &&
+        playerX <= roomHalfW &&
+        playerZ >= -roomHalfD &&
+        playerZ <= roomHalfD;
+      if (inMain) return { x: playerX, z: playerZ };
+
+      const corrMinX = roomHalfW - 0.12;
+      const corrMaxX = sr.cx + 0.25;
+      const corrHalfW = Math.max(0.55, sr.doorHalfW - 0.36);
+      const inCorr =
+        playerX >= corrMinX &&
+        playerX <= corrMaxX &&
+        Math.abs(playerZ - sr.doorZ) <= corrHalfW;
+      if (inCorr) return { x: playerX, z: playerZ };
+
+      const srMaxR = Math.max(1.0, sr.radius - 0.52);
+      const dxS = playerX - sr.cx;
+      const dzS = playerZ - sr.cz;
+      const dS = Math.hypot(dxS, dzS);
+      if (dS <= srMaxR && playerX >= roomFullHalfW - 0.25) {
+        return { x: playerX, z: playerZ };
+      }
+
+      // Project onto nearest valid point across all 3 regions for silky-smooth sliding
+      const cMain = clampMain(playerX, playerZ);
+      const cCorr = {
+        x: THREE.MathUtils.clamp(playerX, corrMinX, corrMaxX),
+        z: THREE.MathUtils.clamp(playerZ, sr.doorZ - corrHalfW, sr.doorZ + corrHalfW),
+      };
+      const invS = dS > 0.001 ? srMaxR / dS : 0;
+      const cDisk = {
+        x: Math.max(roomFullHalfW - 0.2, dS > srMaxR ? sr.cx + dxS * invS : playerX),
+        z: dS > srMaxR ? sr.cz + dzS * invS : playerZ,
+      };
+      const dMain = Math.hypot(playerX - cMain.x, playerZ - cMain.z);
+      const dCorr = Math.hypot(playerX - cCorr.x, playerZ - cCorr.z);
+      const dDisk = Math.hypot(playerX - cDisk.x, playerZ - cDisk.z);
+      if (dCorr <= dMain && dCorr <= dDisk) return cCorr;
+      if (dDisk <= dMain) return cDisk;
+      return cMain;
+    },
+    getCeilingHeightAt: (playerX: number, playerZ: number) => {
+      for (const sr of activeSunrooms) {
+        if (playerX > roomFullHalfW - 0.15) {
+          const d = Math.hypot(playerX - sr.cx, playerZ - sr.cz);
+          const t = Math.min(1, d / Math.max(0.5, sr.radius));
+          return Math.max(2.1, THREE.MathUtils.lerp(sr.roofPeakY, sr.roofBaseY, t));
+        }
+      }
+      const t = Math.min(1, Math.abs(playerX) / Math.max(0.5, roomFullHalfW));
+      const eaveH = roomIsAFrame ? 0.6 : roomWallH;
+      return Math.max(1.9, THREE.MathUtils.lerp(roomPeakH, eaveH, t));
+    },
     getBedInfo: () => ({
       x: bedPos.x,
       z: bedPos.z,
       rotY: bedRotY,
       isCanopy: bedIsCanopy,
     }),
-    getObstacles: (currentY?: number) => {
+    getObstacles: (currentY?: number, jumpOffsetY = 0) => {
       if (currentY === undefined) return obstacles;
+      const effectiveY = currentY + Math.max(0, jumpOffsetY);
       return obstacles.filter((obs) => {
         if (obs.minY !== undefined && currentY < obs.minY) return false;
         if (obs.maxY !== undefined && currentY > obs.maxY) return false;
+        if (obs.jumpClearY !== undefined && jumpOffsetY > 0 && effectiveY >= obs.jumpClearY) {
+          return false;
+        }
         return true;
       });
     },
     getWalkableY: (playerX: number, playerZ: number, currentY = 0) => {
       for (const s of activeStairs) {
-        if (playerX >= s.minX && playerX <= s.maxX) {
+        if (s.axis === 'x' && s.xStart !== undefined && s.xEnd !== undefined) {
+          const zMin = s.minZ ?? Math.min(s.zStart, s.zEnd);
+          const zMax = s.maxZ ?? Math.max(s.zStart, s.zEnd);
+          const xMin = Math.min(s.xStart, s.xEnd);
+          const xMax = Math.max(s.xStart, s.xEnd);
+          if (playerZ >= zMin && playerZ <= zMax && playerX >= xMin && playerX <= xMax) {
+            const t = THREE.MathUtils.clamp((playerX - s.xStart) / (s.xEnd - s.xStart), 0, 1);
+            return THREE.MathUtils.lerp(s.yStart, s.yEnd, t);
+          }
+        } else if (playerX >= s.minX && playerX <= s.maxX) {
           const zMin = Math.min(s.zStart, s.zEnd);
           const zMax = Math.max(s.zStart, s.zEnd);
           if (playerZ >= zMin && playerZ <= zMax) {
-            const t = (playerZ - s.zStart) / (s.zEnd - s.zStart);
-            const clampedT = THREE.MathUtils.clamp(t, 0, 1);
-            return THREE.MathUtils.lerp(s.yStart, s.yEnd, clampedT);
+            const t = THREE.MathUtils.clamp((playerZ - s.zStart) / (s.zEnd - s.zStart), 0, 1);
+            return THREE.MathUtils.lerp(s.yStart, s.yEnd, t);
           }
         }
       }
@@ -3525,6 +3622,14 @@ export function createHomeInteriorSystem(
           if (currentY > m.floorY * 0.45) {
             return m.floorY;
           }
+        }
+      }
+      for (const sr of activeSunrooms) {
+        if (
+          playerX > roomFullHalfW - 0.15 &&
+          Math.hypot(playerX - sr.cx, playerZ - sr.cz) <= sr.radius
+        ) {
+          return sr.floorY;
         }
       }
       return 0;

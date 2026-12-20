@@ -20,6 +20,7 @@ import {
   makeWindowAssembly,
   makeWovenWallTapestry,
 } from './interiorDecor';
+import { buildRebuiltReserveInterior } from './houseInteriorsRebuilt';
 
 export interface MountSlot {
   x: number;
@@ -27,6 +28,8 @@ export interface MountSlot {
   z: number;
   rotY: number;
   standPost?: boolean;
+  /** Optional height of a dark walnut riser pad directly beneath this pedestal (prevents mezzanine pedestals from projecting pillars to y=0). */
+  riserH?: number;
 }
 
 export interface MezzanineZone {
@@ -38,12 +41,28 @@ export interface MezzanineZone {
 }
 
 export interface StaircaseZone {
+  axis?: 'z' | 'x';
   minX: number;
   maxX: number;
   zStart: number;
   zEnd: number;
+  xStart?: number;
+  xEnd?: number;
+  minZ?: number;
+  maxZ?: number;
   yStart: number;
   yEnd: number;
+}
+
+export interface SunroomZone {
+  cx: number;
+  cz: number;
+  radius: number;
+  doorZ: number;
+  doorHalfW: number;
+  floorY: number;
+  roofBaseY: number;
+  roofPeakY: number;
 }
 
 export interface InteriorLayoutContext {
@@ -61,6 +80,7 @@ export interface InteriorLayoutContext {
   obstacles: HomeObstacle[];
   activeMezzanines: MezzanineZone[];
   activeStairs: StaircaseZone[];
+  activeSunrooms: SunroomZone[];
   windowMeshes: THREE.Mesh[];
   emberMeshes: THREE.Mesh[];
   flameMeshes: THREE.Mesh[];
@@ -130,6 +150,7 @@ export interface InteriorLayoutResult {
 }
 
 export function buildAllReserveInteriors(ctx: InteriorLayoutContext): InteriorLayoutResult {
+  return buildRebuiltReserveInterior(ctx);
   const {
     reserveId,
     level,

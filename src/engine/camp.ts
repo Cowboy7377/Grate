@@ -4,6 +4,7 @@ import { CampStationId, CarriedCarcass, PlacedMount, ReserveId } from '../types/
 import { TreeObstacle } from './environment';
 import { MaterialLibrary } from './materials';
 import { mergeStaticGroupMeshes } from './meshMerge';
+import { buildReserveHouseExterior } from './houseExteriors';
 import { getReserveMaxHouseLevel } from './reserves';
 import {
   buildEnclosedGableRoof,
@@ -160,23 +161,30 @@ export function buildEmptyWallPlaqueMesh(
 ): THREE.Group {
   const g = new THREE.Group();
   const plaqueGeo = makeShieldPlaqueGeo();
+  plaqueGeo.scale(0.9, 0.9, 0.85);
   const plaque = new THREE.Mesh(plaqueGeo, materials.cedarWood);
   plaque.castShadow = true;
   g.add(plaque);
   disposables.push(plaqueGeo);
 
-  g.add(makePerchShelfMesh(materials, disposables));
+  // Subtle recessed inner brass border inlay for an ordered museum-gallery frame look
+  const innerGeo = new THREE.BoxGeometry(0.32, 0.42, 0.012);
+  const innerMat = new THREE.MeshStandardMaterial({ color: 0x3b281b, roughness: 0.78, metalness: 0.08 });
+  const inner = new THREE.Mesh(innerGeo, innerMat);
+  inner.position.set(0, 0.02, 0.036);
+  g.add(inner);
+  disposables.push(innerGeo, innerMat);
 
   const hookCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.05, 0.045),
-    new THREE.Vector3(0, 0.02, 0.1),
-    new THREE.Vector3(0, 0.075, 0.12),
+    new THREE.Vector3(0, 0.06, 0.042),
+    new THREE.Vector3(0, 0.03, 0.088),
+    new THREE.Vector3(0, 0.078, 0.104),
   ]);
-  const hookGeo = new THREE.TubeGeometry(hookCurve, 6, 0.011, 6, false);
+  const hookGeo = new THREE.TubeGeometry(hookCurve, 6, 0.0085, 6, false);
   g.add(new THREE.Mesh(hookGeo, materials.brassAccent));
   disposables.push(hookGeo);
 
-  g.add(makeNameplateMesh(materials, disposables, -0.145, 0.378));
+  g.add(makeNameplateMesh(materials, disposables, -0.14, 0.34));
 
   if (withStandPost) {
     const postCurve = new THREE.CatmullRomCurve3([
@@ -213,18 +221,26 @@ export function buildEmptyFloorPedestalMesh(
   disposables.push(pedGeo);
 
   const turfGeo = makePlinthTopGeo();
-  const turf = new THREE.Mesh(turfGeo, materials.oakBark);
+  const topMat = new THREE.MeshStandardMaterial({ color: 0x3a322a, roughness: 0.9, metalness: 0.05 });
+  const turf = new THREE.Mesh(turfGeo, topMat);
   turf.position.y = 0.184;
   turf.receiveShadow = true;
   g.add(turf);
-  disposables.push(turfGeo);
+  disposables.push(turfGeo, topMat);
 
-  const inlayGeo = new THREE.TorusGeometry(0.485, 0.012, 6, 20);
+  const inlayGeo = new THREE.TorusGeometry(0.485, 0.011, 6, 20);
   inlayGeo.rotateX(Math.PI / 2);
   const inlay = new THREE.Mesh(inlayGeo, materials.brassAccent);
-  inlay.position.y = 0.186;
+  inlay.position.y = 0.187;
   g.add(inlay);
   disposables.push(inlayGeo);
+
+  const baseTrimGeo = new THREE.TorusGeometry(0.56, 0.014, 6, 24);
+  baseTrimGeo.rotateX(Math.PI / 2);
+  const baseTrim = new THREE.Mesh(baseTrimGeo, materials.brassAccent);
+  baseTrim.position.y = 0.018;
+  g.add(baseTrim);
+  disposables.push(baseTrimGeo);
 
   g.add(makeNameplateMesh(materials, disposables, 0.095, 0.528));
   return g;
@@ -3179,7 +3195,7 @@ export function createCampSystem(
   houseHolder.position.set(hx, 0, hz);
   houseHolder.rotation.y = Math.atan2(-hx, -hz);
   root.add(houseHolder);
-  stationAnchors.push({ id: 'house', x: camp.x + hx, z: camp.z + hz, interactRadius: isThunderhead ? 9.8 : 8.6 });
+  stationAnchors.push({ id: 'house', x: camp.x + hx, z: camp.z + hz, interactRadius: isThunderhead ? 11.4 : 9.4 });
   obstacles.push({ x: camp.x + hx, z: camp.z + hz, radius: isThunderhead ? 5.6 : 4.6 });
 
   let builtHouseLevel = 1;
@@ -4695,28 +4711,9 @@ export function createCampSystem(
     if (houseLoadStarted.has(clampedLevel)) return;
     houseLoadStarted.add(clampedLevel);
 
-    if (isThunderhead) {
-      const wrapper = buildThunderheadHouseExterior(clampedLevel);
-      mergeStaticGroupMeshes(wrapper, houseDisposables);
-      collectDisposables(wrapper);
-      wrapper.visible = clampedLevel === builtHouseLevel;
-      houseModels.set(clampedLevel, wrapper);
-      houseHolder.add(wrapper);
-      return;
-    }
-
-    if (isTianShan) {
-      const wrapper = buildTianShanHouseExterior(clampedLevel);
-      mergeStaticGroupMeshes(wrapper, houseDisposables);
-      collectDisposables(wrapper);
-      wrapper.visible = clampedLevel === builtHouseLevel;
-      houseModels.set(clampedLevel, wrapper);
-      houseHolder.add(wrapper);
-      return;
-    }
-
-    if (isYukon) {
-      const wrapper = buildYukonHouseExterior(clampedLevel);
+    // Rebuild ALL 18 house exteriors procedurally; keep ONLY Timberline Reserve Lv 1 (/1.glb) unchanged!
+    if (isThunderhead || isTianShan || isYukon || clampedLevel >= 2) {
+      const wrapper = buildReserveHouseExterior(reserveId, clampedLevel, houseDisposables);
       mergeStaticGroupMeshes(wrapper, houseDisposables);
       collectDisposables(wrapper);
       wrapper.visible = clampedLevel === builtHouseLevel;

@@ -310,6 +310,7 @@ export class HuntingEngine {
   private jumpOffsetY = 0;
   private jumpVelY = 0;
   private landDip = 0;
+  private justLandedInsideHome = false;
   private bobPhase = 0;
   private health = 100;
   private maxHealth = 100;
@@ -3026,6 +3027,7 @@ export class HuntingEngine {
     this.jumpOffsetY = 0;
     this.jumpVelY = 0;
     this.landDip = 0;
+    this.justLandedInsideHome = false;
 
     this.audio.playScopeClick();
     const msg = 'Lying down on bed to sleep until morning...';
@@ -3181,7 +3183,7 @@ export class HuntingEngine {
       if (this.stance !== 'standing') {
         this.stance = 'standing';
       }
-      this.jumpVelY = 6.35;
+      this.jumpVelY = this.insideHome ? 7.55 : 6.35;
       this.audio.playFootstep('standing', 0.95);
     }
   }
@@ -4245,19 +4247,37 @@ export class HuntingEngine {
         this.audio.playFootstep(this.stance, moveMag * 0.6);
       }
 
-      for (const obs of this.homeInterior.getObstacles(this.playerPos.y)) {
+      const moveLen = _moveVec.length();
+      const moveDirX = moveLen > 0.05 ? _moveVec.x / moveLen : _forward.x;
+      const moveDirZ = moveLen > 0.05 ? _moveVec.z / moveLen : _forward.z;
+
+      for (const obs of this.homeInterior.getObstacles(this.playerPos.y, this.jumpOffsetY)) {
         const dx = this.playerPos.x - obs.x;
         const dz = this.playerPos.z - obs.z;
         const d = Math.hypot(dx, dz);
         const minD = obs.radius + 0.45;
-        if (d < minD && d > 0.001) {
-          this.playerPos.x = obs.x + (dx / d) * minD;
-          this.playerPos.z = obs.z + (dz / d) * minD;
+        if (d < minD) {
+          if (
+            obs.jumpClearY !== undefined &&
+            this.justLandedInsideHome &&
+            (d <= 0.001 || (moveLen > 0.05 && dx * moveDirX + dz * moveDirZ < 0))
+          ) {
+            // Bias touchdown push-out forward so landing on a cleared mount never snaps back
+            this.playerPos.x = obs.x + moveDirX * minD;
+            this.playerPos.z = obs.z + moveDirZ * minD;
+          } else if (d > 0.001) {
+            this.playerPos.x = obs.x + (dx / d) * minD;
+            this.playerPos.z = obs.z + (dz / d) * minD;
+          } else {
+            this.playerPos.x = obs.x + moveDirX * minD;
+            this.playerPos.z = obs.z + moveDirZ * minD;
+          }
         }
       }
-      const b = this.homeInterior.getBounds();
-      this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x, -b.halfW, b.halfW);
-      this.playerPos.z = THREE.MathUtils.clamp(this.playerPos.z, -b.halfD, b.halfD);
+      this.justLandedInsideHome = false;
+      const clamped = this.homeInterior.clampPlayerPos(this.playerPos.x, this.playerPos.z);
+      this.playerPos.x = clamped.x;
+      this.playerPos.z = clamped.z;
       const targetY = this.homeInterior.getWalkableY(
         this.playerPos.x,
         this.playerPos.z,
@@ -4555,6 +4575,7 @@ export class HuntingEngine {
           const impact = Math.abs(this.jumpVelY);
           this.jumpOffsetY = 0;
           this.jumpVelY = 0;
+          this.justLandedInsideHome = this.insideHome;
           this.landDip = THREE.MathUtils.clamp(impact * 0.015, 0.025, 0.11);
           if (this.isInWater) {
             this.audio.playWaterSplash(false);
@@ -4571,6 +4592,7 @@ export class HuntingEngine {
       this.jumpOffsetY = 0;
       this.jumpVelY = 0;
       this.landDip = 0;
+      this.justLandedInsideHome = false;
     }
 
     // Dynamic walk / sprint / swim camera headbob + slight stride roll
@@ -4630,11 +4652,13 @@ export class HuntingEngine {
     const swayX = Math.sin(elapsed * 1.6) * 0.0028 * swayMult;
     const swayY = Math.cos(elapsed * 2.3) * 0.0034 * swayMult;
 
-    this.camera.position.set(
-      this.playerPos.x,
-      this.playerPos.y + this.eyeHeight + this.jumpOffsetY - this.landDip + camBobY,
-      this.playerPos.z
-    );
+    let camY = this.playerPos.y + this.eyeHeight + this.jumpOffsetY - this.landDip + camBobY;
+    if (this.insideHome) {
+      const ceilY = this.homeInterior.getCeilingHeightAt(this.playerPos.x, this.playerPos.z);
+      const standingCamY = this.playerPos.y + this.eyeHeight;
+      camY = Math.min(camY, Math.max(standingCamY, ceilY - 0.18));
+    }
+    this.camera.position.set(this.playerPos.x, camY, this.playerPos.z);
     this.camera.rotation.y = this.yaw + swayX;
     this.camera.rotation.x = this.pitch + swayY - this.landDip * 0.25;
     this.camera.rotation.z = this.isSleeping ? sleepRoll : camBobRoll;
