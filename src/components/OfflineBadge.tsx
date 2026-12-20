@@ -42,7 +42,7 @@ export const PWAInstallButton: React.FC = () => {
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#9BB09F]">
                 1. Tap the <strong>Share</strong> button in Safari.<br />
-                2. Select <strong>Add to Home Screen</strong> to launch Timberline Reserve offline.
+                2. Select <strong>Add to Home Screen</strong> to launch Hunter offline.
               </p>
               <button
                 type="button"

@@ -101,55 +101,63 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
-            <p
-              className={`flex items-center gap-1.5 font-medium tracking-wide ${
-                isPhone ? 'text-[11px]' : 'text-xs'
-              } ${
-                isYukon
-                  ? 'text-[#7FB3D5]'
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <img
+              src="/pwa-192x192.png"
+              alt="Hunter deer icon"
+              referrerPolicy="no-referrer"
+              className={`shrink-0 rounded-xl border border-[#D49B35]/40 bg-[#0E1913] object-cover shadow-lg ${
+                isPhoneLandscape ? 'h-10 w-10' : isPhone ? 'h-12 w-12' : 'h-16 w-16'
+              }`}
+            />
+            <div className="min-w-0 flex-1">
+              <p
+                className={`flex items-center gap-1.5 font-medium tracking-wide ${
+                  isPhone ? 'text-[11px]' : 'text-xs'
+                } ${
+                  isYukon
+                    ? 'text-[#7FB3D5]'
+                    : isTianShan
+                      ? 'text-[#3A9D6A]'
+                      : isThunderhead
+                        ? 'text-[#E2A944]'
+                        : 'text-[#D49B35]'
+                }`}
+              >
+                <Globe2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {activeReserve.name} · {activeReserve.region}
+                </span>
+              </p>
+              <h1
+                className={`mt-0.5 font-display font-bold tracking-tight text-[#F2EFE9] ${
+                  isPhoneLandscape
+                    ? 'text-xl'
+                    : isPhone
+                      ? 'text-2xl'
+                      : 'mt-0.5 text-4xl sm:text-5xl'
+                }`}
+              >
+                Hunter
+              </h1>
+              <p
+                className={`max-w-2xl leading-relaxed text-[#9BB09F] ${
+                  isPhoneLandscape
+                    ? 'mt-0.5 line-clamp-1 text-[11px]'
+                    : isPhone
+                      ? 'mt-1 line-clamp-2 text-[11px]'
+                      : 'mt-2 text-xs sm:text-sm'
+                }`}
+              >
+                {isYukon
+                  ? 'Explore frozen kettle lakes, black spruce taiga, and basalt glacier peaks. Hunt Giant Moose, Tundra Muskox, Polar Bear, Stone\'s Sheep, Wolverine, Lynx, and Arctic birds for Yukon Nuggets — non-native firearms fail on vital hits until you forge Yukon cold-bore steel.'
                   : isTianShan
-                    ? 'text-[#3A9D6A]'
+                    ? 'Roam golden steppe plains, lush mainland bamboo groves, and snowy celestial peaks. Track Cape Buffalo, Gemsbok (Oryx), Marco Polo Sheep, Snow Leopard, Siberian Ibex, Moon Bear, Red Panda, and Peafowl for Silk Shillings — non-native guns lose 60% power and fail on vital hits.'
                     : isThunderhead
-                      ? 'text-[#E2A944]'
-                      : 'text-[#D49B35]'
-              }`}
-            >
-              <Globe2 className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">
-                {isPhone
-                  ? activeReserve.region
-                  : `Offline 3D Wilderness Simulation · ${activeReserve.region}`}
-              </span>
-            </p>
-            <h1
-              className={`mt-0.5 font-display font-bold tracking-tight text-[#F2EFE9] ${
-                isPhoneLandscape
-                  ? 'text-xl'
-                  : isPhone
-                    ? 'text-2xl'
-                    : 'mt-1 text-4xl sm:text-5xl'
-              }`}
-            >
-              {activeReserve.name}
-            </h1>
-            <p
-              className={`max-w-2xl leading-relaxed text-[#9BB09F] ${
-                isPhoneLandscape
-                  ? 'mt-0.5 line-clamp-1 text-[11px]'
-                  : isPhone
-                    ? 'mt-1 line-clamp-2 text-[11px]'
-                    : 'mt-2 text-xs sm:text-sm'
-              }`}
-            >
-              {isYukon
-                ? 'Explore frozen kettle lakes, black spruce taiga, and basalt glacier peaks. Hunt Giant Moose, Tundra Muskox, Polar Bear, Stone\'s Sheep, Wolverine, Lynx, and Arctic birds for Yukon Nuggets — non-native firearms fail on vital hits until you forge Yukon cold-bore steel.'
-                : isTianShan
-                  ? 'Roam golden steppe plains, lush mainland bamboo groves, and snowy celestial peaks. Track Cape Buffalo, Gemsbok (Oryx), Marco Polo Sheep, Snow Leopard, Siberian Ibex, Moon Bear, Red Panda, and Peafowl for Silk Shillings — non-native guns lose 60% power and fail on vital hits.'
-                  : isThunderhead
-                    ? 'Sovereign mountain crater featuring a giant central lake, 3 river valleys, 7-level mountain mansions, watchtowers with telescopes, 5 vehicle types, and northern lights at night. Requires Max House (Lv 4) in Timberline, Yukon, & Africa + 1000 DC, 1000 YN, 1000 SS.'
-                    : 'Stalk Plains Buffalo, Elk, Red Deer, Dall & Bighorn Sheep, Cougar, Grizzly, Whitetail, Turkeys, and 6 Ducks across a live 5-minute day / 5-minute night valley for Dawn Coins — forge or carry native Timberline firearms for vital shots.'}
-            </p>
+                      ? 'Sovereign mountain crater featuring a giant central lake, 3 river valleys, 7-level mountain mansions, watchtowers with telescopes, 5 vehicle types, and northern lights at night. Requires Max House (Lv 4) in Timberline, Yukon, & Africa + 1000 DC, 1000 YN, 1000 SS.'
+                      : 'Stalk Plains Buffalo, Elk, Red Deer, Dall & Bighorn Sheep, Cougar, Grizzly, Whitetail, Turkeys, and 6 Ducks across a live 5-minute day / 5-minute night valley for Dawn Coins — forge or carry native Timberline firearms for vital shots.'}
+              </p>
+            </div>
           </div>
           <PWAInstallButton />
         </div>

@@ -17,8 +17,15 @@ import { SPECIES_ECONOMY } from './shopCatalog';
 import {
   buildExpressiveEye,
   buildLayeredAvianWingsAndTail,
+  buildSculptedAvianBody,
+  buildSculptedAvianFoot,
+  buildSculptedAvianHeadAndBeak,
+  buildSculptedQuadrupedFoot,
   buildSculptedQuadrupedHead,
   buildSculptedQuadrupedTorso,
+  getFeatherBumpMap,
+  getFurBumpMap,
+  getHornBumpMap,
   getQuadrupedArchetype,
 } from './animalSculpt';
 import { THUNDERHEAD_WATCHTOWERS } from './watchtowersData';
@@ -286,37 +293,93 @@ function createLoftedCurveGeometry(
   return geo;
 }
 
+function paintOrganicFurLayer(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  streak1: string,
+  streak2: string,
+  count: number
+): void {
+  // Subtle organic undercoat mottling so flanks never look like flat uniform plastic
+  for (let i = 0; i < 95; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = 18 + Math.random() * 44;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const col = i % 2 === 0 ? streak1 : streak2;
+    g.addColorStop(0, col);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Curved directional guard-hair strands with tapered tips
+  ctx.lineCap = 'round';
+  for (let i = 0; i < count; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const len = 10 + Math.random() * 20;
+    const drift = (Math.random() - 0.5) * 6;
+    ctx.strokeStyle = Math.random() > 0.48 ? streak1 : streak2;
+    ctx.lineWidth = 0.9 + Math.random() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + drift * 0.45, y + len * 0.52, x + drift, y + len);
+    ctx.stroke();
+    if (y + len > size) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - size);
+      ctx.quadraticCurveTo(x + drift * 0.45, y - size + len * 0.52, x + drift, y - size + len);
+      ctx.stroke();
+    }
+  }
+}
+
 function makeFurMaterial(
   baseHex: string,
   streak1: string,
   streak2: string,
   roughness = 0.85,
   disposables?: Array<{ dispose: () => void }>
-): THREE.MeshStandardMaterial {
+): THREE.MeshPhysicalMaterial {
+  const size = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2800; i++) {
-    ctx.fillStyle = Math.random() > 0.5 ? streak1 : streak2;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 6 + Math.random() * 8);
-  }
+  ctx.fillRect(0, 0, size, size);
+  paintOrganicFurLayer(ctx, size, streak1, streak2, 5200);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness, metalness: 0.02 });
+
+  const sheenCol = new THREE.Color(baseHex).lerp(new THREE.Color('#efe7d8'), 0.45);
+  const mat = new THREE.MeshPhysicalMaterial({
+    map: tex,
+    bumpMap: getFurBumpMap(),
+    bumpScale: 0.018,
+    roughness,
+    metalness: 0.02,
+    sheen: 0.34,
+    sheenRoughness: 0.72,
+    sheenColor: sheenCol,
+  });
   disposables?.push(tex, mat);
   return mat;
 }
 
 /**
- * Generates UV-mapped animal torso fur/feather coats tuned to createLoftedCurveGeometry:
+ * Generates high-resolution 512×512 UV-mapped animal torso fur/feather coats tuned to createLoftedCurveGeometry:
  * u=0..1 wraps around body (u=0/1 is dorsal spine, u=0.5 is belly),
- * y_canvas=255 (v=0) is rump/tail, y_canvas=0 (v=1) is shoulders/chest.
+ * y_canvas=511 (v=0) is rump/tail, y_canvas=0 (v=1) is shoulders/chest.
  */
 function makeMarkedTorsoMaterial(
   opts: {
@@ -331,87 +394,113 @@ function makeMarkedTorsoMaterial(
     scallopedFeathers?: boolean;
   },
   disposables: Array<{ dispose: () => void }>
-): THREE.MeshStandardMaterial {
+): THREE.MeshPhysicalMaterial {
+  const size = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = opts.baseHex;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, size, size);
 
   // Dorsal spine saddle (left/right edges u≈0 and u≈1)
   if (opts.dorsalHex) {
-    const dL = ctx.createLinearGradient(0, 0, 62, 0);
+    const dL = ctx.createLinearGradient(0, 0, 128, 0);
     dL.addColorStop(0, opts.dorsalHex);
     dL.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = dL;
-    ctx.fillRect(0, 0, 62, 256);
+    ctx.fillRect(0, 0, 128, size);
 
-    const dR = ctx.createLinearGradient(256, 0, 194, 0);
+    const dR = ctx.createLinearGradient(size, 0, size - 128, 0);
     dR.addColorStop(0, opts.dorsalHex);
     dR.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = dR;
-    ctx.fillRect(194, 0, 62, 256);
+    ctx.fillRect(size - 128, 0, 128, size);
   }
 
-  // Pale belly shading centered around u=0.5 (x=128)
+  // Pale belly shading centered around u=0.5 (x=256)
   if (opts.bellyHex) {
-    const bGrad = ctx.createLinearGradient(74, 0, 182, 0);
+    const bGrad = ctx.createLinearGradient(144, 0, 368, 0);
     bGrad.addColorStop(0, 'rgba(0,0,0,0)');
     bGrad.addColorStop(0.28, opts.bellyHex);
     bGrad.addColorStop(0.5, opts.bellyHex);
     bGrad.addColorStop(0.72, opts.bellyHex);
     bGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = bGrad;
-    ctx.fillRect(74, 16, 108, 224);
+    ctx.fillRect(144, 24, 224, size - 48);
   }
 
-  // Shoulder / neck cape gradient near front (y=0..98)
+  // Shoulder / neck cape gradient near front (y=0..216)
   if (opts.shoulderHex) {
-    const sGrad = ctx.createLinearGradient(0, 0, 0, 108);
+    const sGrad = ctx.createLinearGradient(0, 0, 0, 216);
     sGrad.addColorStop(0, opts.shoulderHex);
-    sGrad.addColorStop(0.6, opts.shoulderHex);
+    sGrad.addColorStop(0.58, opts.shoulderHex);
     sGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sGrad;
-    ctx.fillRect(0, 0, 256, 108);
+    ctx.fillRect(0, 0, size, 216);
   }
 
-  // Crisp rump patch near tail (y=198..256)
+  // Crisp rump patch near tail (y=384..512)
   if (opts.rumpHex) {
-    const rGrad = ctx.createLinearGradient(0, 256, 0, 192);
+    const rGrad = ctx.createLinearGradient(0, size, 0, 384);
     rGrad.addColorStop(0, opts.rumpHex);
     rGrad.addColorStop(0.65, opts.rumpHex);
     rGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = rGrad;
-    ctx.fillRect(0, 192, 256, 64);
+    ctx.fillRect(0, 384, size, 128);
   }
 
   if (opts.scallopedFeathers) {
-    ctx.strokeStyle = opts.streak1;
-    ctx.lineWidth = 2;
-    for (let y = 10; y < 252; y += 14) {
-      const off = ((y / 14) % 2) * 10;
-      for (let x = -10 + off; x < 266; x += 20) {
+    const rowH = 26;
+    const colW = 34;
+    for (let y = 12; y < size + rowH; y += rowH) {
+      const off = (Math.floor(y / rowH) % 2) * (colW * 0.5);
+      for (let x = -colW + off; x < size + colW; x += colW) {
+        // Individual overlapping feather fill + laced rim + rachis quill
+        ctx.fillStyle = opts.streak2;
+        ctx.globalAlpha = 0.22;
         ctx.beginPath();
-        ctx.arc(x, y, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.arc(x, y, colW * 0.48, 0.08 * Math.PI, 0.92 * Math.PI);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = opts.streak1;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(x, y, colW * 0.48, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.stroke();
+
+        ctx.strokeStyle = opts.streak1;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 6);
+        ctx.lineTo(x, y + colW * 0.44);
         ctx.stroke();
       }
     }
+    ctx.globalAlpha = 1;
   } else {
-    for (let i = 0; i < 3200; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? opts.streak1 : opts.streak2;
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.4, 5 + Math.random() * 8);
-    }
+    paintOrganicFurLayer(ctx, size, opts.streak1, opts.streak2, 6000);
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  const mat = new THREE.MeshStandardMaterial({
+
+  const isFeather = Boolean(opts.scallopedFeathers);
+  const sheenCol = new THREE.Color(opts.baseHex).lerp(new THREE.Color('#f4ede0'), isFeather ? 0.35 : 0.48);
+  const mat = new THREE.MeshPhysicalMaterial({
     map: tex,
-    roughness: opts.roughness ?? 0.86,
-    metalness: 0.02,
+    bumpMap: isFeather ? getFeatherBumpMap() : getFurBumpMap(),
+    bumpScale: isFeather ? 0.022 : 0.02,
+    roughness: opts.roughness ?? (isFeather ? 0.68 : 0.85),
+    metalness: isFeather ? 0.08 : 0.02,
+    sheen: isFeather ? 0.28 : 0.36,
+    sheenRoughness: isFeather ? 0.52 : 0.74,
+    sheenColor: sheenCol,
   });
   disposables.push(tex, mat);
   return mat;
@@ -439,6 +528,14 @@ function buildCurvedAntlers(
     [-1, 1].forEach((side) => {
       const palmGroup = new THREE.Group();
       const s = scale;
+      // Gnarled basal antler burr / coronet ring exiting pedicel
+      const burrGeo = new THREE.TorusGeometry(0.044 * s, 0.015 * s, 7, 12);
+      burrGeo.rotateY(Math.PI / 2);
+      const burr = new THREE.Mesh(burrGeo, mat);
+      burr.position.set(side * 0.08 * s, 0, 0);
+      palmGroup.add(burr);
+      disposables.push(burrGeo);
+
       // Short sturdy pedicel out into a massive cupped shovel paddle
       const shovelCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.08 * s, 0, 0),
@@ -449,12 +546,12 @@ function buildCurvedAntlers(
       ]);
       const shovelGeo = createLoftedCurveGeometry(
         shovelCurve,
-        (t) => ({
-          rx: THREE.MathUtils.lerp(0.036 * s, 0.022 * s, t),
-          ry: t < 0.2 ? 0.04 * s : Math.sin(((t - 0.15) / 0.85) * Math.PI) * 0.26 * s + 0.04 * s,
+        (t, theta) => ({
+          rx: THREE.MathUtils.lerp(0.04 * s, 0.022 * s, t) * (1 + Math.sin(theta * 3) * 0.08),
+          ry: t < 0.2 ? 0.044 * s : Math.sin(((t - 0.15) / 0.85) * Math.PI) * 0.28 * s + 0.044 * s,
         }),
-        14,
-        8
+        20,
+        10
       );
       const shovelMesh = new THREE.Mesh(shovelGeo, mat);
       shovelMesh.castShadow = true;
@@ -546,14 +643,23 @@ function buildCurvedAntlers(
                 ];
 
     const beamCurve = new THREE.CatmullRomCurve3(beamPts);
+    // Gnarled basal coronet/burr ring where each antler exits the skull pedicel
+    const burrGeo = new THREE.TorusGeometry(0.036 * s, 0.012 * s, 7, 12);
+    burrGeo.rotateX(Math.PI / 2);
+    const burr = new THREE.Mesh(burrGeo, mat);
+    burr.position.copy(beamPts[0]);
+    beamGroup.add(burr);
+    disposables.push(burrGeo);
+
     const beamGeo = createLoftedCurveGeometry(
       beamCurve,
-      (t) => {
-        const r = THREE.MathUtils.lerp(0.03 * s, 0.008 * s, t);
-        return { rx: r, ry: r };
+      (t, theta) => {
+        const base = THREE.MathUtils.lerp(0.034 * s, 0.008 * s, Math.pow(t, 0.88));
+        const pearl = 1 + (1 - t * 0.7) * Math.sin(theta * 5 + t * 28) * 0.06;
+        return { rx: base * pearl, ry: base * pearl };
       },
-      12,
-      7
+      18,
+      10
     );
     const beamMesh = new THREE.Mesh(beamGeo, mat);
     beamMesh.castShadow = true;
@@ -868,20 +974,28 @@ function buildSculptedHorns(
       isSheep || species === 'siberian_ibex' || species === 'alpine_ibex' || species === 'gemsbok';
     const hornGeo = createLoftedCurveGeometry(
       curve,
-      (t) => {
-        const baseR = THREE.MathUtils.lerp(r0, r1, Math.pow(t, 0.85));
+      (t, theta) => {
+        const baseR = THREE.MathUtils.lerp(r0, r1, Math.pow(t, 0.82));
         const ridgeFreq =
           species === 'siberian_ibex' || species === 'alpine_ibex'
-            ? 14
+            ? 16
             : species === 'gemsbok'
-              ? 22
-              : 18;
-        const ridgeAmp = species === 'siberian_ibex' || species === 'alpine_ibex' ? 0.14 : 0.085;
-        const ridge = hasRidges ? 1 + Math.sin(t * Math.PI * ridgeFreq) * ridgeAmp * (1 - t * 0.5) : 1;
-        return { rx: baseR * ridge, ry: baseR * ridge };
+              ? 26
+              : 22;
+        const ridgeAmp = species === 'siberian_ibex' || species === 'alpine_ibex' ? 0.17 : 0.1;
+        const ridge = hasRidges ? 1 + Math.sin(t * Math.PI * ridgeFreq) * ridgeAmp * (1 - t * 0.45) : 1;
+        // Authentic D-shaped / flattened inner-face cross-section on rams & ibex (never round tubes!)
+        const dShape = isSheep || species === 'siberian_ibex' || species === 'alpine_ibex'
+          ? (Math.sin(theta) * side < -0.2 ? 0.82 : 1.06)
+          : 1.0;
+        const yFlatten = isSheep ? 0.92 : species === 'siberian_ibex' || species === 'alpine_ibex' ? 1.18 : 1.0;
+        return {
+          rx: baseR * ridge * dShape,
+          ry: baseR * ridge * yFlatten,
+        };
       },
-      isSheep || species === 'siberian_ibex' || species === 'alpine_ibex' ? 20 : 14,
-      8
+      isSheep || species === 'siberian_ibex' || species === 'alpine_ibex' ? 28 : 18,
+      12
     );
     const mesh = new THREE.Mesh(hornGeo, mat);
     mesh.castShadow = true;
@@ -1098,9 +1212,23 @@ export function createWildlifeSystem(
     metalness: 0.1,
     clearcoat: 1.0,
   });
-  const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.45, metalness: 0.08 });
+  const hoofMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1c1917,
+    bumpMap: getHornBumpMap(),
+    bumpScale: 0.015,
+    roughness: 0.42,
+    metalness: 0.08,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.45,
+  });
   const harePinkMat = new THREE.MeshStandardMaterial({ color: 0xd99297, roughness: 0.65, metalness: 0.0 });
-  const duckFootMat = new THREE.MeshStandardMaterial({ color: 0xdf6e22, roughness: 0.48, metalness: 0.04 });
+  const duckFootMat = new THREE.MeshStandardMaterial({
+    color: 0xdf6e22,
+    bumpMap: getHornBumpMap(),
+    bumpScale: 0.012,
+    roughness: 0.46,
+    metalness: 0.04,
+  });
   const redDeerMat = makeFurMaterial('#854126', 'rgba(156,84,48,0.45)', 'rgba(68,32,18,0.4)', 0.84, disposables);
   const caribouMat = makeFurMaterial('#6b6156', 'rgba(130,118,104,0.45)', 'rgba(54,48,42,0.4)', 0.88, disposables);
   const whiteBibMat = makeFurMaterial('#eceae3', 'rgba(250,248,242,0.45)', 'rgba(198,192,182,0.35)', 0.88, disposables);
@@ -1113,7 +1241,13 @@ export function createWildlifeSystem(
   const pronghornMat = makeFurMaterial('#c4864f', 'rgba(224,172,118,0.45)', 'rgba(136,88,48,0.38)', 0.82, disposables);
   const dallSheepMat = makeFurMaterial('#f2f1ec', 'rgba(255,255,252,0.45)', 'rgba(212,208,200,0.38)', 0.9, disposables);
   const bighornMat = makeFurMaterial('#7d6b5b', 'rgba(148,132,114,0.45)', 'rgba(68,58,48,0.42)', 0.88, disposables);
-  const goldenHornMat = new THREE.MeshStandardMaterial({ color: 0xc29e5e, roughness: 0.52, metalness: 0.05 });
+  const goldenHornMat = new THREE.MeshStandardMaterial({
+    color: 0xc29e5e,
+    bumpMap: getHornBumpMap(),
+    bumpScale: 0.025,
+    roughness: 0.5,
+    metalness: 0.05,
+  });
   const hareMat = makeFurMaterial('#f2f4f2', 'rgba(255,255,255,0.45)', 'rgba(212,216,214,0.35)', 0.9, disposables);
   const turkeyBronzeMat = makeMarkedTorsoMaterial(
     {
@@ -1126,10 +1260,10 @@ export function createWildlifeSystem(
     },
     disposables
   );
-  const turkeyNeckBlueMat = new THREE.MeshStandardMaterial({ color: 0x73849c, roughness: 0.55, metalness: 0.05 });
+  const turkeyNeckBlueMat = new THREE.MeshPhysicalMaterial({ color: 0x73849c, roughness: 0.45, metalness: 0.05, clearcoat: 0.25 });
   const turkeyHenHeadMat = new THREE.MeshStandardMaterial({ color: 0x6b6a70, roughness: 0.68, metalness: 0.03 });
-  const wattleMat = new THREE.MeshStandardMaterial({ color: 0xc22b24, roughness: 0.44, metalness: 0.05 });
-  const beakMat = new THREE.MeshStandardMaterial({ color: 0xd49b35, roughness: 0.42, metalness: 0.08 });
+  const wattleMat = new THREE.MeshPhysicalMaterial({ color: 0xc22b24, roughness: 0.34, metalness: 0.05, clearcoat: 0.48 });
+  const beakMat = new THREE.MeshPhysicalMaterial({ color: 0xd49b35, bumpMap: getHornBumpMap(), bumpScale: 0.008, roughness: 0.36, metalness: 0.08, clearcoat: 0.2 });
   const pheasantMat = makeMarkedTorsoMaterial(
     {
       baseHex: '#9c4c22',
@@ -1352,35 +1486,47 @@ export function createWildlifeSystem(
 
   // Tian Shan Highlands Exclusive Fur, Rosette, Flank Stripe & Plumage Materials
   const snowLeopardMat = (() => {
+    const size = 512;
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
+    c.width = size;
+    c.height = size;
     const ctx = c.getContext('2d')!;
     ctx.fillStyle = '#cfd4d8';
-    ctx.fillRect(0, 0, 256, 256);
-    const bGrad = ctx.createLinearGradient(74, 0, 182, 0);
+    ctx.fillRect(0, 0, size, size);
+    const bGrad = ctx.createLinearGradient(148, 0, 364, 0);
     bGrad.addColorStop(0, 'rgba(0,0,0,0)');
     bGrad.addColorStop(0.5, '#f4f6f7');
     bGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = bGrad;
-    ctx.fillRect(74, 16, 108, 224);
-    for (let i = 0; i < 64; i++) {
-      const rx = Math.random() * 256;
-      const ry = Math.random() * 256;
-      if (rx > 94 && rx < 162) continue;
-      ctx.strokeStyle = '#3c4047';
-      ctx.lineWidth = 3;
+    ctx.fillRect(148, 32, 216, size - 64);
+    paintOrganicFurLayer(ctx, size, 'rgba(244,248,252,0.38)', 'rgba(92,98,108,0.32)', 4200);
+    for (let i = 0; i < 84; i++) {
+      const rx = Math.random() * size;
+      const ry = Math.random() * size;
+      if (rx > 188 && rx < 324) continue;
+      const rad = 9 + Math.random() * 12;
+      ctx.fillStyle = 'rgba(130,136,144,0.48)';
       ctx.beginPath();
-      ctx.arc(rx, ry, 5 + Math.random() * 5, 0, Math.PI * 1.75);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(130,136,144,0.45)';
-      ctx.beginPath();
-      ctx.arc(rx, ry, 3, 0, Math.PI * 2);
+      ctx.arc(rx, ry, rad * 0.68, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#31353b';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(rx, ry, rad, Math.random(), Math.random() + Math.PI * 1.68);
+      ctx.stroke();
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0.02 });
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: tex,
+      bumpMap: getFurBumpMap(),
+      bumpScale: 0.02,
+      roughness: 0.82,
+      metalness: 0.02,
+      sheen: 0.38,
+      sheenRoughness: 0.72,
+      sheenColor: new THREE.Color('#eef2f6'),
+    });
     disposables.push(tex, mat);
     return mat;
   })();
@@ -1419,16 +1565,24 @@ export function createWildlifeSystem(
   );
   const redPandaRingTailMat = (() => {
     const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 256;
+    c.width = 256;
+    c.height = 512;
     const ctx = c.getContext('2d')!;
-    for (let y = 0; y < 256; y += 32) {
-      ctx.fillStyle = (y / 32) % 2 === 0 ? '#b84920' : '#3a1b10';
-      ctx.fillRect(0, y, 128, 32);
+    for (let y = 0; y < 512; y += 64) {
+      ctx.fillStyle = (y / 64) % 2 === 0 ? '#b84920' : '#3a1b10';
+      ctx.fillRect(0, y, 256, 64);
     }
+    paintOrganicFurLayer(ctx, 256, 'rgba(220,104,48,0.28)', 'rgba(38,16,8,0.34)', 2200);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88 });
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: tex,
+      bumpMap: getFurBumpMap(),
+      bumpScale: 0.022,
+      roughness: 0.88,
+      sheen: 0.35,
+      sheenColor: new THREE.Color('#e6a882'),
+    });
     disposables.push(tex, mat);
     return mat;
   })();
@@ -1444,29 +1598,33 @@ export function createWildlifeSystem(
     disposables
   );
   const gemsbokTorsoMat = (() => {
+    const size = 512;
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
+    c.width = size;
+    c.height = size;
     const ctx = c.getContext('2d')!;
     ctx.fillStyle = '#c4ab86';
-    ctx.fillRect(0, 0, 256, 256);
-    // Black dorsal spine stripe (left/right u edges)
+    ctx.fillRect(0, 0, size, size);
     ctx.fillStyle = '#1b1815';
-    ctx.fillRect(0, 0, 14, 256);
-    ctx.fillRect(242, 0, 14, 256);
-    // Crisp white belly & bold black flank band separating tan sides from white belly
+    ctx.fillRect(0, 0, 28, size);
+    ctx.fillRect(size - 28, 0, 28, size);
     ctx.fillStyle = '#f2efe8';
-    ctx.fillRect(88, 12, 80, 232);
+    ctx.fillRect(176, 24, 160, size - 48);
     ctx.fillStyle = '#181512';
-    ctx.fillRect(68, 22, 22, 206);
-    ctx.fillRect(166, 22, 22, 206);
-    for (let i = 0; i < 1800; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(232,208,172,0.28)' : 'rgba(92,74,52,0.25)';
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.4, 6);
-    }
+    ctx.fillRect(136, 44, 44, size - 96);
+    ctx.fillRect(332, 44, 44, size - 96);
+    paintOrganicFurLayer(ctx, size, 'rgba(232,208,172,0.24)', 'rgba(84,68,48,0.2)', 3800);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0.02 });
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: tex,
+      bumpMap: getFurBumpMap(),
+      bumpScale: 0.014,
+      roughness: 0.78,
+      metalness: 0.02,
+      sheen: 0.28,
+      sheenColor: new THREE.Color('#e8dac4'),
+    });
     disposables.push(tex, mat);
     return mat;
   })();
@@ -2061,8 +2219,8 @@ export function createWildlifeSystem(
                       : 0.055 * (1 - t * 0.7) * s;
         return { rx: r, ry: r };
       },
-      8,
-      7
+      14,
+      10
     );
     const tailMesh = new THREE.Mesh(
       tailGeo,
@@ -2156,8 +2314,8 @@ export function createWildlifeSystem(
         rx: THREE.MathUtils.lerp((isLowThickNeck ? 0.3 : 0.22) * s, 0.13 * s, t),
         ry: THREE.MathUtils.lerp((isLowThickNeck ? 0.34 : 0.28) * s, 0.15 * s, t),
       }),
-      8,
-      9
+      14,
+      14
     );
     const neckMesh = new THREE.Mesh(neckGeo, chestMat);
     neckPivot.add(neckMesh);
@@ -2371,33 +2529,14 @@ export function createWildlifeSystem(
       species === 'moon_bear' ||
       species === 'red_panda' ||
       species === 'hoary_marmot';
-    const footShape = new THREE.Shape();
-    if (isCarnivoreOrHare) {
-      const pawScale = species === 'lynx' || species === 'polar_bear' || species === 'snow_leopard' ? 1.24 : 1.0;
-      footShape.moveTo(-0.048 * s * pawScale, 0.03 * s * pawScale);
-      footShape.quadraticCurveTo(-0.062 * s * pawScale, -0.05 * s * pawScale, -0.025 * s * pawScale, -0.09 * s * pawScale);
-      footShape.quadraticCurveTo(0, -0.098 * s * pawScale, 0.025 * s * pawScale, -0.09 * s * pawScale);
-      footShape.quadraticCurveTo(0.062 * s * pawScale, -0.05 * s * pawScale, 0.048 * s * pawScale, 0.03 * s * pawScale);
-      footShape.closePath();
-    } else {
-      // Split Cloven Hoof Silhouette
-      footShape.moveTo(-0.042 * s, 0.02 * s);
-      footShape.quadraticCurveTo(-0.048 * s, -0.04 * s, -0.024 * s, -0.072 * s);
-      footShape.lineTo(-0.004 * s, -0.042 * s);
-      footShape.lineTo(0.004 * s, -0.042 * s);
-      footShape.lineTo(0.024 * s, -0.072 * s);
-      footShape.quadraticCurveTo(0.048 * s, -0.04 * s, 0.042 * s, 0.02 * s);
-      footShape.closePath();
-    }
-    const footGeo = new THREE.ExtrudeGeometry(footShape, {
-      depth: 0.052 * s,
-      bevelEnabled: true,
-      bevelThickness: 0.012 * s,
-      bevelSize: 0.009 * s,
-      bevelSegments: 2,
-    });
-    footGeo.rotateX(Math.PI / 2);
-    targetDisposables.push(footGeo);
+    // (Multi-part sculpted 3D hooves + dewclaws & 4-toed padded paws built below via buildSculptedQuadrupedFoot)
+    const isBearOrWolverine =
+      species === 'bear' ||
+      species === 'polar_bear' ||
+      species === 'cinnamon_bear' ||
+      species === 'grizzly_bear' ||
+      species === 'moon_bear' ||
+      species === 'wolverine';
 
     // 4 Articulated Multi-Joint Anatomical Legs (Upper thigh/arm -> knee/hock bend -> lower cannon -> pastern/hoof)
     const legX = (arch === 'bovid' ? 0.24 : arch === 'ursid' ? 0.22 : arch === 'hare' ? 0.17 : 0.19) * s;
@@ -2472,7 +2611,13 @@ export function createWildlifeSystem(
             species === 'cape_buffalo'
               ? 0.145
               : 0.098;
-          const midJointBoost = Math.abs(t - 0.55) < 0.08 ? 0.012 : 0;
+          const elbowHockBoost =
+            Math.abs(t - (isFront ? 0.54 : 0.52)) < 0.075
+              ? 0.017
+              : Math.abs(t - 0.88) < 0.055
+                ? 0.011
+                : 0;
+          const thighMuscle = t < 0.28 ? (1 - t / 0.28) * (isFront ? 0.026 : 0.042) : 0;
           const tipR =
             species === 'bear' ||
             species === 'polar_bear' ||
@@ -2480,16 +2625,26 @@ export function createWildlifeSystem(
             species === 'grizzly_bear' ||
             species === 'moon_bear'
               ? 0.082
-              : 0.038;
-          const r = (THREE.MathUtils.lerp(baseR, tipR, Math.pow(t, 0.62)) + midJointBoost) * s;
-          return { rx: r * 0.84, ry: r * 1.16 };
+              : 0.036;
+          const r = (THREE.MathUtils.lerp(baseR, tipR, Math.pow(t, 0.6)) + elbowHockBoost + thighMuscle) * s;
+          return { rx: r * 0.82, ry: r * 1.18 };
         },
-        12,
-        8
+        18,
+        12
       );
       const legMesh = new THREE.Mesh(legGeo, legMeshMat);
-      const foot = new THREE.Mesh(footGeo, isCarnivoreOrHare ? legMeshMat : hoofMat);
-      foot.position.set(0, -legHeight + 0.04 * s, species === 'hare' && !isFront ? -0.09 * s : -0.02 * s);
+      legMesh.castShadow = !isSoftwareGl;
+      const foot = buildSculptedQuadrupedFoot({
+        species,
+        isCarnivoreOrHare,
+        isBearOrWolverine,
+        s,
+        hoofMat,
+        legMat: legMeshMat,
+        loftFn: createLoftedCurveGeometry,
+        disposables: targetDisposables,
+      });
+      foot.position.set(0, -legHeight + 0.006 * s, species === 'hare' && !isFront ? -0.09 * s : -0.02 * s);
       pivot.add(legMesh, foot);
 
       // Shaggy dark upper-leg "chaps" sleeve on Plains Buffalo & Muskox front legs
@@ -2722,21 +2877,16 @@ export function createWildlifeSystem(
           : 0.16 * s;
     const bodyY = legH + 0.18 * s;
 
-    const bodyPts = [
-      new THREE.Vector2(0, -0.34 * s),
-      new THREE.Vector2(0.14 * s, -0.22 * s),
-      new THREE.Vector2(0.24 * s, -0.02 * s),
-      new THREE.Vector2(0.21 * s, 0.2 * s),
-      new THREE.Vector2(0.08 * s, 0.34 * s),
-      new THREE.Vector2(0, 0.38 * s),
-    ];
-    const bodyGeo = new THREE.LatheGeometry(bodyPts, 12);
-    bodyGeo.rotateX(-Math.PI / 2);
-    bodyGeo.scale(0.88, 0.92, 1.0);
-    const bodyMesh = new THREE.Mesh(bodyGeo, bodyColor);
+    const bodyMesh = buildSculptedAvianBody(
+      species,
+      isWaterfowl,
+      s,
+      bodyColor,
+      createLoftedCurveGeometry,
+      targetDisposables
+    );
     bodyMesh.position.set(0, bodyY, 0);
     bodyPivot.add(bodyMesh);
-    targetDisposables.push(bodyGeo);
 
     const neckPivot = new THREE.Group();
     neckPivot.position.set(0, bodyY + 0.08 * s, -0.24 * s);
@@ -2809,32 +2959,27 @@ export function createWildlifeSystem(
       targetDisposables.push(collarGeo);
     }
 
-    const headGroup = new THREE.Group();
+    const headGroup = buildSculptedAvianHeadAndBeak({
+      species,
+      sex,
+      isWaterfowl,
+      s,
+      headMat: headColor,
+      beakMat:
+        species === 'king_eider' && sex === 'male'
+          ? eiderKnobMat
+          : species === 'ptarmigan' && !isWaterfowl
+            ? hoofMat
+            : beakMat,
+      eyeMat: species === 'goldeneye_duck' ? amberEyeMat : eyeMat,
+      loftFn: createLoftedCurveGeometry,
+      disposables: targetDisposables,
+    });
     headGroup.position.set(0, (neckH + 0.02) * s, -0.11 * s);
     neckPivot.add(headGroup);
 
-    const headPts = [
-      new THREE.Vector2(0, -0.1 * s),
-      new THREE.Vector2(0.088 * s, -0.06 * s),
-      new THREE.Vector2(0.095 * s, 0.01 * s),
-      new THREE.Vector2(0.078 * s, 0.075 * s),
-      new THREE.Vector2(0.036 * s, 0.11 * s),
-      new THREE.Vector2(0, 0.118 * s),
-    ];
-    const headGeo = new THREE.LatheGeometry(headPts, 10);
-    headGeo.rotateX(-Math.PI / 2);
-    headGeo.scale(0.88, 0.92, 1.0);
-    const headMesh = new THREE.Mesh(headGeo, headColor);
-    headGroup.add(headMesh);
-    targetDisposables.push(headGeo);
-
-    // Catchlight Sculpted Avian Eyes + Crimson Eyebrow Comb + Goldeneye Cheek Crescent
+    // Crimson Eyebrow Comb & Goldeneye Cheek Crescent
     [-1, 1].forEach((side) => {
-      const eye = buildExpressiveEye(0.017 * s, species === 'goldeneye_duck' ? amberEyeMat : eyeMat, targetDisposables);
-      eye.position.set(side * 0.068 * s, 0.022 * s, -0.03 * s);
-      // Negative Y rotation faces outward-and-forward instead of into the bird's skull
-      eye.rotation.y = -side * 0.85;
-      headGroup.add(eye);
       if (
         (species === 'bird' || species === 'ptarmigan' || species === 'spruce_grouse' || species === 'dusky_grouse') &&
         sex === 'male'
@@ -2941,49 +3086,7 @@ export function createWildlifeSystem(
       targetDisposables.push(snoodGeo);
     }
 
-    // Sculpted Duck Spatula Bill or Hooked Avian Beak (Zero BoxGeometry / ConeGeometry!)
-    let billGeo: THREE.BufferGeometry;
-    if (isWaterfowl) {
-      const billShape = new THREE.Shape();
-      billShape.moveTo(-0.036 * s, 0);
-      billShape.quadraticCurveTo(-0.044 * s, -0.085 * s, -0.034 * s, -0.145 * s);
-      billShape.quadraticCurveTo(0, -0.168 * s, 0.034 * s, -0.145 * s);
-      billShape.quadraticCurveTo(0.044 * s, -0.085 * s, 0.036 * s, 0);
-      billShape.closePath();
-      billGeo = new THREE.ExtrudeGeometry(billShape, {
-        depth: 0.024 * s,
-        bevelEnabled: true,
-        bevelThickness: 0.008 * s,
-        bevelSize: 0.006 * s,
-        bevelSegments: 2,
-      });
-      billGeo.rotateX(Math.PI / 2);
-      const bill = new THREE.Mesh(
-        billGeo,
-        species === 'king_eider' && sex === 'male' ? eiderKnobMat : beakMat
-      );
-      bill.position.set(0, -0.005 * s, -0.075 * s);
-      headGroup.add(bill);
-    } else {
-      const beakCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, -0.006 * s, -0.065 * s),
-        new THREE.Vector3(0, -0.026 * s, -0.125 * s),
-      ]);
-      billGeo = createLoftedCurveGeometry(
-        beakCurve,
-        (t) => {
-          const r = THREE.MathUtils.lerp(0.032 * s, 0.004 * s, t);
-          return { rx: r * 0.85, ry: r };
-        },
-        7,
-        6
-      );
-      const bill = new THREE.Mesh(billGeo, species === 'ptarmigan' ? hoofMat : beakMat);
-      bill.position.set(0, -0.01 * s, -0.085 * s);
-      headGroup.add(bill);
-    }
-    targetDisposables.push(billGeo);
+    // (Two-part sculpted duck spatula bill / hooked beak built inside buildSculptedAvianHeadAndBeak)
 
     // Layered Multi-Feather Wings & Multi-Vane Tail Fans (ZERO flat triangle slabs or BoxGeometry!)
     const avianFeathers = buildLayeredAvianWingsAndTail({
@@ -3007,7 +3110,7 @@ export function createWildlifeSystem(
     const wings = avianFeathers.wings;
     for (const wp of wings) bodyPivot.add(wp);
 
-    // Sculpted Feathered Thigh + Scaled Tarsus + Webbed Duck Feet / 3-Toed Gamebird Claws (Zero CylinderGeometry!)
+    // Sculpted Feathered Thigh + Scaled Tarsus + 3D Webbed Duck Feet / 3-Toed Clawed Gamebird Feet
     const avianLegCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0, -legH * 0.42, 0.025 * s),
@@ -3016,36 +3119,14 @@ export function createWildlifeSystem(
     const avianLegGeo = createLoftedCurveGeometry(
       avianLegCurve,
       (t) => {
-        const r = THREE.MathUtils.lerp(0.036 * s, 0.016 * s, Math.pow(t, 0.55));
+        const thighFlare = t < 0.35 ? (1 - t / 0.35) * 0.02 : 0;
+        const r = (THREE.MathUtils.lerp(0.036, 0.016, Math.pow(t, 0.55)) + thighFlare) * s;
         return { rx: r, ry: r };
       },
-      7,
-      6
+      10,
+      8
     );
-    const avianFootShape = new THREE.Shape();
-    if (isWaterfowl) {
-      avianFootShape.moveTo(0, 0.015 * s);
-      avianFootShape.lineTo(-0.055 * s, -0.065 * s);
-      avianFootShape.quadraticCurveTo(0, -0.08 * s, 0.055 * s, -0.065 * s);
-      avianFootShape.closePath();
-    } else {
-      avianFootShape.moveTo(-0.042 * s, -0.065 * s);
-      avianFootShape.lineTo(-0.014 * s, 0.01 * s);
-      avianFootShape.lineTo(0, -0.085 * s);
-      avianFootShape.lineTo(0.014 * s, 0.01 * s);
-      avianFootShape.lineTo(0.042 * s, -0.065 * s);
-      avianFootShape.lineTo(0, 0.025 * s);
-      avianFootShape.closePath();
-    }
-    const avianFootGeo = new THREE.ExtrudeGeometry(avianFootShape, {
-      depth: 0.012 * s,
-      bevelEnabled: true,
-      bevelThickness: 0.003 * s,
-      bevelSize: 0.003 * s,
-      bevelSegments: 1,
-    });
-    avianFootGeo.rotateX(Math.PI / 2);
-    targetDisposables.push(avianLegGeo, avianFootGeo);
+    targetDisposables.push(avianLegGeo);
 
     const avianLegMat =
       species === 'ptarmigan'
@@ -3056,8 +3137,14 @@ export function createWildlifeSystem(
     const legs: THREE.Group[] = [-1, 1].map((side) => {
       const lp = new THREE.Group();
       lp.position.set(side * 0.09 * s, bodyY - 0.12 * s, 0.02 * s);
-      const foot = new THREE.Mesh(avianFootGeo, avianLegMat);
-      foot.position.set(0, -legH + 0.012 * s, -0.01 * s);
+      const foot = buildSculptedAvianFoot({
+        isWaterfowl,
+        s,
+        legMat: avianLegMat,
+        loftFn: createLoftedCurveGeometry,
+        disposables: targetDisposables,
+      });
+      foot.position.set(0, -legH + 0.004 * s, -0.01 * s);
       lp.add(new THREE.Mesh(avianLegGeo, avianLegMat), foot);
       bodyPivot.add(lp);
       return lp;
@@ -3247,10 +3334,13 @@ export function createWildlifeSystem(
         }
       }
     }
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 24; i++) {
       const z = (Math.random() - 0.5) * (playableRadius * 1.55);
       const x = creekCenterXAt(z, reserveId) + (Math.random() - 0.5) * 14;
-      if (Math.hypot(x - camp.x, z - camp.z) > 36) {
+      if (
+        Math.hypot(x - camp.x, z - camp.z) > 36 &&
+        groundHeightAt(x, z, reserveId) < CREEK_WATER_LEVEL - 0.12
+      ) {
         return new THREE.Vector3(x, CREEK_WATER_LEVEL, z);
       }
     }

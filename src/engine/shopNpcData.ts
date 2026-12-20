@@ -700,7 +700,7 @@ export const SHOP_NPC_PROFILES: Record<Exclude<CampStationId, 'house'>, ShopNpcP
     station: 'dock',
     npcName: 'Captain Finch',
     npcRole: 'Harbor Master',
-    shopTitle: 'Center Island East Harbor',
+    shopTitle: 'Timberline East Harbor',
     accessKind: 'outside',
     greeting:
       'Two cedar canoes are always free at the piling cleats, and the twin-prop River Jet Boat is fueled for deep canyon runs whenever you want fast river cargo hauling.',

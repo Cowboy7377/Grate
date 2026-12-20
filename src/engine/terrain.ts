@@ -329,16 +329,53 @@ function timberlineGroundHeightAt(x: number, z: number): number {
     mtnRidges +
     mountainRim;
 
-  if (dist < 104) {
-    if (dist <= 24) return CAMP_ELEVATION;
-    if (dist <= 39) {
-      const tDrop = THREE.MathUtils.smoothstep(dist, 24, 39);
-      return THREE.MathUtils.lerp(CAMP_ELEVATION, -3.55, tDrop);
-    }
-    if (dist <= 71) return -3.55;
-    const tShore = THREE.MathUtils.smoothstep(dist, 71, 104);
-    const outerTarget = Math.max(1.4, h);
-    h = THREE.MathUtils.lerp(-3.55, outerTarget, tShore);
+  // Broad forested Base Camp Peninsula connecting seamlessly north into the mainland
+  // (replaces legacy circular starter island & moat ring) while keeping the East Harbor Cove open for boats.
+  const ax = 0;
+  const az = 10;
+  const bx = 18;
+  const bz = -145;
+  const abx = bx - ax;
+  const abz = bz - az;
+  const abLenSq = abx * abx + abz * abz;
+  const tSpine = THREE.MathUtils.clamp(((x - ax) * abx + (z - az) * abz) / abLenSq, 0, 1);
+  const spineX = ax + abx * tSpine;
+  const spineZ = az + abz * tSpine;
+  const dSpine = Math.hypot(x - spineX, z - spineZ);
+  const shoreWarp = fbm2D(x * 0.015 + 2.3, z * 0.015 - 4.1, 2) * 14.0;
+  const penRadius = THREE.MathUtils.lerp(96, 112, tSpine);
+  const penDist = dSpine + shoreWarp;
+
+  if (penDist < penRadius + 24) {
+    const penRelief =
+      2.55 +
+      fbm2D(x * 0.015 + 1.1, z * 0.015 + 2.9, 3) * 1.35 +
+      ridgeDraws * 0.42 +
+      microUndulation;
+    const campBlend = THREE.MathUtils.smoothstep(dist, 23.2, 46);
+    const penSurface = THREE.MathUtils.lerp(
+      CAMP_ELEVATION,
+      Math.max(penRelief, h),
+      campBlend
+    );
+    const tCoast = THREE.MathUtils.smoothstep(penDist, penRadius - 22, penRadius + 22);
+    const coastTarget =
+      penDist < penRadius - 22 ? penSurface : THREE.MathUtils.lerp(penSurface, h, tCoast);
+    h = Math.max(h, coastTarget);
+  }
+
+  // Base Camp East Harbor Cove & Boat Channel (dock at x=23.75..41, moored vessels at x=35.6..43.4)
+  if (x > 21.5 && Math.abs(z) < 34 && x <= 148) {
+    const tWater = THREE.MathUtils.smoothstep(x, 23.2, 34.5);
+    const tFadeLat = THREE.MathUtils.smoothstep(Math.abs(z), 16, 34);
+    const tEndFade = 1 - THREE.MathUtils.smoothstep(x, 112, 148);
+    const bankH = THREE.MathUtils.lerp(CAMP_ELEVATION, -3.65, tWater);
+    const bayTarget = THREE.MathUtils.lerp(bankH, Math.min(h, bankH), tFadeLat);
+    h = THREE.MathUtils.lerp(h, Math.min(h, bayTarget), tEndFade);
+  }
+
+  if (dist <= 23.2 && x <= 23.5) {
+    return CAMP_ELEVATION;
   }
 
   for (let i = 0; i < TIMBERLINE_OUTPOST_PADS.length; i++) {
@@ -911,18 +948,6 @@ export const TIMBERLINE_ROPE_BRIDGE = buildBridgeSpec(
   'VEHICLES & TRAIL ACCESS'
 );
 
-// Starter Island South Bridge connecting Timberline Base Camp Island (r=22.5) to Golden Plains Mainland (r=96.0)
-export const TIMBERLINE_STARTER_BRIDGE = buildBridgeSpec(
-  2.0,
-  22.5,
-  2.0,
-  96.0,
-  'timberline',
-  'STARTER ISLAND BRIDGE',
-  'MAINLAND TRAIL & ATVS',
-  0.85
-);
-
 export const YUKON_ROPE_BRIDGE = buildBridgeSpec(
   -316.0,
   42.0,
@@ -997,7 +1022,7 @@ export function getActiveBridgeSpecs(
   }
   return reserveId === 'glacier_basin'
     ? [YUKON_ROPE_BRIDGE, YUKON_TUNDRA_ROPE_BRIDGE]
-    : [TIMBERLINE_STARTER_BRIDGE, TIMBERLINE_ROPE_BRIDGE];
+    : [TIMBERLINE_ROPE_BRIDGE];
 }
 
 export function getActiveBridgeSpec(reserveId: ReserveId = activeTerrainReserveId): RopeBridgeSpec {

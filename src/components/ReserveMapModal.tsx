@@ -47,7 +47,7 @@ function mapToWorld(px: number, py: number, size: number): [number, number] {
 
 /**
  * Generates an accurate topographic relief + elevation contour base canvas
- * focused clearly on Center Island, Lake & River, Biome Outposts, and Valley Perimeter.
+ * focused clearly on Base Camp, Lake & River, Biome Outposts, and Valley Perimeter.
  */
 function buildTopographicBaseCanvas(reserveId: ReserveId): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -568,7 +568,7 @@ export const ReserveMapModal: React.FC<ReserveMapModalProps> = ({
                     ? 'Tundra Lakes Base Camp, Organic Lakes & River, 3 Biomes & 4 Fast-Travel Waypoints'
                     : activeReserveId === 'tian_shan'
                       ? 'Bamboo Groves Base Camp, Main River & Crossing Tributary, 3 Biomes & 4 Fast-Travel Waypoints'
-                      : 'Center Island, Lake & River, 3 Biomes & 4 Fast-Travel Waypoints'}{' '}
+                      : 'Base Camp Peninsula, Lake & River, 3 Biomes & 4 Fast-Travel Waypoints'}{' '}
                   · Click a waypoint &amp; press Travel
                 </p>
               )}

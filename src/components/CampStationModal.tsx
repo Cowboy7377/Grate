@@ -1098,7 +1098,7 @@ export const CampStationModal: React.FC<CampStationModalProps> = ({
                     ? 'Glacial Icebreaker Harbor'
                     : isTianShan
                       ? 'Bamboo Groves River Pier'
-                      : 'Center Island Harbor Dock'}
+                      : 'Timberline Peninsula Harbor Dock'}
                 </h3>
                 <p className="text-xs text-[#9BB09F]">
                   You cannot drive or board vessels while holding animals in your hands — walk beside any moored vessel with [F] to load cargo first, then board!
